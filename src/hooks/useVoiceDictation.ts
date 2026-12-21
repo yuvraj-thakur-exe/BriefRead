@@ -61,7 +61,9 @@ export function useVoiceDictation({ value, onChange, lang }: UseVoiceDictationOp
   const [isListening, setIsListening] = useState(false);
   const [interimText, setInterimText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isSupported, setIsSupported] = useState(true);
+  const [isSupported, setIsSupported] = useState(() =>
+    typeof window === 'undefined' ? true : Boolean(getSpeechRecognitionCtor())
+  );
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const baseTextRef = useRef('');
@@ -75,7 +77,6 @@ export function useVoiceDictation({ value, onChange, lang }: UseVoiceDictationOp
   }, [onChange, value]);
 
   useEffect(() => {
-    setIsSupported(Boolean(getSpeechRecognitionCtor()));
     return () => {
       try {
         recognitionRef.current?.abort();

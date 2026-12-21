@@ -2,8 +2,11 @@
 
 ## Competition & Team
 
-- **Competition:** Unity Code (Round 1 Project Proposal)
+- **Competition:** Unity Code
 - **Category:** Productivity & Workflow Tool
+- **Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main`)
+- **Live Frontend (Firebase Spark):** `https://briefready-unitycode.web.app`
+- **Live API Backend (Vercel):** `https://briefread-api.vercel.app`
 - **Team:** We Code Coders (4 members)
   - Yuvraj Thakur — Backend and API developer
   - Tanvi Neelam — Frontend developer
@@ -12,30 +15,25 @@
 
 ## Product
 
-BriefReady converts unstructured client project requests into structured, evidence-linked, editable briefs before a freelancer quotes or starts work.
+BriefReady converts unstructured client project requests into evidence-linked, editable briefs, prioritized client questions, locked baselines, change-order deltas, and formal 11-section IDE-agent blueprint packs before a freelancer quotes or starts work.
 
-## Core principles
+## Core principles (Non-Negotiable)
 
-- Zero assumption: missing details are `To be confirmed`.
-- Confirmed claims require exact source quote validation.
-- Quote substring validation proves a quote exists, not complete semantic correctness.
-- DoD must derive only from verified confirmed requirements.
-- Human reviews and edits every output; no outbound client messaging.
-- Core brief workflow must work without optional Studio.
-- No AI assistant persona / avatar.
+- Zero assumption: missing details remain `To be confirmed` (or `[OPEN DECISION — ASK BEFORE CODING]` in IDE Blueprint outputs).
+- Confirmed claims require exact source quote validation against the immutable original request.
+- Quote substring validation proves the quoted text exists, not full semantic entailment — human review remains mandatory.
+- Definition of Done (DoD) items must derive strictly from verified confirmed item IDs.
+- Human reviews and edits every output; BriefReady never auto-saves on sign-in or sends outbound client emails/messages automatically.
+- Core brief workflow remains usable in transient guest mode without signing in or provisioning cloud DBs.
+- No AI assistant persona or anthropomorphic chatbot character.
 
-## Stack baseline
+## Production Stack Baseline
 
-Next.js App Router, strict TypeScript, Tailwind, Zod, Zustand. No database for initial MVP unless repo/competition requires it. Local-first Ollama / Qwen for development and optional inference; hosted providers only when explicitly enabled and disclosed.
-
-## MVP
-
-Pasted request -> local pre-check -> structured extraction -> quote verification -> human review -> DoD -> prioritized questions -> Markdown / print export.
-
-## Later
-
-Change-Order mode after locked baseline. Three static template shells / JSON hydration in Phase 3. Monaco / VFS / annotate / auto-fix are stretch only.
+- **Frontend / App Framework:** Next.js 16.5.3 (App Router, Turbopack), React 19.3.1, TypeScript strict (`noUncheckedIndexedAccess`), Tailwind CSS v4, Zod 4.6.7, Zustand 5.1.0, `lucide-react`, `fflate`.
+- **AI Providers (Server-Only):** `@google/genai` (`gemini-3.5-flash-lite` with fallback chain `gemini-flash-lite-latest`, `gemini-3-flash-preview`, `gemini-3.1-flash-lite`; `gemini-decision-2` gate), optional OpenRouter (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` or configured model), optional Groq. Ollama is intentionally NOT part of the BriefReady runtime app.
+- **Auth & Hybrid Persistence (Opt-in):** Firebase Google Sign-In (`firebase` client + pure-ESM `jose` + Identity Toolkit REST verifier) & Supabase Auth, paired with Supabase Postgres RLS (`workspaces`, `workspace_members`, `workspace_invites`, `profiles`, `audit_events`, `private.outbox_events`) and MongoDB (`briefs`, `baseline_snapshots`, `change_orders`, `decision_gate_events`).
+- **Infra & Abuse Controls:** Distributed tiered rate limiting (`@upstash/ratelimit` + `@upstash/redis` with memory fallback), role-isolated API key pools + circuit breakers, origin-locked CORS, and reference Nginx / Cloudflare Worker load-balancer configs in `infra/`.
 
 ## Never do
 
-Do not invent deadlines, budgets, prices, pages, integrations, assets, revisions, testimonials, or features. Do not expose keys, log raw client text, silently use cloud fallback, or send messages to clients automatically.
+Do not invent deadlines, budgets, prices, pages, integrations, assets, revisions, testimonials, or features. Do not expose API keys in `NEXT_PUBLIC_*` variables or client bundles, log raw client text, silently trigger cloud fallback without opt-in, auto-persist `/` drafts silently, or send messages to clients automatically.

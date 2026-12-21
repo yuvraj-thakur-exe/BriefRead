@@ -1,0 +1,65 @@
+import { NextResponse } from 'next/server';
+import { ExtractRequestSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
+import { runLocalDecide } from '@/lib/domain/precheck';
+import { createRequestId } from '@/lib/ai/extract-service';
+
+export const runtime = 'nodejs';
+
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'Request body must be valid JSON.',
+          retryable: false,
+          request_id: requestId,
+        },
+      },
+      { status: 400 }
+    );
+  }
+
+  if (
+    body &&
+    typeof body === 'object' &&
+    'original_request' in body &&
+    typeof (body as { original_request?: unknown }).original_request === 'string' &&
+    (body as { original_request: string }).original_request.length > MAX_REQUEST_CHARS
+  ) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'REQUEST_TOO_LARGE',
+          message: `Client request exceeds the ${MAX_REQUEST_CHARS.toLocaleString()} character limit.`,
+          retryable: false,
+          request_id: requestId,
+        },
+      },
+      { status: 413 }
+    );
+  }
+
+  const parsed = ExtractRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'INVALID_REQUEST',
+          message: parsed.error.issues[0]?.message ?? 'Invalid request payload.',
+          retryable: false,
+          request_id: requestId,
+        },
+      },
+      { status: 400 }
+    );
+  }
+
+  const result = await runLocalDecide(parsed.data.original_request);
+  return NextResponse.json(result);
+}

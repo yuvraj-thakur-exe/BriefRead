@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+:root {
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f0f3f7;
+  --color-ink: #172033;
+  --color-muted: #526074;
+  --color-border: #dce2ea;
+  --color-border-strong: #c4cddb;
+  --color-primary: #315bd6;
+  --color-primary-strong: #2448b4;
+  --color-primary-soft: #eef2fc;
+  --color-confirmed: #16745b;
+  --color-confirmed-soft: #ebf7f3;
+  --color-unclear: #8a5106;
+  --color-unclear-soft: #fdf5e8;
+  --color-danger: #b42318;
+  --color-danger-soft: #fef2f2;
+  --radius-card: 14px;
+  --radius-control: 9px;
+  --shadow-card: 0 8px 28px rgb(20 32 54 / 6%);
+}
+
+html,
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.br-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.br-card-flat {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-size: 11pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .br-card,
+  .br-card-flat {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-radius: 6px !important;
+  }
+
+  .print-full-width {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+.print-only {
+  display: none;
+}

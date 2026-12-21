@@ -1,0 +1,319 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  MessageSquareText,
+  Copy,
+  Check,
+  Pencil,
+  Plus,
+  EyeOff,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import type { ClientQuestion, QuestionPriority } from '@/lib/schemas/brief';
+import { generateClientQuestionsMessage } from '@/lib/domain/export';
+
+interface ClientQuestionsListProps {
+  questions: ClientQuestion[];
+  onUpdate: (
+    id: string,
+    patch: { question?: string; priority?: QuestionPriority; reason?: string }
+  ) => void;
+  onToggleDismiss: (id: string) => void;
+  onAdd: (question: string, priority: QuestionPriority, reason: string) => void;
+}
+
+const PRIORITY_STYLES: Record<
+  QuestionPriority,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  high: {
+    label: 'P0 · High',
+    color: '#b42318',
+    bg: '#fef2f2',
+    border: '#f0c4bf',
+  },
+  medium: {
+    label: 'P1 · Medium',
+    color: '#8a5106',
+    bg: '#fdf5e8',
+    border: '#e6cfa3',
+  },
+  low: {
+    label: 'P2 · Low',
+    color: '#526074',
+    bg: '#f0f3f7',
+    border: '#dce2ea',
+  },
+};
+
+export function ClientQuestionsList({
+  questions,
+  onUpdate,
+  onToggleDismiss,
+  onAdd,
+}: ClientQuestionsListProps) {
+  const [copiedMessage, setCopiedMessage] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftQ, setDraftQ] = useState('');
+  const [draftPriority, setDraftPriority] = useState<QuestionPriority>('high');
+  const [showAdd, setShowAdd] = useState(false);
+  const [newQ, setNewQ] = useState('');
+  const [newPriority, setNewPriority] = useState<QuestionPriority>('high');
+  const [newReason, setNewReason] = useState('');
+
+  const activeCount = questions.filter((q) => !q.dismissed).length;
+  const sorted = [...questions].sort((a, b) => {
+    const rank = { high: 0, medium: 1, low: 2 };
+    return rank[a.priority] - rank[b.priority];
+  });
+
+  const copyClientMessage = async () => {
+    const msg = generateClientQuestionsMessage(questions);
+    if (!msg) return;
+    await navigator.clipboard.writeText(msg);
+    setCopiedMessage(true);
+    setTimeout(() => setCopiedMessage(false), 2000);
+  };
+
+  const handleAdd = () => {
+    if (!newQ.trim()) return;
+    onAdd(newQ.trim(), newPriority, newReason.trim());
+    setNewQ('');
+    setNewReason('');
+    setShowAdd(false);
+  };
+
+  return (
+    <section className="br-card p-5" aria-labelledby="questions-heading">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
+        <div className="flex items-center gap-2">
+          <MessageSquareText className="h-4 w-4 text-[#315bd6]" aria-hidden="true" />
+          <h2 id="questions-heading" className="text-sm font-semibold">
+            Prioritized Client Questions ({activeCount})
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => setShowAdd((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-slate-50"
+            style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink)' }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add question
+          </button>
+          <button
+            type="button"
+            disabled={activeCount === 0}
+            onClick={() => void copyClientMessage()}
+            className="inline-flex items-center gap-1 rounded-[8px] bg-[#315bd6] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#2448b4] disabled:opacity-50"
+          >
+            {copiedMessage ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Copied message
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                Copy client message
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      <p className="mb-3 text-xs" style={{ color: 'var(--color-muted)' }}>
+        Review and edit questions before copying. BriefReady never sends emails or messages automatically.
+      </p>
+
+      {showAdd && (
+        <div
+          className="mb-3 space-y-2 rounded-[10px] border p-3 no-print"
+          style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
+        >
+          <input
+            type="text"
+            value={newQ}
+            onChange={(e) => setNewQ(e.target.value)}
+            placeholder="Write a plain-language client question..."
+            aria-label="New client question"
+            className="w-full rounded border bg-white px-2.5 py-1.5 text-sm"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          />
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={newPriority}
+              onChange={(e) => setNewPriority(e.target.value as QuestionPriority)}
+              aria-label="Question priority"
+              className="rounded border bg-white px-2 py-1 text-xs"
+              style={{ borderColor: 'var(--color-border-strong)' }}
+            >
+              <option value="high">P0 · High</option>
+              <option value="medium">P1 · Medium</option>
+              <option value="low">P2 · Low</option>
+            </select>
+            <input
+              type="text"
+              value={newReason}
+              onChange={(e) => setNewReason(e.target.value)}
+              placeholder="Why this matters (optional)"
+              aria-label="Reason for question"
+              className="min-w-[180px] flex-1 rounded border bg-white px-2.5 py-1 text-xs"
+              style={{ borderColor: 'var(--color-border-strong)' }}
+            />
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleAdd}
+              className="rounded bg-[#315bd6] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2448b4]"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdd(false)}
+              className="rounded border bg-white px-2.5 py-1 text-xs"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sorted.length === 0 ? (
+        <p className="rounded-[9px] border border-dashed p-4 text-xs text-[#526074]" style={{ borderColor: 'var(--color-border-strong)' }}>
+          No client questions generated yet.
+        </p>
+      ) : (
+        <ol className="space-y-2.5">
+          {sorted.map((q) => {
+            const style = PRIORITY_STYLES[q.priority];
+            return (
+              <li
+                key={q.id}
+                className="rounded-[10px] border p-3.5"
+                style={{
+                  borderColor: 'var(--color-border)',
+                  background: q.dismissed ? 'var(--color-surface-subtle)' : 'var(--color-surface)',
+                  opacity: q.dismissed ? 0.65 : 1,
+                }}
+              >
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        color: style.color,
+                        background: style.bg,
+                        borderColor: style.border,
+                      }}
+                    >
+                      {style.label}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#526074]">{q.id}</span>
+                    {q.source_refs.map((ref) => (
+                      <span
+                        key={ref}
+                        className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-[#526074]"
+                      >
+                        ref:{ref}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-1 no-print">
+                    {editingId !== q.id && !q.dismissed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(q.id);
+                          setDraftQ(q.question);
+                          setDraftPriority(q.priority);
+                        }}
+                        className="rounded p-1 text-[#526074] hover:bg-slate-100"
+                        aria-label={`Edit question ${q.id}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onToggleDismiss(q.id)}
+                      className="rounded p-1 text-[#526074] hover:bg-slate-100"
+                      aria-label={q.dismissed ? `Restore ${q.id}` : `Dismiss ${q.id}`}
+                    >
+                      {q.dismissed ? (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {editingId === q.id ? (
+                  <div className="space-y-2">
+                    <select
+                      value={draftPriority}
+                      onChange={(e) => setDraftPriority(e.target.value as QuestionPriority)}
+                      aria-label="Edit priority"
+                      className="rounded border px-2 py-1 text-xs"
+                      style={{ borderColor: 'var(--color-border-strong)' }}
+                    >
+                      <option value="high">P0 · High</option>
+                      <option value="medium">P1 · Medium</option>
+                      <option value="low">P2 · Low</option>
+                    </select>
+                    <textarea
+                      value={draftQ}
+                      onChange={(e) => setDraftQ(e.target.value)}
+                      rows={2}
+                      aria-label="Edit question text"
+                      className="w-full rounded border px-2.5 py-1.5 text-sm"
+                      style={{ borderColor: 'var(--color-border-strong)' }}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (draftQ.trim()) {
+                            onUpdate(q.id, { question: draftQ.trim(), priority: draftPriority });
+                          }
+                          setEditingId(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded bg-[#315bd6] px-2 py-1 text-xs font-medium text-white"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+                        style={{ borderColor: 'var(--color-border)' }}
+                      >
+                        <X className="h-3.5 w-3.5" /> Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <p className={`text-sm font-medium text-[#172033] ${q.dismissed ? 'line-through' : ''}`}>
+                      {q.question}
+                    </p>
+                    <p className="mt-1 text-xs text-[#526074]">{q.reason}</p>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

@@ -12,6 +12,7 @@
 | 2026-12-21 | `npm run build` (`next build` Turbopack) | PASS | Clean production build: `/`, `/_not-found`, `/api/decide`, `/api/extract`, `/api/health`, `/api/studio`, `/icon.svg`. |
 | 2026-12-21 | Live API check (`GET /api/health`, `POST /api/decide`, `POST /api/studio`) | PASS | `/api/health` returned `configured_provider: "gemini"` with no Ollama fields; `/api/decide` returned deterministic hints + SHA-256 hash; `/api/studio` returned `503`. |
 | 2026-12-21 | Browser QA round 2 (`1440x900` + `390x844`) | PASS | `Gemini: API key not set` badge (zero Ollama/qwen in DOM), `/icon.svg` `200`, zero `Permissions-Policy` warnings, `Possible gaps` pill chips wrap cleanly, zero horizontal overflow at `390px`, recoverable `503 AI_PROVIDER_UNAVAILABLE` preserves pasted request. |
+| 2026-12-21 | Attachments + `Copy Brief Prompt` (`npm run test`, `curl` multipart PDF, Browser QA round 3) | PASS | `28/28` tests passing including real `unpdf` PDF extraction on `source/BriefReady_Round_1_Plan_and_Architecture.pdf`, image base64 payload, Groq `422` multimodal guard, and `generateBriefReadyPrompt`. Real multipart PDF upload to `POST /api/extract` parsed cleanly (`503 AI_PROVIDER_UNAVAILABLE` with no key set). Browser QA (`1440x900` + `390x844`): **0 console errors/warnings**, all requests `200`/`304`, zero horizontal overflow. |
 
 ## Open risks
 

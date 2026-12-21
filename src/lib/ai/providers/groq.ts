@@ -33,6 +33,16 @@ export class GroqProvider implements AIProvider {
       });
     }
 
+    if (input.attachments && input.attachments.length > 0) {
+      throw new BriefReadyError({
+        code: 'AI_PROVIDER_REJECTED',
+        message:
+          'Groq text fallback cannot process image, audio, or scanned PDF attachments. Switch to Gemini or attach text-extractable documents (PDF, DOCX, TXT, MD).',
+        status: 422,
+        retryable: false,
+      });
+    }
+
     const start = Date.now();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), input.timeoutMs);

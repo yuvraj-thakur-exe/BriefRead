@@ -13,6 +13,7 @@
 - Built canonical Zod contract, deterministic offline pre-check, SHA-256 cache key, quote verifier with exact/normalized offset mapping & numeric overreach guard, DoD traceability pruning, Markdown/print exports, audit trail, 6 synthetic sample requests, and dual-pane responsive workspace.
 - Removed Ollama from the BriefReady runtime app (`src/lib/ai/providers/ollama.ts`, env vars, health probe, UI copy). Server-side routing now supports Gemini (`gemini-3.5-flash-lite` default) and optional Groq (`ALLOW_CLOUD_FALLBACK=false` default).
 - Fixed Browser QA findings: added `src/app/icon.svg` (eliminating `/favicon.ico` 404), removed deprecated `interest-cohort=()` from `Permissions-Policy`, and replaced mobile middle-dot gap text with pill chips.
+- Added transient multipart file attachments (`PDF` via `unpdf` with scanned-PDF multimodal fallback, `DOCX` via `mammoth`, `TXT/MD/CSV/JSON`, `PNG/JPG/WEBP`, `MP3/WAV/M4A/OGG/WEBM` up to 5 files / 10 MB each / 20 MB total) with Gemini `inlineData` support, Groq text-only `422` guard, drag-and-drop UI, and `Copy Brief Prompt` export (`generateBriefReadyPrompt`).
 
 ## Pending / user inputs needed
 

@@ -10,7 +10,7 @@ import {
   type BriefResponse,
 } from '@/lib/schemas/brief';
 import { verifyExtractionOutput } from '@/lib/domain/quote-verifier';
-import { BriefReadyError } from '@/lib/ai/types';
+import { BriefReadyError, type MediaAttachment } from '@/lib/ai/types';
 import {
   EXTRACTION_SYSTEM_PROMPT,
   buildExtractionUserPrompt,
@@ -41,6 +41,7 @@ export interface ExecuteExtractionOptions {
   routerOptions?: RouterOptions;
   signal?: AbortSignal;
   requestId?: string;
+  attachments?: MediaAttachment[];
 }
 
 /**
@@ -90,6 +91,7 @@ export async function executeExtraction(
         systemPrompt: EXTRACTION_SYSTEM_PROMPT,
         userPrompt,
         signal: options.signal,
+        attachments: options.attachments,
       },
       {
         preferredProvider: reqOptions?.preferred_provider,

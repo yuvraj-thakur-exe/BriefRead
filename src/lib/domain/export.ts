@@ -166,6 +166,60 @@ export function generateBriefMarkdown(
   return lines.join('\n');
 }
 
+/**
+ * Generates a structured, zero-assumption "BriefReady Prompt" derived strictly
+ * from the reviewed brief so users can paste it into any design/dev/AI workflow
+ * without fabricating unstated facts.
+ */
+export function generateBriefReadyPrompt(brief: BriefResponse): string {
+  const confirmed = brief.confirmed_items.filter((i) => !i.dismissed);
+  const unclear = brief.unclear_items.filter((i) => !i.dismissed);
+  const missing = brief.missing_decisions.filter((i) => !i.dismissed);
+  const dod = brief.definition_of_done.filter((i) => !i.dismissed);
+  const questions = brief.client_questions.filter((i) => !i.dismissed);
+
+  const lines: string[] = [
+    `# Project Brief Prompt — ${PROJECT_TYPE_LABELS[brief.decision_gate.project_type]}`,
+    '',
+    'Use ONLY the confirmed requirements below. Do NOT invent budgets, deadlines, page counts, features, content ownership, testimonials, revision counts, or integrations. Mark every unconfirmed decision as "To be confirmed".',
+    '',
+    '## Confirmed Requirements (Evidence-Backed)',
+    ...(confirmed.length > 0
+      ? confirmed.map(
+          (c) => `- [${c.id}] (${c.category}) ${c.detail} — Evidence: "${c.source_quote}"`
+        )
+      : ['- None confirmed yet. Do not assume deliverables.']),
+    '',
+    '## Ambiguous Terms Needing Clarification',
+    ...(unclear.length > 0
+      ? unclear.map((u) => `- [${u.id}] "${u.term}" — ${u.reason}`)
+      : ['- None flagged.']),
+    '',
+    '## Unresolved Decisions (Keep Marked "To be confirmed")',
+    ...(missing.length > 0
+      ? missing.map((m) =>
+          m.resolved_value?.trim()
+            ? `- [${m.id}] ${m.field}: ${m.resolved_value.trim()} (human-confirmed)`
+            : `- [${m.id}] ${m.field}: To be confirmed`
+        )
+      : ['- None recorded.']),
+    '',
+    '## Definition of Done',
+    ...(dod.length > 0
+      ? dod.map(
+          (d) => `- [${d.id}] ${d.text} (derived from: ${d.derived_from_item_ids.join(', ')})`
+        )
+      : ['- Pending confirmed requirements.']),
+    '',
+    '## Open Questions Before Committing Scope',
+    ...(questions.length > 0
+      ? questions.map((q) => `- (${PRIORITY_LABELS[q.priority]}) ${q.question}`)
+      : ['- No open questions.']),
+  ];
+
+  return lines.join('\n');
+}
+
 export function generateClientQuestionsMessage(questions: ClientQuestion[]): string {
   const active = questions.filter((q) => !q.dismissed);
   if (active.length === 0) {

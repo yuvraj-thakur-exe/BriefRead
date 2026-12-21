@@ -79,6 +79,7 @@ export function Workspace() {
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
   const [newMissingWhy, setNewMissingWhy] = useState('');
+  const [attachments, setAttachments] = useState<File[]>([]);
 
   const precheck = useMemo(() => runLocalPrecheck(sourceDraft), [sourceDraft]);
   const hasHumanEdits = useMemo(
@@ -95,10 +96,10 @@ export function Workspace() {
   const handleAnalyze = async () => {
     setInlineNotice(null);
 
-    if (precheck.is_empty) {
+    if (precheck.is_empty && attachments.length === 0) {
       setError({
         code: 'INVALID_REQUEST',
-        message: 'Please paste a client project request before starting analysis.',
+        message: 'Please paste a client project request or attach at least one file before analyzing.',
         retryable: false,
       });
       return;
@@ -113,19 +114,24 @@ export function Workspace() {
       return;
     }
 
-    const cacheKey = await computeCacheKey({
-      originalRequest: sourceDraft,
-      schemaVersion: SCHEMA_VERSION,
-      promptVersion: PROMPT_VERSION,
-      provider: 'default',
-      model: 'default',
-    });
+    const canUseCache = attachments.length === 0;
+    const cacheKey = canUseCache
+      ? await computeCacheKey({
+          originalRequest: sourceDraft,
+          schemaVersion: SCHEMA_VERSION,
+          promptVersion: PROMPT_VERSION,
+          provider: 'default',
+          model: 'default',
+        })
+      : undefined;
 
-    const cached = sessionCache[cacheKey];
-    if (cached) {
-      loadBriefResult(cached, cacheKey, true);
-      setInlineNotice('Loaded identical request from session cache (no model call used).');
-      return;
+    if (cacheKey) {
+      const cached = sessionCache[cacheKey];
+      if (cached) {
+        loadBriefResult(cached, cacheKey, true);
+        setInlineNotice('Loaded identical request from session cache (no model call used).');
+        return;
+      }
     }
 
     abortRef.current?.abort();
@@ -136,14 +142,28 @@ export function Workspace() {
     setError(null);
 
     try {
-      const response = await fetch('/api/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          original_request: sourceDraft,
-        }),
-      });
+      let response: Response;
+      if (attachments.length > 0) {
+        const formData = new FormData();
+        formData.append('original_request', sourceDraft);
+        for (const file of attachments) {
+          formData.append('files', file);
+        }
+        response = await fetch('/api/extract', {
+          method: 'POST',
+          signal: controller.signal,
+          body: formData,
+        });
+      } else {
+        response = await fetch('/api/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            original_request: sourceDraft,
+          }),
+        });
+      }
 
       const payload = (await response.json()) as BriefResponse | ApiErrorResponse;
 
@@ -182,13 +202,14 @@ export function Workspace() {
   };
 
   const handleReset = () => {
-    if (brief || sourceDraft.trim().length > 0) {
+    if (brief || sourceDraft.trim().length > 0 || attachments.length > 0) {
       const ok = window.confirm(
-        'Clear the current client request, extracted brief, and session audit trail?'
+        'Clear the current client request, attached files, extracted brief, and session audit trail?'
       );
       if (!ok) return;
     }
     clearWorkspace();
+    setAttachments([]);
     setInlineNotice(null);
   };
 
@@ -262,6 +283,8 @@ export function Workspace() {
           <RequestInput
             value={sourceDraft}
             onChange={setSourceDraft}
+            attachments={attachments}
+            onAttachmentsChange={setAttachments}
             precheck={precheck}
             disabled={isAnalyzing}
             onSelectSample={handleSelectSample}

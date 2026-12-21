@@ -44,6 +44,22 @@ export class GeminiProvider implements AIProvider {
         this.model
       )}:generateContent`;
 
+      const userParts: Array<
+        | { text: string }
+        | { inlineData: { mimeType: string; data: string } }
+      > = [{ text: input.userPrompt }];
+
+      if (input.attachments && input.attachments.length > 0) {
+        for (const attachment of input.attachments) {
+          userParts.push({
+            inlineData: {
+              mimeType: attachment.mimeType,
+              data: attachment.base64Data,
+            },
+          });
+        }
+      }
+
       const response = await fetch(url, {
         method: 'POST',
         headers: {
@@ -53,7 +69,7 @@ export class GeminiProvider implements AIProvider {
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: input.systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: input.userPrompt }] }],
+          contents: [{ role: 'user', parts: userParts }],
           generationConfig: {
             temperature: 0.1,
             maxOutputTokens: 2048,

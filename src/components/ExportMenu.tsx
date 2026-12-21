@@ -1,9 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, Download, Printer, Check } from 'lucide-react';
+import { Copy, Download, Printer, Check, Sparkles } from 'lucide-react';
 import type { BriefResponse } from '@/lib/schemas/brief';
-import { generateBriefMarkdown } from '@/lib/domain/export';
+import {
+  generateBriefMarkdown,
+  generateBriefReadyPrompt,
+} from '@/lib/domain/export';
 
 interface ExportMenuProps {
   brief: BriefResponse;
@@ -12,7 +15,7 @@ interface ExportMenuProps {
 
 export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
   const [includeOriginal, setIncludeOriginal] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'md' | 'prompt' | null>(null);
 
   const buildMd = () =>
     generateBriefMarkdown(brief, {
@@ -21,10 +24,16 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
       hasHumanEdits,
     });
 
-  const handleCopy = async () => {
+  const handleCopyMd = async () => {
     await navigator.clipboard.writeText(buildMd());
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopied('md');
+    setTimeout(() => setCopied(null), 2000);
+  };
+
+  const handleCopyPrompt = async () => {
+    await navigator.clipboard.writeText(generateBriefReadyPrompt(brief));
+    setCopied('prompt');
+    setTimeout(() => setCopied(null), 2000);
   };
 
   const handleDownload = () => {
@@ -49,7 +58,7 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 id="export-heading" className="text-sm font-semibold text-[#172033]">
-            Export Brief
+            Export Brief &amp; Prompt
           </h2>
           <p className="text-xs text-[#526074]">
             Includes confirmed evidence, unclear phrases, and all{' '}
@@ -70,11 +79,29 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
 
           <button
             type="button"
-            onClick={() => void handleCopy()}
+            onClick={() => void handleCopyPrompt()}
+            className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#315bd6] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2448b4]"
+          >
+            {copied === 'prompt' ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Copied Prompt
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Copy Brief Prompt
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyMd()}
             className="inline-flex items-center gap-1.5 rounded-[9px] border bg-white px-3 py-1.5 text-xs font-medium text-[#172033] transition-colors hover:bg-slate-50"
             style={{ borderColor: 'var(--color-border-strong)' }}
           >
-            {copied ? (
+            {copied === 'md' ? (
               <>
                 <Check className="h-3.5 w-3.5 text-[#16745b]" aria-hidden="true" />
                 Copied Markdown

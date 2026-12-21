@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   generateBriefMarkdown,
+  generateBriefReadyPrompt,
   generateClientQuestionsMessage,
 } from '@/lib/domain/export';
 import type { BriefResponse } from '@/lib/schemas/brief';
@@ -96,5 +97,13 @@ describe('export formatters', () => {
     const medPos = msg.indexOf('visual reference sites');
     expect(highPos).toBeGreaterThan(-1);
     expect(medPos).toBeGreaterThan(highPos);
+  });
+
+  it('builds a zero-assumption BriefReady prompt preserving evidence and To be confirmed gaps', () => {
+    const prompt = generateBriefReadyPrompt(sampleBrief);
+    expect(prompt).toContain('Use ONLY the confirmed requirements below.');
+    expect(prompt).toContain('website quickly for my bakery');
+    expect(prompt).toContain('Budget range: To be confirmed');
+    expect(prompt).toContain('derived from: c1');
   });
 });

@@ -12,6 +12,7 @@
 | 2026-12-21 | Use `qwen3.5:4b` (already installed) as default `OLLAMA_MODEL` in local `.env.local` | Superseded | With 2.0 GiB free RAM on CPU, `qwen3.5:4b` stalled >77s; switched to `qwen3.5:2b` with `think: false`. |
 | 2026-12-21 | Use `qwen3.5:2b` with `think: false` in `OllamaProvider` | Superseded | User explicitly requested removing Ollama from the BriefReady runtime app (Ollama remains local for Antigravity/dev only). |
 | 2026-12-21 | Remove Ollama from BriefReady runtime; use server-side Gemini (default) / optional Groq only | Adopted | Deleted `src/lib/ai/providers/ollama.ts`, removed Ollama env vars, probes, and UI copy; app runs offline pre-checks cleanly when `GEMINI_API_KEY` is unset. |
+| 2026-12-21 | Add transient multipart file attachments (`unpdf`, `mammoth`, Gemini multimodal `inlineData`) + `Copy Brief Prompt` export | Adopted | Supports PDF, DOCX, TXT/MD/CSV/JSON, images, and audio (5 files, 10 MB each, 20 MB total) in memory with provenance headers and zero disk persistence; Groq rejects non-text media with `422`. |
 | 2026-12-21 | No Helium MCP installed; use built-in `browser` subagent + custom roles | Verified | Inspected installed MCP tools (`colab-mcp`, `rea`, `windows-desktop`); "Gemini Helium" is model name only. |
 | 2026-12-21 | Use `lucide-react` stroke SVG icons and zero emojis across UI | Adopted | Complies with clean editorial visual system and WCAG clarity. |
 

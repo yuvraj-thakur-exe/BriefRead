@@ -7,13 +7,13 @@ Evidence-linked, zero-assumption project brief scoping workspace built by **Team
 
 ## What is shipped (Phase 1 MVP)
 
-- **Pasted-text intake + offline local pre-check:** instant deterministic vague-term detection (`modern`, `quickly`, `ASAP`, etc.), project-type hint, completeness gap flags, ambiguity severity hint (1–5), and SHA-256 session cache key — zero model call required.
+- **Pasted-text & file attachment intake + offline local pre-check:** attach up to 5 files (10 MB each, 20 MB total): PDF (`unpdf` text layer with multimodal fallback for scanned PDFs), DOCX (`mammoth`), TXT/MD/CSV/JSON, images (`PNG`/`JPG`/`WEBP`), and audio (`MP3`/`WAV`/`M4A`/`OGG`/`WEBM`) — transient in memory, never saved to disk. Instant offline vague-term detection, project-type hint, completeness gap flags, ambiguity severity hint (1–5), and SHA-256 session cache key.
 - **Canonical Zod contract (`src/lib/schemas/brief.ts`):** strict runtime validation across client, API, and model output.
 - **Deterministic quote verifier (`src/lib/domain/quote-verifier.ts`):** exact and normalized (whitespace, case, curly-quote) substring verification with original character offsets, numeric overreach guard, automatic downgrade of unverified Confirmed claims to Unclear with explicit warnings, and Definition of Done traceability pruning.
 - **Server-side AI provider router (`src/lib/ai/router.ts`):** Gemini (`gemini-3.5-flash-lite`) default and optional Groq adapter, `ALLOW_CLOUD_FALLBACK=false` by default, bounded retries respecting `Retry-After` on transient errors only, and process-local 429 cooldown. (Ollama is intentionally NOT used in the BriefReady runtime app.)
 - **Dual-pane review workspace:** desktop split view (immutable source request with clickable highlighted spans beside editable brief cards) and tabbed 360px+ mobile layout.
 - **Human edits & audit trail:** edit, dismiss, restore, reclassify (evidence-gated Unclear → Confirmed; DoD-pruned Confirmed → Unclear), and add missing decisions/questions with timestamped `actor: 'human'` audit events.
-- **Exports:** Copy Markdown, Download `.md` (with optional original-request privacy toggle), copy-ready priority-ordered client questions message, and clean `@media print` Save-as-PDF stylesheet. BriefReady never sends messages to clients automatically.
+- **Exports:** **Copy Brief Prompt** (zero-assumption prompt derived from confirmed evidence + `To be confirmed` guardrails), Copy Markdown, Download `.md` (with optional original-request privacy toggle), copy-ready priority-ordered client questions message, and clean `@media print` Save-as-PDF stylesheet. BriefReady never sends messages to clients automatically.
 - **6 synthetic sample requests:** vague website, detailed website, video production, branding package, mobile app, and adversarial prompt-injection test case.
 
 ## API routes

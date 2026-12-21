@@ -1,10 +1,20 @@
 import type { ApiErrorCode, ProviderId } from '@/lib/schemas/brief';
 
+export interface MediaAttachment {
+  name: string;
+  mimeType: string;
+  base64Data: string;
+  sizeBytes: number;
+  kind: 'image' | 'audio' | 'pdf';
+}
+
 export interface ProviderGenerationInput {
   systemPrompt: string;
   userPrompt: string;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** Transient in-memory multimodal attachments (never logged or persisted). */
+  attachments?: MediaAttachment[];
   /** Safe JSON schema hint for providers that support structured output. */
   jsonSchema?: Record<string, unknown>;
 }

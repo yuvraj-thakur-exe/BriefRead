@@ -5,7 +5,7 @@ Evidence-linked, zero-assumption project scoping workspace built by **Team We Co
 - **Team Members:** Yuvraj Thakur (Backend & API), Tanvi Neelam (Frontend), Tushar Pawar (AI & Validation), Devesh Dhamale (Templates, QA & Docs)
 - **Category:** Productivity & Workflow Tool
 - **Repository:** [`https://github.com/yuvraj-thakur-exe/BriefRead`](https://github.com/yuvraj-thakur-exe/BriefRead)
-- **Live Frontend (Firebase Spark):** [`https://briefready-unitycode.web.app`](https://briefready-unitycode.web.app)
+- **Live Frontend (Firebase Spark):** [`https://briefready-unitycode.web.app`](https://briefready-unitycodes.web.app)
 - **Live Server API (Vercel):** [`https://briefread-api.vercel.app`](https://briefread-api.vercel.app)
 
 ## Key Capabilities

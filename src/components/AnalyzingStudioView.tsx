@@ -1,61 +1,101 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowLeft,
-  ArrowLeftCircle,
-  ArrowRightCircle,
+  ArrowRight,
   ArrowUp,
+  BarChart3,
+  Check,
+  CheckCircle2,
+  ChevronDown,
   Code2,
+  Copy,
+  Download,
+  ExternalLink,
   Eye,
-  FileSearch,
+  FileCode2,
+  FileJson,
+  FileText,
   FolderOpen,
   GitBranch,
-  Layers,
+  History,
   Loader2,
+  Maximize2,
+  Mic,
+  Minimize2,
   Monitor,
+  Pencil,
   Plus,
   RefreshCw,
   Settings,
   Share2,
-  ShieldCheck,
-  Sparkles,
-  Square,
+  Smartphone,
+  ThumbsDown,
+  ThumbsUp,
   X,
 } from 'lucide-react';
+import {
+  generateBriefMarkdown,
+  generateClientQuestionsMessage,
+} from '@/lib/domain/export';
+import type { BriefResponse } from '@/lib/schemas/brief';
+
+type WorkspaceTab = 'preview' | 'analytics' | 'files' | 'code';
+type PreviewDevice = 'desktop' | 'mobile';
+type ModelTier = 'Max' | 'Pro' | 'Flash';
+
+interface ThreadMessage {
+  id: string;
+  role: 'user' | 'engine';
+  content: string;
+  meta?: string;
+  feedback?: 'up' | 'down' | null;
+}
+
+interface VirtualFile {
+  path: string;
+  language: 'markdown' | 'json' | 'text';
+  content: string;
+}
 
 interface AnalyzingStudioViewProps {
   requestText: string;
   providerLabel: string;
+  isAnalyzing?: boolean;
+  brief?: BriefResponse | null;
+  errorMessage?: string | null;
   onCancel: () => void;
   onBackToStart: () => void;
   onOpenSettings?: () => void;
+  onOpenFullBrief?: () => void;
+  onRemix?: (text: string) => void;
+  onSubmitFollowup?: (message: string, modelTier: ModelTier) => void;
 }
 
-const WORKFLOW_TIPS = [
+const TIPS_CAROUSEL = [
   {
-    id: 'deep-check',
-    title: 'Zero-Assumption Quote Verification',
+    id: 'threejs',
+    title: 'Three.js 3D scenes',
     description:
-      'Every confirmed requirement is deterministically matched against exact words in your client message before appearing as verified scope.',
-    icon: ShieldCheck,
-    accent: 'from-[#4285f4] via-[#34a853] to-[#fbbc05]',
+      'Render interactive 3D models and scenes using Three.js with studio PBR rendering, procedural assets, and zero-occlusion controls.',
+    iconType: 'sparkle' as const,
   },
   {
-    id: 'decision-gate',
-    title: 'Resolve Conflicts Before Quoting',
+    id: 'deep-research',
+    title: 'Run deep research',
     description:
-      'Use the Decision Gate to handle contradicting statements, missing payment/delivery rules, and custom user-added requirements cleanly.',
-    icon: GitBranch,
-    accent: 'from-[#8ab4f8] via-[#a78bfa] to-[#34d399]',
+      'Give your app an autonomous research assistant that investigates complex questions across the web and compiles structured, cited...',
+    iconType: 'sparkle' as const,
   },
   {
-    id: 'blueprint',
-    title: 'Generate Editable Blueprint Packs',
+    id: 'editable-layers',
+    title: 'Create editable layers',
     description:
-      'Compile verified requirements and human decisions into 30-section implementation prompts, 11-file IDE packs, and Markdown/PDF briefs.',
-    icon: Layers,
-    accent: 'from-[#f97316] via-[#f59e0b] to-[#60a5fa]',
+      'Generate layered SVGs with live editable text and grouped elements using Nano Banana 3, ready to edit in-app or export to Figma...',
+    iconType: 'layers' as const,
   },
 ];
 
@@ -67,380 +107,1406 @@ const PIPELINE_STAGES = [
   'Pruning Definition of Done & questions',
 ];
 
+function RainbowSparkleSvg({ className = 'h-12 w-12' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="br-rainbow-sparkle" x1="10" y1="54" x2="54" y2="10" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#3b82f6" />
+          <stop offset="40%" stopColor="#22c55e" />
+          <stop offset="72%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#ef4444" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M32 6C34 21 43 30 58 32C43 34 34 43 32 58C30 43 21 34 6 32C21 30 30 21 32 6Z"
+        stroke="url(#br-rainbow-sparkle)"
+        strokeWidth="3"
+        strokeLinejoin="round"
+        fill="url(#br-rainbow-sparkle)"
+        fillOpacity="0.16"
+      />
+    </svg>
+  );
+}
+
+function RainbowLayersSvg({ className = 'h-12 w-12' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="br-rainbow-layers" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#a855f7" />
+          <stop offset="38%" stopColor="#3b82f6" />
+          <stop offset="70%" stopColor="#22c55e" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="14"
+        y="14"
+        width="36"
+        height="36"
+        rx="8"
+        transform="rotate(-8 32 32)"
+        stroke="url(#br-rainbow-layers)"
+        strokeWidth="3"
+        fill="url(#br-rainbow-layers)"
+        fillOpacity="0.12"
+      />
+      <rect
+        x="20"
+        y="20"
+        width="24"
+        height="24"
+        rx="5"
+        transform="rotate(6 32 32)"
+        stroke="url(#br-rainbow-layers)"
+        strokeWidth="2.5"
+      />
+    </svg>
+  );
+}
+
+function HighlightedCode({ content, language }: { content: string; language: VirtualFile['language'] }) {
+  const lines = content.split('\n');
+  return (
+    <pre className="overflow-auto p-4 font-mono text-xs leading-relaxed">
+      {lines.map((line, i) => {
+        let color = '#e5e7eb';
+        if (language === 'markdown') {
+          if (line.startsWith('#')) color = '#8ab4f8';
+          else if (line.startsWith('- ') || line.startsWith('* ')) color = '#cbd5e1';
+          else if (line.startsWith('>')) color = '#9ca3af';
+        } else if (language === 'json') {
+          if (/^\s*"[^"]+"\s*:/.test(line)) {
+            const parts = line.match(/^(\s*)("[^"]+")(\s*:\s*)(.*)$/);
+            if (parts) {
+              return (
+                <div key={i} className="flex gap-4 hover:bg-white/[0.03]">
+                  <span className="w-8 shrink-0 select-none text-right text-[#52525b] tabular-nums">
+                    {i + 1}
+                  </span>
+                  <span className="whitespace-pre-wrap break-words">
+                    {parts[1]}
+                    <span style={{ color: '#93c5fd' }}>{parts[2]}</span>
+                    <span style={{ color: '#9ca3af' }}>{parts[3]}</span>
+                    <span
+                      style={{
+                        color: /^"/.test(parts[4] ?? '')
+                          ? '#86efac'
+                          : /\b(true|false|null)\b/.test(parts[4] ?? '')
+                            ? '#fbbf24'
+                            : /\d/.test(parts[4] ?? '')
+                              ? '#f9a8d4'
+                              : '#e5e7eb',
+                      }}
+                    >
+                      {parts[4]}
+                    </span>
+                  </span>
+                </div>
+              );
+            }
+          }
+        }
+        return (
+          <div key={i} className="flex gap-4 hover:bg-white/[0.03]">
+            <span className="w-8 shrink-0 select-none text-right text-[#52525b] tabular-nums">
+              {i + 1}
+            </span>
+            <span className="whitespace-pre-wrap break-words" style={{ color }}>
+              {line || ' '}
+            </span>
+          </div>
+        );
+      })}
+    </pre>
+  );
+}
+
 export function AnalyzingStudioView({
   requestText,
   providerLabel,
+  isAnalyzing = true,
+  brief = null,
+  errorMessage = null,
   onCancel,
   onBackToStart,
   onOpenSettings,
+  onOpenFullBrief,
+  onRemix,
+  onSubmitFollowup,
 }: AnalyzingStudioViewProps) {
+  const [projectTitle, setProjectTitle] = useState('Untitled');
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('preview');
+  const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('desktop');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showTipsOverlay, setShowTipsOverlay] = useState(false);
+  const [refreshPulse, setRefreshPulse] = useState(false);
+  const [settingsPopoverOpen, setSettingsPopoverOpen] = useState(false);
+  const [copiedState, setCopiedState] = useState<'none' | 'share' | 'code'>('none');
+  const [modelTier, setModelTier] = useState<ModelTier>('Max');
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [activeTipIndex, setActiveTipIndex] = useState(1);
+  const [selectedFilePath, setSelectedFilePath] = useState('brief-summary.md');
+
+  const attachInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const initialThread = useMemo<ThreadMessage[]>(() => {
+    const cleanReq = requestText.trim();
+    const list: ThreadMessage[] = [
+      {
+        id: 'msg_init_user',
+        role: 'user',
+        content: cleanReq || 'hi',
+      },
+    ];
+    if (brief) {
+      const confirmed = brief.confirmed_items.filter((i) => !i.dismissed).length;
+      const unclear = brief.unclear_items.filter((i) => !i.dismissed).length;
+      const missing = brief.missing_decisions.filter((i) => !i.dismissed).length;
+      const secs = Math.max(1, Math.round((brief.provider_metadata.duration_ms ?? 1000) / 1000));
+      const readinessLabel =
+        missing === 0 && unclear === 0 ? 'Ready to quote' : `Needs clarification (${missing} missing)`;
+      list.push({
+        id: 'msg_init_engine',
+        role: 'engine',
+        meta: `${brief.provider_metadata.provider} • Ran for ${secs}s`,
+        content: `Extracted ${confirmed} confirmed requirement(s), ${unclear} unclear term(s), and ${missing} missing decision(s). Quote Readiness: ${readinessLabel}. Inspect Preview, Analytics, Files, or Code on the right.`,
+        feedback: null,
+      });
+    } else if (errorMessage) {
+      list.push({
+        id: 'msg_init_err',
+        role: 'engine',
+        meta: `${providerLabel} • Failed`,
+        content: errorMessage,
+        feedback: null,
+      });
+    }
+    return list;
+  }, [brief, errorMessage, providerLabel, requestText]);
+
+  const [extraMessages, setExtraMessages] = useState<ThreadMessage[]>([]);
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down' | null>>({});
+  const [isFollowupThinking, setIsFollowupThinking] = useState(false);
+
+  const messages = useMemo(
+    () =>
+      [...initialThread, ...extraMessages].map((m) => ({
+        ...m,
+        feedback: feedbackMap[m.id] ?? m.feedback ?? null,
+      })),
+    [initialThread, extraMessages, feedbackMap]
+  );
+
+  const virtualFiles = useMemo<VirtualFile[]>(() => {
+    const req = requestText.trim() || '// No client request submitted yet.';
+    const summaryMd = brief
+      ? generateBriefMarkdown(brief)
+      : `# ${projectTitle}\n\n> Waiting for extraction results...\n\n## Source Request\n\n${req}\n`;
+    const questionsMd = brief
+      ? generateClientQuestionsMessage(brief.client_questions)
+      : 'Client clarification questions will appear here once analysis completes.';
+    const confirmedJson = brief
+      ? JSON.stringify(
+          {
+            request_id: brief.request_id,
+            decision_gate: brief.decision_gate,
+            confirmed_items: brief.confirmed_items.filter((i) => !i.dismissed),
+            unclear_items: brief.unclear_items.filter((i) => !i.dismissed),
+            missing_decisions: brief.missing_decisions.filter((i) => !i.dismissed),
+          },
+          null,
+          2
+        )
+      : JSON.stringify({ status: 'pending', original_request_length: req.length }, null, 2);
+    const dodMd = brief
+      ? [
+          '# Definition of Done (Traceable to Confirmed IDs Only)',
+          '',
+          ...brief.definition_of_done
+            .filter((d) => !d.dismissed)
+            .map((d, i) => `${i + 1}. ${d.text} (refs: ${d.derived_from_item_ids.join(', ')})`),
+        ].join('\n')
+      : '# Definition of Done\n\nPending confirmed requirements.';
+    const packageJson = JSON.stringify(
+      {
+        name: projectTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'briefready-project',
+        version: '0.1.0',
+        briefready: {
+          schema_version: '2.1',
+          provider: providerLabel,
+          request_id: brief?.request_id ?? null,
+          files: ['brief-summary.md', 'confirmed-requirements.json', 'definition-of-done.md', 'client-questions.md', 'source-request.txt'],
+        },
+      },
+      null,
+      2
+    );
+
+    return [
+      { path: 'brief-summary.md', language: 'markdown', content: summaryMd },
+      { path: 'confirmed-requirements.json', language: 'json', content: confirmedJson },
+      { path: 'definition-of-done.md', language: 'markdown', content: dodMd },
+      { path: 'client-questions.md', language: 'markdown', content: questionsMd },
+      { path: 'source-request.txt', language: 'text', content: req },
+      { path: 'package.json', language: 'json', content: packageJson },
+    ];
+  }, [brief, projectTitle, providerLabel, requestText]);
+
+  const activeFile =
+    virtualFiles.find((f) => f.path === selectedFilePath) ?? virtualFiles[0]!;
 
   useEffect(() => {
+    if (!isAnalyzing) return;
     const t = window.setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [isAnalyzing]);
 
   useEffect(() => {
+    if (brief || !isAnalyzing) return;
     const carousel = window.setInterval(() => {
-      setActiveTipIndex((idx) => (idx + 1) % WORKFLOW_TIPS.length);
-    }, 4500);
+      setActiveTipIndex((idx) => (idx + 1) % TIPS_CAROUSEL.length);
+    }, 5000);
     return () => window.clearInterval(carousel);
-  }, []);
+  }, [brief, isAnalyzing]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length, isFollowupThinking]);
 
   const prevTip = () =>
-    setActiveTipIndex((idx) => (idx - 1 + WORKFLOW_TIPS.length) % WORKFLOW_TIPS.length);
+    setActiveTipIndex((idx) => (idx - 1 + TIPS_CAROUSEL.length) % TIPS_CAROUSEL.length);
   const nextTip = () =>
-    setActiveTipIndex((idx) => (idx + 1) % WORKFLOW_TIPS.length);
+    setActiveTipIndex((idx) => (idx + 1) % TIPS_CAROUSEL.length);
 
   const activeStageIndex = Math.min(
     PIPELINE_STAGES.length - 1,
     Math.floor(elapsedSeconds / 3)
   );
 
-  const compactRequest =
-    requestText.trim().length > 260
-      ? `${requestText.trim().slice(0, 260)}...`
-      : requestText.trim() || 'Client project request';
+  const leftTip = TIPS_CAROUSEL[(activeTipIndex - 1 + TIPS_CAROUSEL.length) % TIPS_CAROUSEL.length]!;
+  const centerTip = TIPS_CAROUSEL[activeTipIndex]!;
+  const rightTip = TIPS_CAROUSEL[(activeTipIndex + 1) % TIPS_CAROUSEL.length]!;
 
-  const leftTip = WORKFLOW_TIPS[(activeTipIndex - 1 + WORKFLOW_TIPS.length) % WORKFLOW_TIPS.length]!;
-  const centerTip = WORKFLOW_TIPS[activeTipIndex]!;
-  const rightTip = WORKFLOW_TIPS[(activeTipIndex + 1) % WORKFLOW_TIPS.length]!;
-  const LeftIcon = leftTip.icon;
-  const CenterIcon = centerTip.icon;
-  const RightIcon = rightTip.icon;
+  const showCarousel = isAnalyzing || !brief || showTipsOverlay;
+
+  const handleCopy = (kind: 'share' | 'code', text: string) => {
+    void navigator.clipboard.writeText(text);
+    setCopiedState(kind);
+    window.setTimeout(() => setCopiedState('none'), 1600);
+  };
+
+  const handleDownloadFile = (file: VirtualFile) => {
+    const blob = new Blob([file.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.path;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRefreshPreview = () => {
+    setRefreshPulse(true);
+    window.setTimeout(() => setRefreshPulse(false), 450);
+  };
+
+  const handleSendChat = () => {
+    const text = chatInput.trim();
+    if (!text) return;
+    setChatInput('');
+    setChatNotice(null);
+
+    const userMsg: ThreadMessage = {
+      id: `usr_${Date.now()}`,
+      role: 'user',
+      content: text,
+    };
+    setExtraMessages((prev) => [...prev, userMsg]);
+    setIsFollowupThinking(true);
+
+    if (onSubmitFollowup) {
+      onSubmitFollowup(text, modelTier);
+      window.setTimeout(() => {
+        setIsFollowupThinking(false);
+        setExtraMessages((prev) => [
+          ...prev,
+          {
+            id: `eng_${Date.now()}`,
+            role: 'engine',
+            meta: `${providerLabel} (${modelTier}) • Queued`,
+            content:
+              'Added your follow-up note and refreshed the extraction request. Check the updated Preview, Files, and Code tabs when complete.',
+          },
+        ]);
+      }, 600);
+    } else {
+      window.setTimeout(() => {
+        setIsFollowupThinking(false);
+        setExtraMessages((prev) => [
+          ...prev,
+          {
+            id: `eng_${Date.now()}`,
+            role: 'engine',
+            meta: `${providerLabel} (${modelTier}) • Local note`,
+            content:
+              'Recorded your follow-up instruction locally. Click Edit or Publish to apply changes in the Decision Gate.',
+          },
+        ]);
+      }, 650);
+    }
+  };
+
+  // Real session analytics derived strictly from the active brief (zero fake telemetry)
+  const confirmedCount = brief ? brief.confirmed_items.filter((i) => !i.dismissed).length : 0;
+  const unclearCount = brief ? brief.unclear_items.filter((i) => !i.dismissed).length : 0;
+  const missingCount = brief ? brief.missing_decisions.filter((i) => !i.dismissed).length : 0;
+  const dodCount = brief ? brief.definition_of_done.filter((i) => !i.dismissed).length : 0;
+  const questionCount = brief ? brief.client_questions.filter((q) => !q.dismissed).length : 0;
+  const maxBar = Math.max(1, confirmedCount, unclearCount, missingCount, dodCount, questionCount);
+  const latencyMs = brief?.provider_metadata.duration_ms ?? 0;
+  const readinessStatus = brief
+    ? missingCount === 0 && unclearCount === 0
+      ? 'Ready to quote'
+      : 'Needs clarification'
+    : 'Pending';
+  const estInputTokens = Math.max(1, Math.ceil(requestText.length / 4));
+  const estOutputTokens = brief ? Math.max(1, Math.ceil(JSON.stringify(brief).length / 4)) : 0;
 
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col overflow-hidden"
-      style={{ background: '#141414', color: 'var(--color-ink)' }}
+      style={{ background: '#121212', color: '#ffffff' }}
       role="region"
       aria-label="BriefReady live analysis workspace"
     >
-      {/* Top Studio Header Bar (matches AI Studio split view) */}
+      {/* 1. TOP NAVIGATION BAR (Fixed Height: 48px) */}
       <header
-        className="flex h-12 shrink-0 items-center justify-between border-b px-3 sm:px-4"
-        style={{ borderColor: '#262626', background: '#141414' }}
+        className="relative flex h-12 shrink-0 items-center justify-between border-b px-3 sm:px-4"
+        style={{ borderColor: '#2a2a2a', background: '#121212' }}
       >
         <button
           type="button"
           onClick={() => {
-            onCancel();
+            if (isAnalyzing) onCancel();
             onBackToStart();
           }}
           className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-white/10"
-          style={{ borderColor: '#383838', background: '#1f1f1f', color: '#e5e7eb' }}
+          style={{ borderColor: '#2a2a2a', background: '#242424', color: '#ffffff' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to start
         </button>
 
-        <div className="hidden items-center gap-2 truncate px-4 text-xs font-medium sm:flex" style={{ color: '#e5e7eb' }}>
-          <span className="truncate">Untitled Brief · Analyzing</span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled
-            className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs opacity-50 sm:inline-flex"
-            style={{ borderColor: '#303030', color: '#9ca3af' }}
-          >
-            <Share2 className="h-3 w-3" aria-hidden="true" />
-            Share
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-white/10"
-            style={{ borderColor: '#404040', background: '#262626', color: '#e5e7eb' }}
-          >
-            <X className="h-3 w-3" aria-hidden="true" />
-            Cancel
-          </button>
-          {onOpenSettings && (
+        {/* Center: Click-to-edit project title */}
+        <div className="hidden max-w-[320px] items-center justify-center sm:flex">
+          {isEditingTitle ? (
+            <input
+              id="studio-project-title"
+              name="studio_project_title"
+              aria-label="Edit project title"
+              autoFocus
+              value={projectTitle}
+              onChange={(e) => setProjectTitle(e.target.value)}
+              onBlur={() => setIsEditingTitle(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') setIsEditingTitle(false);
+              }}
+              className="rounded-lg border px-2.5 py-0.5 text-center text-xs font-medium focus:outline-none"
+              style={{ borderColor: '#404040', background: '#242424', color: '#ffffff' }}
+            />
+          ) : (
             <button
               type="button"
-              onClick={onOpenSettings}
-              aria-label="Workspace settings"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
-              style={{ borderColor: '#303030', color: '#9ca3af' }}
+              onClick={() => setIsEditingTitle(true)}
+              className="truncate rounded-lg px-2.5 py-1 text-xs font-medium transition-colors hover:bg-white/5"
+              style={{ color: '#e5e7eb' }}
+              title="Click to rename project"
             >
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              {projectTitle || 'Untitled'}
             </button>
           )}
         </div>
+
+        {/* Right Controls: Remix, Share, Publish, Settings */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (onRemix) onRemix(requestText);
+              else onBackToStart();
+            }}
+            className="hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-white/10 sm:inline-flex"
+            style={{ color: '#9ca3af' }}
+          >
+            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+            Remix
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleCopy('share', virtualFiles[0]!.content)}
+            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-white/10"
+            style={{ borderColor: '#2a2a2a', background: '#242424', color: '#ffffff' }}
+          >
+            {copiedState === 'share' ? (
+              <Check className="h-3.5 w-3.5" style={{ color: '#34d399' }} aria-hidden="true" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {copiedState === 'share' ? 'Copied' : 'Share'}
+          </button>
+
+          {brief ? (
+            <Link
+              href={`/briefs/${encodeURIComponent(brief.request_id)}/decisions`}
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-white/10"
+              style={{ borderColor: '#3f3f46', background: '#1a1a1a', color: '#ffffff' }}
+            >
+              Publish
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => (isAnalyzing ? onCancel() : onBackToStart())}
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-white/10"
+              style={{ borderColor: '#3f3f46', background: '#1a1a1a', color: '#ffffff' }}
+            >
+              {isAnalyzing ? 'Cancel' : 'Publish'}
+            </button>
+          )}
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setSettingsPopoverOpen((v) => !v)}
+              aria-label="Quick studio settings"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+              style={{ color: '#9ca3af' }}
+            >
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            {settingsPopoverOpen && (
+              <div
+                className="absolute right-0 top-9 z-40 w-60 rounded-xl border p-3 shadow-xl"
+                style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold" style={{ color: '#ffffff' }}>
+                    Studio Settings
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsPopoverOpen(false)}
+                    aria-label="Close settings"
+                    className="rounded p-0.5 hover:bg-white/10"
+                    style={{ color: '#9ca3af' }}
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="space-y-2 text-[11px]" style={{ color: '#9ca3af' }}>
+                  <div className="flex items-center justify-between">
+                    <span>Provider</span>
+                    <span className="font-mono" style={{ color: '#e5e7eb' }}>
+                      {providerLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Model Tier</span>
+                    <span className="font-mono" style={{ color: '#e5e7eb' }}>
+                      {modelTier}
+                    </span>
+                  </div>
+                  <label className="flex cursor-pointer items-center justify-between pt-1">
+                    <span>Show tips carousel</span>
+                    <input
+                      id="studio-show-tips-toggle"
+                      name="studio_show_tips_toggle"
+                      type="checkbox"
+                      checked={showTipsOverlay}
+                      onChange={(e) => {
+                        setShowTipsOverlay(e.target.checked);
+                        setActiveTab('preview');
+                      }}
+                      className="accent-[#8ab4f8]"
+                    />
+                  </label>
+                  {onOpenSettings && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsPopoverOpen(false);
+                        onOpenSettings();
+                      }}
+                      className="mt-2 w-full rounded-lg border py-1.5 text-center text-[11px] font-medium hover:bg-white/10"
+                      style={{ borderColor: '#2a2a2a', color: '#ffffff' }}
+                    >
+                      Open Provider Config
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </header>
 
-      {/* Main Split Workspace */}
+      {/* MAIN SPLIT WORKSPACE (~25% Left Panel / ~75% Right Workspace) */}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* LEFT PANEL: Request Trace & Live Pipeline Progress (~340px desktop) */}
+        {/* 2. LEFT SIDEBAR: AI REQUEST / EXTRACTION PANEL */}
         <aside
-          className="flex w-full shrink-0 flex-col border-b md:w-[340px] md:border-b-0 md:border-r lg:w-[380px]"
-          style={{ borderColor: '#262626', background: '#141414' }}
+          className="flex w-full shrink-0 flex-col border-b md:w-[27%] md:min-w-[300px] md:max-w-[390px] md:border-b-0 md:border-r"
+          style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
         >
-          {/* Left Panel Header */}
+          {/* Left Header */}
           <div
             className="flex h-11 shrink-0 items-center justify-between border-b px-4"
-            style={{ borderColor: '#222222' }}
+            style={{ borderColor: '#242424' }}
           >
             <div className="flex items-center gap-2 text-xs font-medium" style={{ color: '#e5e7eb' }}>
-              <Sparkles className="h-3.5 w-3.5" style={{ color: '#8ab4f8' }} aria-hidden="true" />
-              <span>BriefReady Engine</span>
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="br-hdr-spark" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#60a5fa" />
+                    <stop offset="100%" stopColor="#a78bfa" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M12 2C12.8 7.5 16.5 11.2 22 12C16.5 12.8 12.8 16.5 12 22C11.2 16.5 7.5 12.8 2 12C7.5 11.2 11.2 7.5 12 2Z"
+                  fill="url(#br-hdr-spark)"
+                />
+              </svg>
+              <span>BriefReady</span>
             </div>
             <button
               type="button"
               onClick={() => {
-                onCancel();
+                if (isAnalyzing) onCancel();
                 onBackToStart();
               }}
-              aria-label="Start new request"
-              className="rounded p-1 hover:bg-white/10"
+              aria-label="New analysis"
+              className="rounded-md p-1 transition-colors hover:bg-white/10"
               style={{ color: '#9ca3af' }}
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Request & Status Feed */}
-          <div className="flex-1 space-y-5 overflow-y-auto p-4">
-            {/* User Request Bubble */}
-            <div className="flex justify-end">
-              <div
-                className="max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs leading-relaxed"
-                style={{ background: '#262626', color: '#e5e7eb' }}
-              >
-                {compactRequest}
-              </div>
-            </div>
+          {/* Scrollable Thread */}
+          <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+            {messages.map((msg) =>
+              msg.role === 'user' ? (
+                <div key={msg.id} className="flex justify-end">
+                  <div
+                    className="max-w-[88%] rounded-2xl border px-3.5 py-2 text-xs leading-relaxed"
+                    style={{ borderColor: '#2a2a2a', background: '#242424', color: '#ffffff' }}
+                  >
+                    {msg.content.length > 320 ? `${msg.content.slice(0, 320)}...` : msg.content}
+                  </div>
+                </div>
+              ) : (
+                <div key={msg.id} className="space-y-2">
+                  <div className="text-[11px]" style={{ color: '#9ca3af' }}>
+                    {msg.meta ?? providerLabel}
+                  </div>
+                  <p className="text-xs leading-relaxed" style={{ color: '#ffffff' }}>
+                    {msg.content}
+                  </p>
+                  <div className="flex items-center gap-1 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFeedbackMap((prev) => ({
+                          ...prev,
+                          [msg.id]: prev[msg.id] === 'up' ? null : 'up',
+                        }))
+                      }
+                      aria-label="Mark helpful"
+                      className="rounded p-1 transition-colors hover:bg-white/10"
+                      style={{ color: msg.feedback === 'up' ? '#34d399' : '#9ca3af' }}
+                    >
+                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFeedbackMap((prev) => ({
+                          ...prev,
+                          [msg.id]: prev[msg.id] === 'down' ? null : 'down',
+                        }))
+                      }
+                      aria-label="Mark unhelpful"
+                      className="rounded p-1 transition-colors hover:bg-white/10"
+                      style={{ color: msg.feedback === 'down' ? '#f87171' : '#9ca3af' }}
+                    >
+                      <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
 
-            {/* Live Pipeline Execution Block (no anthropomorphic persona) */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-[11px]" style={{ color: '#9ca3af' }}>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: '#8ab4f8' }} aria-hidden="true" />
-                <span>
-                  {providerLabel} · Running for {elapsedSeconds}s
-                </span>
-              </div>
-
-              <div
-                className="space-y-2 rounded-2xl border p-3.5"
-                style={{ borderColor: '#2a2a2a', background: '#1c1c1c' }}
-              >
-                <p className="text-xs font-medium" style={{ color: '#f3f4f6' }}>
-                  Analyzing client request &amp; verifying evidence...
-                </p>
-                <ul className="space-y-1.5 pt-1">
-                  {PIPELINE_STAGES.map((stage, idx) => {
-                    const done = idx < activeStageIndex;
-                    const active = idx === activeStageIndex;
-                    return (
-                      <li
-                        key={stage}
-                        className="flex items-center gap-2 text-[11px]"
-                        style={{
-                          color: done ? '#34d399' : active ? '#e5e7eb' : '#6b7280',
-                        }}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${active ? 'animate-pulse' : ''}`}
+            {/* Live Pipeline Progress while Analyzing */}
+            {(isAnalyzing || isFollowupThinking) && (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-[11px]" style={{ color: '#9ca3af' }}>
+                  <Loader2 className="h-3 w-3 animate-spin" style={{ color: '#8ab4f8' }} aria-hidden="true" />
+                  <span>
+                    {isFollowupThinking
+                      ? 'Thinking...'
+                      : `${providerLabel} • Running for ${elapsedSeconds}s`}
+                  </span>
+                </div>
+                {isAnalyzing && (
+                  <ul className="space-y-1.5 pl-1" aria-label="Extraction pipeline steps">
+                    {PIPELINE_STAGES.map((stage, idx) => {
+                      const done = idx < activeStageIndex;
+                      const active = idx === activeStageIndex;
+                      return (
+                        <li
+                          key={stage}
+                          className="flex items-center gap-2 text-[11px]"
                           style={{
-                            background: done ? '#34d399' : active ? '#8ab4f8' : '#3f3f46',
+                            color: done ? '#34d399' : active ? '#ffffff' : '#6b7280',
                           }}
-                          aria-hidden="true"
-                        />
-                        <span>{stage}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                        >
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{
+                              background: done ? '#34d399' : active ? '#8ab4f8' : '#3f3f46',
+                            }}
+                          />
+                          <span>{stage}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-            </div>
+            )}
+            <div ref={chatEndRef} />
           </div>
 
-          {/* Bottom Composer Shell (disabled cleanly while analyzing) */}
-          <div className="shrink-0 p-3">
-            <div
-              className="rounded-2xl border p-3"
-              style={{ borderColor: '#303030', background: '#1e1e1e' }}
-            >
-              <p className="text-xs" style={{ color: '#6b7280' }}>
-                Make changes, add follow-ups, or ask for clarification after analysis finishes...
-              </p>
-              <div className="mt-3 flex items-center justify-between">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border" style={{ borderColor: '#383838', color: '#6b7280' }}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          {/* Bottom Chat Input Area */}
+          <div className="shrink-0 space-y-2 px-3 pb-3 pt-1">
+            <div className="flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setExtraMessages([]);
+                  setChatNotice('Thread reset to initial request.');
+                  window.setTimeout(() => setChatNotice(null), 1800);
+                }}
+                aria-label="Reset thread history"
+                title="Reset follow-up thread"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+                style={{ borderColor: '#2a2a2a', background: '#242424', color: '#9ca3af' }}
+              >
+                <History className="h-3 w-3" aria-hidden="true" />
+              </button>
+              {chatNotice && (
+                <span className="text-[10px]" style={{ color: '#9ca3af' }}>
+                  {chatNotice}
                 </span>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full px-2 py-0.5 font-mono text-[10px]" style={{ background: '#2a2a2a', color: '#9ca3af' }}>
-                    {providerLabel}
-                  </span>
+              )}
+            </div>
+
+            <div
+              className="rounded-2xl border p-2.5"
+              style={{ borderColor: '#2a2a2a', background: '#242424' }}
+            >
+              <label htmlFor="studio-followup-input" className="sr-only">
+                Follow-up instruction
+              </label>
+              <textarea
+                id="studio-followup-input"
+                name="studio_followup_input"
+                rows={2}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendChat();
+                  }
+                }}
+                placeholder="Make changes, add new features, ask for anything"
+                className="w-full resize-none bg-transparent px-1 text-xs leading-relaxed placeholder:text-[#71717a] focus:outline-none"
+                style={{ color: '#ffffff' }}
+              />
+
+              <div className="mt-2 flex items-center justify-between">
+                <div className="flex items-center">
+                  <input
+                    id="studio-chat-attach"
+                    name="studio_chat_attach"
+                    ref={attachInputRef}
+                    type="file"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        setChatInput((prev) => `${prev ? `${prev} ` : ''}[Attached reference: ${f.name}]`);
+                      }
+                      e.target.value = '';
+                    }}
+                  />
                   <button
                     type="button"
-                    onClick={onCancel}
-                    aria-label="Stop analysis"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full"
-                    style={{ background: '#3f3f46', color: '#e5e7eb' }}
+                    onClick={() => attachInputRef.current?.click()}
+                    aria-label="Attach reference file"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+                    style={{ borderColor: '#3a3a3a', background: '#1a1a1a', color: '#e5e7eb' }}
                   >
-                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
-                  <span className="hidden h-7 w-7 items-center justify-center rounded-full sm:inline-flex" style={{ background: '#2a2a2a', color: '#52525b' }}>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {/* Model selector dropdown (Max / Pro / Flash) */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setModelMenuOpen((v) => !v)}
+                      className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors hover:bg-white/10"
+                      style={{ color: '#9ca3af' }}
+                    >
+                      <span>{modelTier}</span>
+                      <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    {modelMenuOpen && (
+                      <div
+                        className="absolute bottom-9 right-0 z-30 w-28 rounded-xl border p-1 shadow-xl"
+                        style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+                      >
+                        {(['Max', 'Pro', 'Flash'] as ModelTier[]).map((tier) => (
+                          <button
+                            key={tier}
+                            type="button"
+                            onClick={() => {
+                              setModelTier(tier);
+                              setModelMenuOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] hover:bg-white/10"
+                            style={{ color: modelTier === tier ? '#ffffff' : '#9ca3af' }}
+                          >
+                            <span>{tier}</span>
+                            {modelTier === tier && <Check className="h-3 w-3" aria-hidden="true" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatNotice('Voice dictation unavailable in this browser.');
+                      window.setTimeout(() => setChatNotice(null), 2000);
+                    }}
+                    aria-label="Voice input"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                    style={{ color: '#9ca3af' }}
+                  >
+                    <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSendChat}
+                    disabled={!chatInput.trim()}
+                    aria-label="Send follow-up"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:brightness-110 disabled:opacity-40"
+                    style={{ background: '#383838', color: '#ffffff' }}
+                  >
                     <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
+                  </button>
                 </div>
               </div>
             </div>
           </div>
         </aside>
 
-        {/* RIGHT PANEL: Preview Toolbar + Centered Waiting Carousel */}
+        {/* 3. RIGHT WORKSPACE (~75% Width) */}
         <section
-          className="flex min-h-0 flex-1 flex-col"
-          style={{ background: '#191919' }}
+          className={`flex min-h-0 flex-1 flex-col ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}
+          style={{ background: '#121212' }}
         >
-          {/* Preview Toolbar */}
+          {/* Sub-Header Toolbar */}
           <div
-            className="flex h-11 shrink-0 items-center justify-between border-b px-3 sm:px-4"
-            style={{ borderColor: '#262626', background: '#161616' }}
+            className="flex h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4"
+            style={{ borderColor: '#2a2a2a', background: '#121212' }}
           >
-            <div className="flex items-center gap-1 rounded-full border p-0.5" style={{ borderColor: '#303030', background: '#1e1e1e' }}>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium"
-                style={{ background: '#2e2e2e', color: '#f3f4f6' }}
+            {/* Left: 4 View Switcher Tabs */}
+            <div className="flex items-center gap-1" role="tablist" aria-label="Workspace view tabs">
+              {(
+                [
+                  { id: 'preview', label: 'Preview', icon: Eye },
+                  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+                  { id: 'files', label: 'Files', icon: FolderOpen },
+                  { id: 'code', label: 'Code', icon: Code2 },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={tab.label}
+                    onClick={() => setActiveTab(tab.id)}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-white/10"
+                    style={{
+                      borderColor: active ? '#3a3a3a' : 'transparent',
+                      background: active ? '#242424' : 'transparent',
+                      color: active ? '#ffffff' : '#9ca3af',
+                    }}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    {tab.id === 'preview' && <span>Preview</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Center: Preview Controls Pill */}
+            <div
+              className="hidden items-center gap-1 rounded-full border px-2 py-0.5 sm:inline-flex"
+              style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+            >
+              <button
+                type="button"
+                onClick={() => setPreviewDevice((d) => (d === 'desktop' ? 'mobile' : 'desktop'))}
+                aria-label={`Switch to ${previewDevice === 'desktop' ? 'mobile' : 'desktop'} preview`}
+                title={`Preview: ${previewDevice}`}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                style={{ color: '#e5e7eb' }}
               >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                Preview
-              </span>
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full" style={{ color: '#6b7280' }} aria-hidden="true">
-                <FileSearch className="h-3 w-3" />
-              </span>
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full" style={{ color: '#6b7280' }} aria-hidden="true">
-                <FolderOpen className="h-3 w-3" />
-              </span>
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full" style={{ color: '#6b7280' }} aria-hidden="true">
-                <Code2 className="h-3 w-3" />
-              </span>
+                {previewDevice === 'desktop' ? (
+                  <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleRefreshPreview}
+                aria-label="Refresh preview"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                style={{ color: '#9ca3af' }}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${refreshPulse ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen((f) => !f)}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                style={{ color: '#9ca3af' }}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
             </div>
 
-            <div className="hidden items-center gap-2 rounded-full border px-3 py-1 text-[11px] sm:flex" style={{ borderColor: '#2a2a2a', color: '#71717a' }}>
-              <Monitor className="h-3 w-3" aria-hidden="true" />
-              <span>Evidence Brief Workspace</span>
-              <RefreshCw className="ml-2 h-3 w-3 animate-spin opacity-60" aria-hidden="true" />
-            </div>
-
-            <span className="rounded-full border px-2.5 py-1 text-[11px] opacity-50" style={{ borderColor: '#303030', color: '#9ca3af' }}>
+            {/* Right: Edit pill button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenFullBrief && brief) onOpenFullBrief();
+                else setIsEditingTitle(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-white/10"
+              style={{ borderColor: '#2a2a2a', background: '#1a1a1a', color: '#e5e7eb' }}
+            >
+              <Pencil className="h-3 w-3" aria-hidden="true" />
               Edit
-            </span>
+            </button>
           </div>
 
-          {/* Centered AI-Studio Waiting Carousel */}
-          <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-4 py-10">
-            <div className="mb-8 text-center">
-              <p className="text-xs font-medium" style={{ color: '#9ca3af' }}>
-                Waiting for content
-              </p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl" style={{ color: '#f3f4f6' }}>
-                Enjoy these tips while you wait
-              </h2>
-            </div>
-
-            <div className="relative flex w-full max-w-4xl items-center justify-center gap-4">
-              {/* Left Blurred Flanking Card */}
+          {/* 4. SWITCHABLE WORKSPACE VIEWS */}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {/* PREVIEW TAB */}
+            {activeTab === 'preview' && (
               <div
-                className="hidden w-60 shrink-0 select-none flex-col items-center rounded-3xl border p-6 text-center opacity-25 blur-[1px] lg:flex"
-                style={{ borderColor: '#2a2a2a', background: '#1e1e1e', minHeight: 280 }}
-                aria-hidden="true"
+                className={`flex min-h-full flex-col items-center px-4 py-8 transition-opacity ${
+                  refreshPulse ? 'opacity-60' : 'opacity-100'
+                }`}
               >
-                <div className="mt-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#27272a]">
-                  <LeftIcon className="h-8 w-8 text-[#8ab4f8]" />
-                </div>
-                <h3 className="mt-8 text-sm font-semibold" style={{ color: '#e5e7eb' }}>
-                  {leftTip.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
-                  {leftTip.description}
-                </p>
+                {showCarousel ? (
+                  <div className="my-auto flex w-full max-w-5xl flex-col items-center">
+                    <p className="text-xs" style={{ color: '#9ca3af' }}>
+                      {isAnalyzing ? 'Waiting for content' : 'Preview tips'}
+                    </p>
+                    <h2
+                      className="mt-1.5 text-center text-xl font-semibold tracking-tight sm:text-2xl"
+                      style={{ color: '#ffffff' }}
+                    >
+                      Enjoy these tips while you wait
+                    </h2>
+
+                    <div className="relative mt-10 flex w-full items-center justify-center">
+                      {/* Left Blurred Card */}
+                      <div
+                        className="hidden h-[290px] w-[240px] shrink-0 -mr-4 flex-col items-center justify-center rounded-2xl border p-6 text-center opacity-40 blur-[1px] transition-all duration-300 lg:flex"
+                        style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+                        aria-hidden="true"
+                      >
+                        <div className="mb-5">
+                          {leftTip.iconType === 'sparkle' ? (
+                            <RainbowSparkleSvg className="h-12 w-12" />
+                          ) : (
+                            <RainbowLayersSvg className="h-12 w-12" />
+                          )}
+                        </div>
+                        <p className="text-sm font-semibold" style={{ color: '#ffffff' }}>
+                          {leftTip.title}
+                        </p>
+                        <p className="mt-2 line-clamp-4 text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
+                          {leftTip.description}
+                        </p>
+                      </div>
+
+                      {/* Previous Arrow Button */}
+                      <button
+                        type="button"
+                        onClick={prevTip}
+                        aria-label="Previous tip"
+                        className="z-10 mr-3 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors hover:bg-white/15"
+                        style={{ borderColor: '#3a3a3a', background: '#242424', color: '#e5e7eb' }}
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      </button>
+
+                      {/* Center Active Card */}
+                      <div
+                        className="z-10 flex h-[310px] w-full max-w-[290px] shrink-0 flex-col items-center justify-center rounded-2xl border p-7 text-center shadow-2xl transition-all duration-300"
+                        style={{ borderColor: '#2f2f2f', background: '#242424' }}
+                      >
+                        <div className="mb-6">
+                          {centerTip.iconType === 'sparkle' ? (
+                            <RainbowSparkleSvg className="h-14 w-14" />
+                          ) : (
+                            <RainbowLayersSvg className="h-14 w-14" />
+                          )}
+                        </div>
+                        <h3 className="text-sm font-semibold" style={{ color: '#ffffff' }}>
+                          {centerTip.title}
+                        </h3>
+                        <p className="mt-2.5 text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
+                          {centerTip.description}
+                        </p>
+                      </div>
+
+                      {/* Next Arrow Button */}
+                      <button
+                        type="button"
+                        onClick={nextTip}
+                        aria-label="Next tip"
+                        className="z-10 ml-3 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors hover:bg-white/15"
+                        style={{ borderColor: '#3a3a3a', background: '#242424', color: '#e5e7eb' }}
+                      >
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+
+                      {/* Right Blurred Card */}
+                      <div
+                        className="hidden h-[290px] w-[240px] shrink-0 -ml-4 flex-col items-center justify-center rounded-2xl border p-6 text-center opacity-40 blur-[1px] transition-all duration-300 lg:flex"
+                        style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+                        aria-hidden="true"
+                      >
+                        <div className="mb-5">
+                          {rightTip.iconType === 'sparkle' ? (
+                            <RainbowSparkleSvg className="h-12 w-12" />
+                          ) : (
+                            <RainbowLayersSvg className="h-12 w-12" />
+                          )}
+                        </div>
+                        <p className="text-sm font-semibold" style={{ color: '#ffffff' }}>
+                          {rightTip.title}
+                        </p>
+                        <p className="mt-2 line-clamp-4 text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
+                          {rightTip.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Dot indicators */}
+                    <div className="mt-6 flex items-center gap-1.5">
+                      {TIPS_CAROUSEL.map((tip, i) => (
+                        <button
+                          key={tip.id}
+                          type="button"
+                          onClick={() => setActiveTipIndex(i)}
+                          aria-label={`Show tip ${tip.title}`}
+                          className="h-1.5 rounded-full transition-all"
+                          style={{
+                            width: activeTipIndex === i ? 20 : 6,
+                            background: activeTipIndex === i ? '#8ab4f8' : '#3f3f46',
+                          }}
+                        />
+                      ))}
+                    </div>
+
+                    {brief && !isAnalyzing && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTipsOverlay(false)}
+                        className="mt-6 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
+                        style={{ borderColor: '#2a2a2a', background: '#242424', color: '#ffffff' }}
+                      >
+                        Back to Brief Preview
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  /* Completed Brief Preview inside Desktop / Mobile viewport frame */
+                  <div
+                    className={`w-full space-y-5 rounded-2xl border p-6 transition-all ${
+                      previewDevice === 'mobile' ? 'max-w-[390px]' : 'max-w-4xl'
+                    }`}
+                    style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4" style={{ borderColor: '#2a2a2a' }}>
+                      <div>
+                        <h2 className="text-lg font-semibold" style={{ color: '#ffffff' }}>
+                          {projectTitle}
+                        </h2>
+                        <p className="mt-1 text-xs" style={{ color: '#9ca3af' }}>
+                          {brief?.request_id} · Status:{' '}
+                          <span className="font-mono" style={{ color: '#e5e7eb' }}>
+                            {readinessStatus}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowTipsOverlay(true)}
+                          className="rounded-full border px-3 py-1 text-xs hover:bg-white/10"
+                          style={{ borderColor: '#2a2a2a', color: '#9ca3af' }}
+                        >
+                          Show Tips Carousel
+                        </button>
+                        {brief && (
+                          <Link
+                            href={`/briefs/${encodeURIComponent(brief.request_id)}/decisions`}
+                            className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-white hover:brightness-110"
+                            style={{ background: '#2563eb' }}
+                          >
+                            Decision Gate
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </Link>
+                        )}
+                        {onOpenFullBrief && (
+                          <button
+                            type="button"
+                            onClick={onOpenFullBrief}
+                            className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-white/10"
+                            style={{ borderColor: '#3a3a3a', background: '#242424', color: '#ffffff' }}
+                          >
+                            Open Full Brief Editor
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl border p-3.5" style={{ borderColor: '#2a2a2a', background: '#242424' }}>
+                        <p className="text-[11px]" style={{ color: '#9ca3af' }}>Confirmed</p>
+                        <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: '#34d399' }}>
+                          {confirmedCount}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border p-3.5" style={{ borderColor: '#2a2a2a', background: '#242424' }}>
+                        <p className="text-[11px]" style={{ color: '#9ca3af' }}>Unclear Terms</p>
+                        <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: '#fbbf24' }}>
+                          {unclearCount}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border p-3.5" style={{ borderColor: '#2a2a2a', background: '#242424' }}>
+                        <p className="text-[11px]" style={{ color: '#9ca3af' }}>Missing Decisions</p>
+                        <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: '#f87171' }}>
+                          {missingCount}
+                        </p>
+                      </div>
+                    </div>
+
+                    {brief && (
+                      <div className="space-y-2.5">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: '#9ca3af' }}>
+                          Verified Requirements
+                        </h3>
+                        {brief.confirmed_items.filter((i) => !i.dismissed).slice(0, 6).map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-start gap-2.5 rounded-xl border p-3 text-xs"
+                            style={{ borderColor: '#2a2a2a', background: '#242424' }}
+                          >
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: '#34d399' }} aria-hidden="true" />
+                            <div className="min-w-0">
+                              <p className="font-medium" style={{ color: '#ffffff' }}>{item.detail}</p>
+                              <p className="mt-1 font-mono text-[11px]" style={{ color: '#9ca3af' }}>
+                                &ldquo;{item.source_quote}&rdquo;
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                        {unclearCount > 0 && (
+                          <div className="flex items-start gap-2 rounded-xl border p-3 text-xs" style={{ borderColor: '#3f3f46', background: '#1e1b14' }}>
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: '#fbbf24' }} aria-hidden="true" />
+                            <p style={{ color: '#e5e7eb' }}>
+                              {unclearCount} unclear term(s) and {missingCount} missing decision(s) need human sign-off before quoting.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
+            )}
 
-              {/* Prev Button */}
-              <button
-                type="button"
-                onClick={prevTip}
-                aria-label="Previous workflow tip"
-                className="z-10 shrink-0 rounded-full text-[#9ca3af] transition-colors hover:text-white"
-              >
-                <ArrowLeftCircle className="h-8 w-8" aria-hidden="true" />
-              </button>
+            {/* ANALYTICS TAB (Real brief metrics + SVG charts, zero fake telemetry) */}
+            {activeTab === 'analytics' && (
+              <div className="mx-auto max-w-4xl space-y-5 p-6">
+                <div>
+                  <h2 className="text-base font-semibold" style={{ color: '#ffffff' }}>
+                    Extraction Analytics &amp; Scope Metrics
+                  </h2>
+                  <p className="mt-1 text-xs" style={{ color: '#9ca3af' }}>
+                    Live metrics derived directly from the active BriefReady extraction (token counts are character-based estimates).
+                  </p>
+                </div>
 
-              {/* Center Active Card */}
-              <div
-                className="relative flex w-full max-w-xs shrink-0 flex-col items-center overflow-hidden rounded-3xl border p-7 text-center shadow-2xl transition-all duration-300 sm:w-72"
-                style={{
-                  borderColor: '#333333',
-                  background: 'linear-gradient(180deg, #252525 0%, #1d1d1d 100%)',
-                  minHeight: 310,
-                }}
-              >
-                <div className={`mt-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br ${centerTip.accent} p-[1px] shadow-lg`}>
-                  <div className="flex h-full w-full items-center justify-center rounded-3xl bg-[#1e1e1e]">
-                    <CenterIcon className="h-9 w-9 text-[#e5e7eb]" aria-hidden="true" />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="rounded-2xl border p-4" style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}>
+                    <p className="text-[11px]" style={{ color: '#9ca3af' }}>Ambiguity Severity</p>
+                    <p className="mt-1.5 text-2xl font-semibold tabular-nums" style={{ color: '#ffffff' }}>
+                      {brief ? `${brief.decision_gate.ambiguity_severity} / 5` : 'Pending'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border p-4" style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}>
+                    <p className="text-[11px]" style={{ color: '#9ca3af' }}>AI Extraction Latency</p>
+                    <p className="mt-1.5 text-2xl font-semibold tabular-nums" style={{ color: '#8ab4f8' }}>
+                      {latencyMs > 0 ? `${latencyMs.toLocaleString()} ms` : isAnalyzing ? `${elapsedSeconds}s...` : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border p-4" style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}>
+                    <p className="text-[11px]" style={{ color: '#9ca3af' }}>Token Usage (Est.)</p>
+                    <p className="mt-1.5 text-2xl font-semibold tabular-nums" style={{ color: '#34d399' }}>
+                      {(estInputTokens + estOutputTokens).toLocaleString()}
+                    </p>
                   </div>
                 </div>
-                <h3 className="mt-9 text-sm font-semibold" style={{ color: '#f3f4f6' }}>
-                  {centerTip.title}
-                </h3>
-                <p className="mt-2.5 text-xs leading-relaxed" style={{ color: '#a1a1aa' }}>
-                  {centerTip.description}
-                </p>
-              </div>
 
-              {/* Next Button */}
-              <button
-                type="button"
-                onClick={nextTip}
-                aria-label="Next workflow tip"
-                className="z-10 shrink-0 rounded-full text-[#9ca3af] transition-colors hover:text-white"
-              >
-                <ArrowRightCircle className="h-8 w-8" aria-hidden="true" />
-              </button>
-
-              {/* Right Blurred Flanking Card */}
-              <div
-                className="hidden w-60 shrink-0 select-none flex-col items-center rounded-3xl border p-6 text-center opacity-25 blur-[1px] lg:flex"
-                style={{ borderColor: '#2a2a2a', background: '#1e1e1e', minHeight: 280 }}
-                aria-hidden="true"
-              >
-                <div className="mt-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#27272a]">
-                  <RightIcon className="h-8 w-8 text-[#fbbf24]" />
+                {/* SVG Bar Chart: Requirement Breakdown */}
+                <div className="rounded-2xl border p-5" style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}>
+                  <h3 className="mb-4 text-xs font-semibold" style={{ color: '#ffffff' }}>
+                    Requirement &amp; Risk Breakdown
+                  </h3>
+                  <svg viewBox="0 0 560 200" className="w-full" role="img" aria-label="Requirement breakdown bar chart">
+                    {[
+                      { label: 'Confirmed', value: confirmedCount, color: '#34d399' },
+                      { label: 'Unclear', value: unclearCount, color: '#fbbf24' },
+                      { label: 'Missing', value: missingCount, color: '#f87171' },
+                      { label: 'DoD Items', value: dodCount, color: '#8ab4f8' },
+                      { label: 'Questions', value: questionCount, color: '#a78bfa' },
+                    ].map((bar, idx) => {
+                      const x = 36 + idx * 104;
+                      const h = Math.max(6, Math.round((bar.value / maxBar) * 130));
+                      const y = 160 - h;
+                      return (
+                        <g key={bar.label}>
+                          <rect x={x} y={y} width="56" height={h} rx="6" fill={bar.color} fillOpacity="0.85" />
+                          <text x={x + 28} y={y - 8} textAnchor="middle" fill="#e5e7eb" fontSize="12" fontWeight="600">
+                            {bar.value}
+                          </text>
+                          <text x={x + 28} y={182} textAnchor="middle" fill="#9ca3af" fontSize="11">
+                            {bar.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    <line x1="20" y1="160" x2="540" y2="160" stroke="#2a2a2a" strokeWidth="1" />
+                  </svg>
                 </div>
-                <h3 className="mt-8 text-sm font-semibold" style={{ color: '#e5e7eb' }}>
-                  {rightTip.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
-                  {rightTip.description}
-                </p>
-              </div>
-            </div>
 
-            {/* Subtle Dot Indicators */}
-            <div className="mt-6 flex items-center gap-2" aria-label="Tip slide indicators">
-              {WORKFLOW_TIPS.map((tip, idx) => (
-                <button
-                  key={tip.id}
-                  type="button"
-                  onClick={() => setActiveTipIndex(idx)}
-                  aria-label={`Show tip ${idx + 1}: ${tip.title}`}
-                  className="h-1.5 rounded-full transition-all"
-                  style={{
-                    width: idx === activeTipIndex ? 20 : 6,
-                    background: idx === activeTipIndex ? '#8ab4f8' : '#3f3f46',
-                  }}
-                />
-              ))}
-            </div>
+                {/* SVG Split Bar: Input vs Output Tokens (Estimate) */}
+                <div className="rounded-2xl border p-5" style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}>
+                  <h3 className="mb-3 text-xs font-semibold" style={{ color: '#ffffff' }}>
+                    Token Distribution (Character Estimate)
+                  </h3>
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <div className="mb-1 flex justify-between" style={{ color: '#9ca3af' }}>
+                        <span>Input Request Tokens (est.)</span>
+                        <span className="font-mono">{estInputTokens.toLocaleString()}</span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full" style={{ background: '#242424' }}>
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(100, Math.round((estInputTokens / Math.max(1, estInputTokens + estOutputTokens)) * 100))}%`,
+                            background: '#8ab4f8',
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 flex justify-between" style={{ color: '#9ca3af' }}>
+                        <span>Output Brief Tokens (est.)</span>
+                        <span className="font-mono">{estOutputTokens.toLocaleString()}</span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full" style={{ background: '#242424' }}>
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(100, Math.round((estOutputTokens / Math.max(1, estInputTokens + estOutputTokens)) * 100))}%`,
+                            background: '#34d399',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* FILES TAB */}
+            {activeTab === 'files' && (
+              <div className="mx-auto max-w-4xl space-y-4 p-6">
+                <div>
+                  <h2 className="text-base font-semibold" style={{ color: '#ffffff' }}>
+                    Generated Project Artifacts
+                  </h2>
+                  <p className="mt-1 text-xs" style={{ color: '#9ca3af' }}>
+                    Click any file to inspect its syntax-highlighted output in the Code tab.
+                  </p>
+                </div>
+
+                <div className="divide-y rounded-2xl border" style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}>
+                  {virtualFiles.map((file) => {
+                    const FileIcon =
+                      file.language === 'json'
+                        ? FileJson
+                        : file.language === 'markdown'
+                          ? FileCode2
+                          : FileText;
+                    const active = file.path === selectedFilePath;
+                    return (
+                      <button
+                        key={file.path}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFilePath(file.path);
+                          setActiveTab('code');
+                        }}
+                        className="flex w-full items-center justify-between px-4 py-3 text-left text-xs transition-colors hover:bg-white/5"
+                        style={{
+                          background: active ? '#242424' : 'transparent',
+                          color: active ? '#ffffff' : '#e5e7eb',
+                          borderColor: '#2a2a2a',
+                        }}
+                      >
+                        <span className="flex items-center gap-2.5 font-mono">
+                          <FileIcon className="h-4 w-4" style={{ color: file.language === 'json' ? '#fbbf24' : '#8ab4f8' }} aria-hidden="true" />
+                          <span>{file.path}</span>
+                        </span>
+                        <span className="font-mono text-[11px]" style={{ color: '#9ca3af' }}>
+                          {file.content.length.toLocaleString()} bytes
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* CODE TAB */}
+            {activeTab === 'code' && (
+              <div className="flex h-full min-h-[420px] flex-col md:flex-row">
+                <div
+                  className="w-full shrink-0 border-b p-2 md:w-56 md:border-b-0 md:border-r"
+                  style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+                >
+                  <p className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: '#9ca3af' }}>
+                    Files
+                  </p>
+                  {virtualFiles.map((file) => (
+                    <button
+                      key={file.path}
+                      type="button"
+                      onClick={() => setSelectedFilePath(file.path)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-mono text-[11px] transition-colors hover:bg-white/10"
+                      style={{
+                        background: file.path === selectedFilePath ? '#242424' : 'transparent',
+                        color: file.path === selectedFilePath ? '#ffffff' : '#9ca3af',
+                      }}
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{file.path}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex min-w-0 flex-1 flex-col" style={{ background: '#121212' }}>
+                  <div
+                    className="flex items-center justify-between border-b px-4 py-2"
+                    style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
+                  >
+                    <span className="font-mono text-xs" style={{ color: '#e5e7eb' }}>
+                      {activeFile.path}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('code', activeFile.content)}
+                        className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] hover:bg-white/10"
+                        style={{ borderColor: '#2a2a2a', color: '#e5e7eb' }}
+                      >
+                        {copiedState === 'code' ? (
+                          <Check className="h-3 w-3" style={{ color: '#34d399' }} aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {copiedState === 'code' ? 'Copied' : 'Copy'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadFile(activeFile)}
+                        className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] hover:bg-white/10"
+                        style={{ borderColor: '#2a2a2a', color: '#e5e7eb' }}
+                      >
+                        <Download className="h-3 w-3" aria-hidden="true" />
+                        Download
+                      </button>
+                    </div>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-auto">
+                    <HighlightedCode content={activeFile.content} language={activeFile.language} />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>

@@ -170,6 +170,7 @@ export function Workspace() {
   const [selectedProvider, setSelectedProvider] = useState<
     'default' | 'gemini' | 'openrouter' | 'groq'
   >('default');
+  const [studioShellOpen, setStudioShellOpen] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
@@ -240,10 +241,11 @@ export function Workspace() {
     setInlineNotice(`Loaded sample: ${sample.label}. Click Analyze or press Ctrl+Enter.`);
   };
 
-  const handleAnalyze = async () => {
+  const handleAnalyze = async (overrideRequestText?: string) => {
+    const activeRequestText = overrideRequestText ?? sourceDraft;
     setInlineNotice(null);
 
-    if (precheck.is_empty && attachments.length === 0) {
+    if (!overrideRequestText && precheck.is_empty && attachments.length === 0) {
       setError({
         code: 'INVALID_REQUEST',
         message: 'Please paste a client project request or attach at least one file before analyzing.',
@@ -252,7 +254,7 @@ export function Workspace() {
       return;
     }
 
-    if (precheck.is_too_long) {
+    if (activeRequestText.length > 20000) {
       setError({
         code: 'REQUEST_TOO_LARGE',
         message: 'This request exceeds the 20,000 character limit. Please shorten it first.',
@@ -264,7 +266,7 @@ export function Workspace() {
     const canUseCache = attachments.length === 0;
     const cacheKey = canUseCache
       ? await computeCacheKey({
-          originalRequest: sourceDraft,
+          originalRequest: activeRequestText,
           schemaVersion: SCHEMA_VERSION,
           promptVersion: PROMPT_VERSION,
           provider: selectedProvider,
@@ -277,6 +279,7 @@ export function Workspace() {
       if (cached) {
         loadBriefResult(cached, cacheKey, true);
         setActiveView('brief');
+        setStudioShellOpen(true);
         setInlineNotice('Loaded identical request from session cache.');
         return;
       }
@@ -287,13 +290,14 @@ export function Workspace() {
     abortRef.current = controller;
 
     setAnalyzing(true);
+    setStudioShellOpen(true);
     setError(null);
 
     try {
       let response: Response;
       if (attachments.length > 0) {
         const formData = new FormData();
-        formData.append('original_request', sourceDraft);
+        formData.append('original_request', activeRequestText);
         if (selectedProvider !== 'default') {
           formData.append('preferred_provider', selectedProvider);
         }
@@ -311,7 +315,7 @@ export function Workspace() {
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
-            original_request: sourceDraft,
+            original_request: activeRequestText,
             ...(selectedProvider !== 'default'
               ? { options: { preferred_provider: selectedProvider } }
               : {}),
@@ -499,10 +503,10 @@ export function Workspace() {
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
-      {/* Full-Screen Split Analyzing Studio View (inspired by Google AI Studio Build view) */}
-      {isAnalyzing && (
+      {/* Full-Screen Interactive AI Studio Split Workspace */}
+      {(isAnalyzing || studioShellOpen) && (
         <AnalyzingStudioView
-          requestText={sourceDraft}
+          requestText={brief?.original_request ?? sourceDraft}
           providerLabel={
             selectedProvider === 'default'
               ? 'Gemini'
@@ -512,9 +516,30 @@ export function Workspace() {
                   ? 'OpenRouter'
                   : 'Groq'
           }
+          isAnalyzing={isAnalyzing}
+          brief={isAnalyzing ? null : brief}
+          errorMessage={errorState?.message ?? null}
           onCancel={() => abortRef.current?.abort()}
-          onBackToStart={() => setActiveView('home')}
+          onBackToStart={() => {
+            setStudioShellOpen(false);
+            setActiveView('home');
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenFullBrief={() => {
+            setStudioShellOpen(false);
+            setActiveView('brief');
+          }}
+          onRemix={(text) => {
+            setSourceDraft(text);
+            setStudioShellOpen(false);
+            setActiveView('home');
+          }}
+          onSubmitFollowup={(msg) => {
+            const base = (brief?.original_request ?? sourceDraft).trim();
+            const combined = `${base}\n\nFollow-up note: ${msg}`;
+            setSourceDraft(combined);
+            void handleAnalyze(combined);
+          }}
         />
       )}
       {mobileMenuOpen && (

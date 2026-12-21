@@ -76,6 +76,7 @@ export function DefinitionOfDoneList({
                 <input
                   type="checkbox"
                   id={`dod-${item.id}`}
+                  name={`dod_${item.id}`}
                   checked={Boolean(item.checked)}
                   disabled={readOnly || Boolean(item.dismissed)}
                   onChange={() => {

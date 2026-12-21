@@ -354,9 +354,14 @@ describe('Phase 5 ROT-001: Role-isolated key rotation, cooldowns, and circuit br
       'https://briefready-unitycodes.web.app'
     );
     expect(res.headers.get('x-request-id')).toBeTruthy();
-    const json = (await res.json()) as { status: string; ai_key_pools: unknown[] };
+    const json = (await res.json()) as {
+      status: string;
+      ai_key_pools: Array<{ pool: string; healthy: boolean; fingerprints?: unknown }>;
+    };
     expect(json.status).toBe('ok');
     expect(json.ai_key_pools).toHaveLength(3);
+    expect(json.ai_key_pools[0]?.fingerprints).toBeUndefined();
+    expect(JSON.stringify(json)).not.toContain('key_#');
   });
 
   it('opens circuit breaker after threshold failures', () => {

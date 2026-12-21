@@ -15,6 +15,7 @@ import {
 } from '@/lib/http/guard';
 import { DecisionApiRequestSchema, DecisionApiResponseSchema } from '@/lib/schemas/blueprint-prompt';
 import { getPersistenceService } from '@/services/persistence.service';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,7 @@ export async function OPTIONS(request: Request) {
 export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
   const startedAt = Date.now();
+  await ensureCmsKeysHydrated();
 
   let userId: string | null = null;
   const authHeader = request.headers.get('authorization');

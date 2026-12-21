@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   X,
   Lock,
@@ -15,11 +16,13 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
+import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { useAuthStore } from '@/store/auth-store';
 
 type AuthTab = 'signin' | 'signup' | 'magic';
 
 export function AuthModal() {
+  const router = useRouter();
   const {
     authModalOpen,
     authModalReason,
@@ -68,7 +71,11 @@ export function AuthModal() {
     setSubmitting(true);
     try {
       if (tab === 'signin') {
-        await signInWithEmail(email.trim(), password);
+        const ok = await signInWithEmail(email.trim(), password);
+        if (ok && isCmsOwnerEmail(useAuthStore.getState().user?.email)) {
+          handleClose();
+          router.push('/cms');
+        }
       } else if (tab === 'signup') {
         const res = await signUpWithEmail(
           email.trim(),
@@ -79,6 +86,9 @@ export function AuthModal() {
           setNotice(
             'Account created. Check your email to confirm your address, then sign in.'
           );
+        } else if (res.ok && isCmsOwnerEmail(useAuthStore.getState().user?.email)) {
+          handleClose();
+          router.push('/cms');
         }
       } else {
         const ok = await sendMagicLink(email.trim());

@@ -8,6 +8,7 @@ import {
   registerServiceCategory,
 } from '@/lib/domain/service-registry';
 import { corsPreflightResponse } from '@/lib/http/cors';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 import {
   applyStandardSecurityAndTraceHeaders,
   guardRateLimit,
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
   try {
     const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
     if (!rl.ok) return rl.response;
+    await ensureCmsKeysHydrated();
 
     const raw = await readBoundedJsonBody(request);
     const parsed = AnalyzeUniversalRequestSchema.safeParse(raw);

@@ -9,9 +9,9 @@ describe('CORS allowlist for Firebase Spark static frontend', () => {
     expect(resolveAllowedOrigin(reqFirebase)).toBe('https://briefready-unitycodes.web.app');
     const headers = buildCorsHeaders(reqFirebase);
     expect(headers['Access-Control-Allow-Origin']).toBe('https://briefready-unitycodes.web.app');
-    expect(headers['Access-Control-Allow-Methods']).toBe('GET, POST, PATCH, DELETE, OPTIONS');
+    expect(headers['Access-Control-Allow-Methods']).toBe('GET, POST, PUT, PATCH, DELETE, OPTIONS');
     expect(headers['Access-Control-Allow-Headers']).toBe(
-      'Authorization, Content-Type, Accept, Idempotency-Key, X-Request-Id'
+      'Authorization, Content-Type, Accept, Idempotency-Key, X-Request-Id, X-Cms-Admin-Token'
     );
     expect(headers['Access-Control-Expose-Headers']).toContain('X-RateLimit-Limit');
     expect(headers['Access-Control-Expose-Headers']).toContain('X-Request-Id');

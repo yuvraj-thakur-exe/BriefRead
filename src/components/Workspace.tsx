@@ -39,7 +39,9 @@ import {
   FileCode2,
   Search,
   Menu,
+  KeyRound,
 } from 'lucide-react';
+import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
 import {
@@ -63,7 +65,7 @@ import { ResearchView } from '@/components/ResearchView';
 import { TaskPlanView } from '@/components/TaskPlanView';
 import { ChangeOrderView } from '@/components/ChangeOrderView';
 import { AgentPromptView } from '@/components/AgentPromptView';
-import { AnalyzingStudioView } from '@/components/AnalyzingStudioView';
+import { AnalyzingStudioView, type StudioTab } from '@/components/AnalyzingStudioView';
 import { BriefSummary } from '@/components/BriefSummary';
 import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
 import { SourceViewer } from '@/components/SourceViewer';
@@ -172,6 +174,8 @@ export function Workspace() {
     'default' | 'gemini' | 'openrouter' | 'groq'
   >('default');
   const [studioShellOpen, setStudioShellOpen] = useState(false);
+  const [studioInitialTab, setStudioInitialTab] = useState<StudioTab>('preview');
+  const [clientIdLabel, setClientIdLabel] = useState('');
   const [attachments, setAttachments] = useState<File[]>([]);
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
@@ -209,6 +213,7 @@ export function Workspace() {
   const canLockBaseline = activeBriefId
     ? RBAC_PERMISSION_MATRIX[activeRole].canLockBaseline
     : true;
+  const isOwnerCms = sessionStatus === 'authenticated' && isCmsOwnerEmail(user?.email);
   const canDeleteSavedBriefs =
     sessionStatus === 'authenticated' &&
     Boolean(activeWorkspace && RBAC_PERMISSION_MATRIX[activeWorkspace.role].canUnlockOrDeleteBrief);
@@ -280,6 +285,7 @@ export function Workspace() {
       if (cached) {
         loadBriefResult(cached, cacheKey, true);
         setActiveView('brief');
+        setStudioInitialTab('preview');
         setStudioShellOpen(true);
         setInlineNotice('Loaded identical request from session cache.');
         return;
@@ -291,6 +297,7 @@ export function Workspace() {
     abortRef.current = controller;
 
     setAnalyzing(true);
+    setStudioInitialTab('preview');
     setStudioShellOpen(true);
     setError(null);
 
@@ -463,7 +470,7 @@ export function Workspace() {
           id: 'blueprint',
           label: 'IDE Blueprint',
           icon: FileCode2,
-          badge: '11 Docs',
+          badge: '17 Docs',
         },
         {
           id: 'history',
@@ -507,6 +514,7 @@ export function Workspace() {
       {/* Full-Screen Interactive AI Studio Split Workspace */}
       {(isAnalyzing || studioShellOpen) && (
         <AnalyzingStudioView
+          key={`studio-${studioInitialTab}-${brief?.request_id ?? 'pending'}`}
           requestText={brief?.original_request ?? sourceDraft}
           providerLabel={
             selectedProvider === 'default'
@@ -520,6 +528,42 @@ export function Workspace() {
           isAnalyzing={isAnalyzing}
           brief={isAnalyzing ? null : brief}
           errorMessage={errorState?.message ?? null}
+          initialTab={isAnalyzing ? 'preview' : studioInitialTab}
+          workspace={{
+            lockedBaseline,
+            lockedBaselineAt,
+            auditLog,
+            gateEvents,
+            isLoadingGateEvents,
+            selectedProvider,
+            isReadOnly,
+            canLockBaseline,
+            hasHumanEdits,
+            cacheHitNotice,
+            storageMode,
+            activeBriefId,
+            activeBriefVersion,
+            isOwnerCms,
+            clientIdLabel,
+            onClientIdChange: setClientIdLabel,
+            onLockBaseline: handleLockBaseline,
+            onUnlockBaseline: handleUnlockBaseline,
+            onUpdateConfirmed: updateConfirmedItem,
+            onToggleDismissConfirmed: toggleDismissConfirmed,
+            onReclassifyConfirmed: reclassifyConfirmedToUnclear,
+            onUpdateUnclear: updateUnclearItem,
+            onToggleDismissUnclear: toggleDismissUnclear,
+            onPromoteUnclear: reclassifyUnclearToConfirmed,
+            onUpdateMissing: updateMissingDecision,
+            onToggleDismissMissing: toggleDismissMissing,
+            onAddMissing: addMissingDecision,
+            onToggleDodChecked: toggleDodChecked,
+            onUpdateDodText: updateDodText,
+            onToggleDismissDod: toggleDismissDod,
+            onUpdateQuestion: updateQuestion,
+            onToggleDismissQuestion: toggleDismissQuestion,
+            onAddQuestion: addClientQuestion,
+          }}
           onCancel={() => abortRef.current?.abort()}
           onBackToStart={() => {
             setStudioShellOpen(false);
@@ -680,7 +724,22 @@ export function Workspace() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setActiveView(item.id)}
+                      onClick={() => {
+                        setActiveView(item.id);
+                        if (
+                          brief &&
+                          (item.id === 'brief' ||
+                            item.id === 'plan' ||
+                            item.id === 'dod' ||
+                            item.id === 'questions' ||
+                            item.id === 'change_order' ||
+                            item.id === 'blueprint' ||
+                            item.id === 'history')
+                        ) {
+                          setStudioInitialTab(item.id as StudioTab);
+                          setStudioShellOpen(true);
+                        }
+                      }}
                       title={!sidebarOpen ? item.label : undefined}
                       className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors ${
                         sidebarOpen ? 'justify-between' : 'justify-center'
@@ -758,6 +817,26 @@ export function Workspace() {
               <LogIn className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               {sidebarOpen && <span className="truncate">Sign In</span>}
             </Link>
+            {isOwnerCms && (
+              <Link
+                href="/cms"
+                title={!sidebarOpen ? 'Private API Keys CMS' : undefined}
+                className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                  sidebarOpen ? 'justify-between' : 'justify-center'
+                }`}
+                style={{ color: '#8ab4f8' }}
+              >
+                <span className="flex items-center gap-2">
+                  <KeyRound className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  {sidebarOpen && <span className="truncate">API Keys CMS</span>}
+                </span>
+                {sidebarOpen && (
+                  <span className="rounded-full px-1.5 font-mono text-[10px]" style={{ color: '#34d399' }}>
+                    Owner
+                  </span>
+                )}
+              </Link>
+            )}
           </div>
 
           {/* Saved Briefs Section */}
@@ -1531,6 +1610,8 @@ export function Workspace() {
                       <div className="flex flex-1 items-center gap-2">
                         <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />
                         <input
+                          id="evidence-filter-input"
+                          name="evidence_filter_input"
                           type="search"
                           value={evidenceFilter}
                           onChange={(e) => setEvidenceFilter(e.target.value)}
@@ -1689,6 +1770,8 @@ export function Workspace() {
                               style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
                             >
                               <input
+                                id="workspace-new-missing-field"
+                                name="workspace_new_missing_field"
                                 type="text"
                                 value={newMissingField}
                                 onChange={(e) => setNewMissingField(e.target.value)}
@@ -1702,6 +1785,8 @@ export function Workspace() {
                                 }}
                               />
                               <input
+                                id="workspace-new-missing-why"
+                                name="workspace_new_missing_why"
                                 type="text"
                                 value={newMissingWhy}
                                 onChange={(e) => setNewMissingWhy(e.target.value)}
@@ -1889,6 +1974,7 @@ export function Workspace() {
                 </label>
                 <select
                   id="settings-provider"
+                  name="settings_provider"
                   value={selectedProvider}
                   onChange={(e) =>
                     setSelectedProvider(

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { ExtractRequestSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { runLocalDecide } from '@/lib/domain/precheck';
 import { evaluateDecision2 } from '@/lib/ai/decision-gate';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 import { corsPreflightResponse, withCors } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
   const rl = await guardRateLimit({ request, requestId, tier: 'ai_decision' });
   if (!rl.ok) return rl.response;
+  await ensureCmsKeysHydrated();
 
   let body: unknown;
   try {

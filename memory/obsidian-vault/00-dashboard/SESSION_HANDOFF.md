@@ -20,7 +20,7 @@
    - `memory/obsidian-vault/02-architecture/ARCHITECTURE_NOTES.md`
 3. Run the verification suite locally before and after edits:
    ```bash
-   npm run check      # security:scan + lint + typecheck + test (16 suites, 86 tests)
+   npm run check      # security:scan + lint + typecheck + test (18 suites, 100 tests)
    npm run build
    npm run build:firebase
    ```

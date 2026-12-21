@@ -3,10 +3,10 @@
 **Last updated:** 2026-12-22  
 **Branch:** `feat/decision-gate-universal-v2.1`  
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
-**Live Firebase Spark URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c` on `yuvraj4thakur@gmail.com`; Google Auth enabled with public name `BriefReady` and all authorized domains saved; pending `firebase login:add` + final CLI deploy)  
-**Server API Backend:** `https://briefread-api.vercel.app` (pre-V2.1 build)  
-**Vercel Preview:** `https://briefread-kht2s68vi-yuvraj-e948.vercel.app` (at `db92363`; Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
-**Status:** BriefReady V2.1 + Full Interactive Split-Screen Studio (`AnalyzingStudioView` with loading-only tips carousel) + 17-File IDE Agent Blueprint Pack (`README.md`, `MEMORY.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `.env.example`, `docs/01`–`11`) + Senior Repo Standards (CI workflow, PR/issue templates, `scripts/security-scan.mjs`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `REFACTORING_ROADMAP.md`, ESM `vitest.config.mjs`) verified cleanly (`86/86` Vitest passing with `0` warnings, `0` lint/TS errors, secret scan clean). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`), and key rotation.
+**Live Firebase Spark URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c` on `yuvraj4thakur@gmail.com`; Google Auth enabled with public name `BriefReady` and all authorized domains saved)  
+**Server API Backend:** `https://briefread-api.vercel.app` (Vercel Production `yuvraj-e948/briefread-api`)  
+**Vercel Preview:** `https://briefread-kht2s68vi-yuvraj-e948.vercel.app` (Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
+**Status:** Unified Split-Screen Studio (`AnalyzingStudioView` merging Preview, Analytics/Decision-2 charts, Evidence Brief, Task Plan, DoD, Questions, Change Orders, 17-File IDE Blueprint, History, Files, and Code + optional Client ID tag) + Private Owner-Only Encrypted API Key Vault CMS (`/cms`, `/api/cms/keys*`, strictly locked to verified `yuvrajlaptop2000@gmail.com` or `CMS_ADMIN_TOKEN`, AES-256-GCM, 2-key Decision & 4-key LLM round-robin rotation + failover, `006_api_key_cms.sql`) + hardened public `/api/health` (no key fingerprints leaked). Verified cleanly: `security:scan` clean, `eslint` `0` errors/warnings, `tsc` `0` errors, Vitest **18/18 files, 100/100 passing**, `next build` & `build:firebase` passed. Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`, `API_KEY_VAULT_SECRET`), Redis (`UPSTASH_*`), object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`), and key rotation.
 
 ## Implemented & Verified
 

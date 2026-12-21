@@ -13,6 +13,7 @@ import {
   resolveRequestId,
 } from '@/lib/http/guard';
 import { getPersistenceService } from '@/services/persistence.service';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
   const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
   if (!rl.ok) return rl.response;
+  await ensureCmsKeysHydrated();
 
   let body: unknown;
   try {

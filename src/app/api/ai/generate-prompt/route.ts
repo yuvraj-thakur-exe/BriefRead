@@ -12,6 +12,7 @@ import {
 } from '@/lib/http/guard';
 import { logStructured } from '@/lib/logger';
 import { GenerateBlueprintRequestSchema } from '@/lib/schemas/blueprint-prompt';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,7 @@ export async function OPTIONS(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
+  await ensureCmsKeysHydrated();
 
   let userId: string | null = null;
   if (request.headers.get('authorization')) {

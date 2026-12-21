@@ -19,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
+import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { useAuthStore } from '@/store/auth-store';
 
 type AuthTab = 'signin' | 'signup' | 'magic';
@@ -58,8 +59,9 @@ export function SignInPageClient() {
     setSubmitting(true);
     try {
       const ok = await signInWithGoogle();
-      if (ok && useAuthStore.getState().sessionStatus === 'authenticated') {
-        router.push('/');
+      const state = useAuthStore.getState();
+      if (ok && state.sessionStatus === 'authenticated') {
+        router.push(isCmsOwnerEmail(state.user?.email) ? '/cms' : '/');
       }
     } finally {
       setSubmitting(false);
@@ -75,7 +77,10 @@ export function SignInPageClient() {
     try {
       if (tab === 'signin') {
         const ok = await signInWithEmail(email.trim(), password);
-        if (ok) router.push('/');
+        if (ok) {
+          const currentEmail = useAuthStore.getState().user?.email;
+          router.push(isCmsOwnerEmail(currentEmail) ? '/cms' : '/');
+        }
       } else if (tab === 'signup') {
         const res = await signUpWithEmail(
           email.trim(),
@@ -85,7 +90,8 @@ export function SignInPageClient() {
         if (res.ok && res.needsConfirmation) {
           setNotice('Account created. Confirm your email address, then sign in.');
         } else if (res.ok) {
-          router.push('/');
+          const currentEmail = useAuthStore.getState().user?.email;
+          router.push(isCmsOwnerEmail(currentEmail) ? '/cms' : '/');
         }
       } else {
         const ok = await sendMagicLink(email.trim());

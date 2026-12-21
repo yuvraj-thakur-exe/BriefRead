@@ -9,6 +9,7 @@ import {
   validateClientFiles,
 } from '@/lib/domain/attachments';
 import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 import {
   applyStandardSecurityAndTraceHeaders,
   guardRateLimit,
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
   const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
   if (!rl.ok) return rl.response;
+  await ensureCmsKeysHydrated();
 
   const contentType = request.headers.get('content-type') ?? '';
 

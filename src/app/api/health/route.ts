@@ -32,6 +32,18 @@ export async function GET(request: Request) {
     const fallbackAllowed =
       (process.env.ALLOW_CLOUD_FALLBACK ?? 'false').toLowerCase() === 'true';
 
+    // Public health returns aggregate readiness only — NEVER expose key suffixes,
+    // fingerprints, or exact slot layouts to unauthenticated callers.
+    const poolHealth = getKeyPoolsSummary().map((p) => ({
+      pool: p.pool,
+      healthy: p.healthy_count > 0,
+    }));
+
+    const circuitHealth = getAllCircuitSnapshots().map((c) => ({
+      pool: c.pool,
+      state: c.state,
+    }));
+
     const response = NextResponse.json({
       status: 'ok',
       request_id: requestId,
@@ -57,8 +69,8 @@ export async function GET(request: Request) {
       rate_limiter: {
         backend: getUpstashRedisClient() ? 'upstash_redis' : 'memory_fallback',
       },
-      ai_key_pools: getKeyPoolsSummary(),
-      circuits: getAllCircuitSnapshots(),
+      ai_key_pools: poolHealth,
+      circuits: circuitHealth,
       configured_provider: resolveConfiguredProviderName(),
       providers: {
         gemini: {

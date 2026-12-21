@@ -166,6 +166,7 @@ export function StudioComposer({
         </label>
         <textarea
           id="studio-request-textarea"
+          name="studio_request_textarea"
           rows={2}
           value={value}
           disabled={isAnalyzing}
@@ -224,6 +225,8 @@ export function StudioComposer({
         <div className="mt-[18px] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <input
+              id="studio-attachment-input"
+              name="studio_attachment_input"
               ref={fileInputRef}
               type="file"
               multiple
@@ -267,6 +270,7 @@ export function StudioComposer({
               </label>
               <select
                 id="composer-provider-select"
+                name="composer_provider_select"
                 value={selectedProvider}
                 disabled={isAnalyzing}
                 onChange={(e) =>

@@ -390,6 +390,8 @@ export function UniversalWorkspace() {
 
           {projects.length > 0 && (
             <select
+              id="universal-project-switch"
+              name="universal_project_switch"
               aria-label="Switch analyzed project"
               value={analysis?.project_id ?? ''}
               onChange={(e) => {
@@ -429,7 +431,12 @@ export function UniversalWorkspace() {
             ))}
           </div>
 
+          <label htmlFor="universal-request-input" className="sr-only">
+            Client project request
+          </label>
           <textarea
+            id="universal-request-input"
+            name="universal_request_input"
             rows={4}
             value={requestText}
             onChange={(e) => setRequestText(e.target.value)}

@@ -855,6 +855,23 @@ export function generateUniversalPromptSpec(input: {
     { id: 'acceptance', title: 'Acceptance Criteria' },
   ];
 
+  const dedupeFields = <T extends { label: string; value: string | null; status: string }>(
+    fields: T[]
+  ): T[] => {
+    const seen = new Set<string>();
+    return fields.filter((f) => {
+      const k = f.label.trim().toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
+  const formatFieldLine = (f: { label: string; value: string | null; status: string }): string => {
+    const displayValue = f.value && f.value.trim().length > 0 ? f.value.trim() : 'To be confirmed';
+    return `- **${f.label}:** ${displayValue}${displayValue === 'To be confirmed' ? '' : ` (${f.status})`}`;
+  };
+
   const sections = sectionDefs.map((sec) => {
     const id = sec.id.toLowerCase();
     let content: string;
@@ -875,22 +892,36 @@ export function generateUniversalPromptSpec(input: {
         input.analysis.deliverables
           .flatMap((d) => d.acceptance_criteria.map((c) => `- [${d.id}] ${c}`))
           .join('\n') || '- Acceptance criteria pending confirmed deliverables.';
-    } else if (id.includes('asset') || id.includes('footage')) {
-      const assetFields = input.analysis.domain_requirements.filter((f) =>
-        /(footage|asset|photo|logo|font|brand|script|voice|music)/i.test(f.label)
+    } else if (id.includes('footage')) {
+      const footageFields = dedupeFields(
+        input.analysis.domain_requirements.filter((f) =>
+          /(footage|raw|duration|frame|resolution)/i.test(f.label)
+        )
+      );
+      content =
+        footageFields.length > 0
+          ? footageFields.map(formatFieldLine).join('\n')
+          : '- Raw footage availability, runtime, frame rate, and resolution remain To be confirmed.';
+    } else if (id.includes('asset')) {
+      const assetFields = dedupeFields(
+        input.analysis.domain_requirements.filter((f) =>
+          /(asset|photo|logo|font|brand|script|voice|music|stock|caption|subtitle)/i.test(f.label)
+        )
       );
       content =
         assetFields.length > 0
-          ? assetFields.map((f) => `- **${f.label}:** ${f.value} (${f.status})`).join('\n')
+          ? assetFields.map(formatFieldLine).join('\n')
           : '- Client asset availability, licensing, and source files remain To be confirmed.';
     } else if (id.includes('platform') || id.includes('dimension')) {
-      const specFields = input.analysis.domain_requirements.filter((f) =>
-        /(platform|dimension|aspect|resolution|ratio|duration|format)/i.test(f.label)
+      const specFields = dedupeFields(
+        input.analysis.domain_requirements.filter((f) =>
+          /(platform|dimension|aspect|ratio|orientation)/i.test(f.label)
+        )
       );
       content =
         specFields.length > 0
-          ? specFields.map((f) => `- **${f.label}:** ${f.value} (${f.status})`).join('\n')
-          : '- Target platform dimensions, aspect ratios, and duration specs remain To be confirmed.';
+          ? specFields.map(formatFieldLine).join('\n')
+          : '- Target platform dimensions, aspect ratios, and orientation specs remain To be confirmed.';
     } else if (id.includes('export') || id.includes('source')) {
       content =
         input.analysis.deliverables
@@ -899,14 +930,25 @@ export function generateUniversalPromptSpec(input: {
               `- **[${d.id}] ${d.name}:** Export Format = ${d.output_format}; Editable Source File = ${d.editable_source_file}`
           )
           .join('\n') || '- Export formats and editable source file handoff remain To be confirmed.';
-    } else if (id.includes('creative') || id.includes('direction') || id.includes('editing') || id.includes('brand')) {
+    } else if (id.includes('editing')) {
+      const editSummary = input.analysis.deliverables
+        .filter((d) => d.service_category === 'video_creator')
+        .map(
+          (d) =>
+            `- **${d.name}** — Qty: ${d.quantity}, Duration: ${d.duration ?? 'To be confirmed'}, Platform: ${d.platform ?? 'To be confirmed'}`
+        );
+      content =
+        editSummary.length > 0
+          ? editSummary.join('\n')
+          : '- Editing objective, narrative pacing, and target audience hook remain To be confirmed.';
+    } else if (id.includes('creative') || id.includes('direction') || id.includes('brand')) {
       const styleLines = input.analysis.subjective_terms.map(
         (s) => `- Subjective term to clarify: **"${s.term}"** — ${s.reason}`
       );
       content =
         styleLines.length > 0
           ? styleLines.join('\n')
-          : '- Confirm visual style references, brand colors, typography, and tone before production.';
+          : '- Collect 2–3 concrete reference links, brand color tokens, typography rules, and visual tone notes.';
     } else {
       content = [
         `Category: **${catDef?.label ?? input.analysis.primary_category}**`,

@@ -13,6 +13,6 @@
 
 ## Next Recommended Action
 
-1. Add live credentials to `.env.local` and Vercel (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, `MONGODB_DB_NAME=briefready`), run `001_core.sql` + `002_transfer_ownership.sql` in Supabase SQL Editor, and run `npx tsx scripts/mongo/indexes.ts`.
-2. Deploy updated API to Vercel (`vercel deploy --prod -y --scope yuvraj-e948`) and rebuild + deploy Firebase static export (`NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && firebase deploy --only hosting:briefready --project entrancearena`), then run live browser E2E auth + save + change-order QA.
+1. Add live credentials to `.env.local` and Vercel (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, `UPSTASH_REDIS_REST_*`, `DECISION_API_KEYS`, `EXTRACTION_API_KEYS`, `PROMPT_GEN_API_KEYS`), run `001_core.sql` -> `002_transfer_ownership.sql` -> `003_firebase_auth_bridge.sql` in Supabase SQL Editor, and run `npx tsx scripts/mongo/indexes.ts`.
+2. Deploy updated API to Vercel (`vercel deploy --prod -y --scope yuvraj-e948`) and rebuild + deploy Firebase static export (`NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && firebase deploy --only hosting:briefready --project entrancearena`), then run live browser E2E auth + save + change-order + blueprint QA.
 3. Rotate the Gemini and OpenRouter API keys shared in chat before public demo/submission.

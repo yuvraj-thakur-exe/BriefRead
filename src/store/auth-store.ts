@@ -6,6 +6,13 @@ import {
   isSupabaseBrowserConfigured,
 } from '@/lib/supabase/browser';
 import {
+  getFirebaseBrowserIdToken,
+  isFirebaseBrowserConfigured,
+  signInWithGoogleBrowser,
+  signOutFirebaseBrowser,
+  subscribeFirebaseAuthChanges,
+} from '@/lib/firebase-client';
+import {
   clearExplicitLocalFallbackStorage,
   readLocalFallbackPayload,
   saveExplicitLocalFallbackBrief,
@@ -56,6 +63,14 @@ interface ApiErrorShape {
 }
 
 let authSubscriptionCleanup: (() => void) | null = null;
+let firebaseSubscriptionCleanup: (() => void) | null = null;
+
+async function resolveCurrentBearerToken(fallback: string | null): Promise<string | null> {
+  const fbToken = await getFirebaseBrowserIdToken();
+  if (fbToken) return fbToken;
+  const sbToken = await getBrowserAccessToken();
+  return sbToken ?? fallback;
+}
 
 function syncAuditActor(
   user: AuthUserSummary | null,
@@ -87,7 +102,10 @@ async function authHeaders(token: string | null): Promise<HeadersInit> {
 export interface AuthStoreState {
   sessionStatus: SessionStatus;
   authConfigured: boolean;
+  firebaseAuthConfigured: boolean;
+  supabaseAuthConfigured: boolean;
   persistenceConfigured: boolean;
+  rateLimitCooldownUntilMs: number | null;
   user: AuthUserSummary | null;
   accessToken: string | null;
   workspaces: WorkspaceSummary[];
@@ -124,12 +142,14 @@ export interface AuthStoreState {
   setSavePopoverOpen: (open: boolean) => void;
   setPersistenceConfigured: (configured: boolean) => void;
   setPersistenceNotice: (notice: string | null) => void;
+  setRateLimitCooldown: (retryAfterSeconds: number | null) => void;
   clearAuthError: () => void;
   clearOccConflict: () => void;
   clearBlockingWorkspaces: () => void;
   resetActiveBriefMeta: () => void;
 
   initializeAuth: () => Promise<void>;
+  signInWithGoogle: () => Promise<boolean>;
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<{ ok: boolean; needsConfirmation?: boolean }>;
   sendMagicLink: (email: string) => Promise<boolean>;
@@ -202,8 +222,11 @@ export interface AuthStoreState {
 
 export const useAuthStore = create<AuthStoreState>((set, get) => ({
   sessionStatus: 'guest',
-  authConfigured: isSupabaseBrowserConfigured(),
+  authConfigured: isFirebaseBrowserConfigured() || isSupabaseBrowserConfigured(),
+  firebaseAuthConfigured: isFirebaseBrowserConfigured(),
+  supabaseAuthConfigured: isSupabaseBrowserConfigured(),
   persistenceConfigured: false,
+  rateLimitCooldownUntilMs: null,
   user: null,
   accessToken: null,
   workspaces: [],
@@ -241,6 +264,13 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   setSavePopoverOpen: (open) => set({ savePopoverOpen: open }),
   setPersistenceConfigured: (configured) => set({ persistenceConfigured: configured }),
   setPersistenceNotice: (notice) => set({ persistenceNotice: notice }),
+  setRateLimitCooldown: (retryAfterSeconds) =>
+    set({
+      rateLimitCooldownUntilMs:
+        retryAfterSeconds && retryAfterSeconds > 0
+          ? Date.now() + retryAfterSeconds * 1000
+          : null,
+    }),
   clearAuthError: () => set({ authError: null }),
   clearOccConflict: () => set({ occConflict: null }),
   clearBlockingWorkspaces: () => set({ blockingWorkspaces: [] }),
@@ -259,17 +289,58 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     }),
 
   initializeAuth: async () => {
-    const configured = isSupabaseBrowserConfigured();
-    set({ authConfigured: configured });
+    const fbConfigured = isFirebaseBrowserConfigured();
+    const sbConfigured = isSupabaseBrowserConfigured();
+    const configured = fbConfigured || sbConfigured;
+    set({
+      authConfigured: configured,
+      firebaseAuthConfigured: fbConfigured,
+      supabaseAuthConfigured: sbConfigured,
+    });
+
     const client = getBrowserSupabaseClient();
-    if (!client) {
+    if (!client && !fbConfigured) {
       set({ sessionStatus: 'guest', user: null, accessToken: null });
       return;
     }
 
     set({ sessionStatus: 'loading' });
 
-    if (!authSubscriptionCleanup) {
+    if (fbConfigured && !firebaseSubscriptionCleanup) {
+      firebaseSubscriptionCleanup = subscribeFirebaseAuthChanges((fbUser) => {
+        if (fbUser) {
+          void fbUser.getIdToken().then((idToken) => {
+            set({ accessToken: idToken });
+            if (get().sessionStatus !== 'authenticated') {
+              void get().bootstrapSession(
+                idToken,
+                fbUser.displayName ?? undefined,
+                fbUser.email ?? undefined
+              );
+            }
+          });
+        } else if (!client) {
+          set({
+            sessionStatus: 'guest',
+            user: null,
+            accessToken: null,
+            workspaces: [],
+            activeWorkspaceId: null,
+            activeBriefId: null,
+            activeBriefVersion: null,
+            activeBriefStatus: null,
+            savedBriefs: [],
+            members: [],
+            invites: [],
+            storageMode: 'transient',
+            occConflict: null,
+          });
+          syncAuditActor(null, [], null);
+        }
+      });
+    }
+
+    if (client && !authSubscriptionCleanup) {
       const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
         if (session?.access_token && session.user) {
           set({ accessToken: session.access_token });
@@ -282,7 +353,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
               session.user.email ?? undefined
             );
           }
-        } else {
+        } else if (!fbConfigured) {
           set({
             sessionStatus: 'guest',
             user: null,
@@ -305,19 +376,26 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     }
 
     try {
-      const { data } = await client.auth.getSession();
-      const session = data.session;
-      if (session?.access_token && session.user) {
-        await get().bootstrapSession(
-          session.access_token,
-          typeof session.user.user_metadata?.display_name === 'string'
-            ? session.user.user_metadata.display_name
-            : undefined,
-          session.user.email ?? undefined
-        );
-      } else {
-        set({ sessionStatus: 'guest', user: null, accessToken: null });
+      const fbToken = await getFirebaseBrowserIdToken();
+      if (fbToken) {
+        await get().bootstrapSession(fbToken);
+        return;
       }
+      if (client) {
+        const { data } = await client.auth.getSession();
+        const session = data.session;
+        if (session?.access_token && session.user) {
+          await get().bootstrapSession(
+            session.access_token,
+            typeof session.user.user_metadata?.display_name === 'string'
+              ? session.user.user_metadata.display_name
+              : undefined,
+            session.user.email ?? undefined
+          );
+          return;
+        }
+      }
+      set({ sessionStatus: 'guest', user: null, accessToken: null });
     } catch {
       set({ sessionStatus: 'guest', user: null, accessToken: null });
     }
@@ -398,6 +476,33 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     }
   },
 
+  signInWithGoogle: async () => {
+    set({ authError: null });
+    try {
+      const res = await signInWithGoogleBrowser();
+      if (res.status === 'unavailable') {
+        set({ authError: res.message });
+        return false;
+      }
+      if (res.status === 'redirecting') {
+        return true;
+      }
+      return get().bootstrapSession(
+        res.idToken,
+        res.user.displayName ?? undefined,
+        res.user.email ?? undefined
+      );
+    } catch (err) {
+      set({
+        authError:
+          err instanceof Error
+            ? err.message
+            : 'Google sign-in failed. Please try again.',
+      });
+      return false;
+    }
+  },
+
   signInWithEmail: async (email, password) => {
     const client = getBrowserSupabaseClient();
     if (!client) {
@@ -467,6 +572,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   signOut: async () => {
+    await signOutFirebaseBrowser().catch(() => {});
     const client = getBrowserSupabaseClient();
     if (client) {
       await client.auth.signOut().catch(() => {});
@@ -498,7 +604,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   deleteAccount: async (forceDeleteWorkspaceIds = []) => {
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!token) return { ok: false, message: 'Not signed in.' };
     try {
       const res = await fetch(apiUrl('/api/auth/account-delete'), {
@@ -546,7 +652,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   fetchWorkspaces: async () => {
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!token) return;
     try {
       const res = await fetch(apiUrl('/api/workspaces'), {
@@ -568,7 +674,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   createWorkspace: async (name) => {
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!token || !name.trim()) return null;
     try {
       const res = await fetch(apiUrl('/api/workspaces'), {
@@ -625,7 +731,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   transferWorkspaceOwnership: async (workspaceId, newOwnerUserId) => {
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!token) return { ok: false, message: 'Not signed in.' };
     try {
       const res = await fetch(
@@ -660,7 +766,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   fetchSavedBriefs: async (workspaceId) => {
     const wsId = workspaceId ?? get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return;
     set({ isLoadingBriefs: true });
     try {
@@ -694,7 +800,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   openSavedBrief: async (briefId) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return false;
     try {
       const res = await fetch(
@@ -744,7 +850,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   saveBrief: async ({ title, storeRawRequest, brief, auditEvents, pinned }) => {
     const state = get();
     const wsId = state.activeWorkspaceId;
-    const token = state.accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(state.accessToken);
 
     if (!token || !wsId || state.sessionStatus !== 'authenticated') {
       set({
@@ -887,7 +993,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   fetchChangeOrders: async (briefId) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return;
     set({ isLoadingChangeOrders: true });
     try {
@@ -916,7 +1022,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     idempotencyKey,
   }) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) {
       return { ok: false, message: 'Sign in to save change orders.' };
     }
@@ -965,7 +1071,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     briefPatch,
   }) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) {
       return { ok: false, message: 'Not signed in.' };
     }
@@ -1031,7 +1137,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   fetchGateEvents: async (briefId) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return;
     set({ isLoadingGateEvents: true });
     try {
@@ -1064,7 +1170,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   deleteSavedBrief: async (briefId) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return false;
     try {
       const res = await fetch(
@@ -1099,7 +1205,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   lockBaselineRemote: async (briefId, expectedVersion, brief) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return false;
     try {
       const res = await fetch(
@@ -1159,7 +1265,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   unlockBaselineRemote: async (briefId, reason) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return false;
     try {
       const params = new URLSearchParams({ workspace_id: wsId });
@@ -1197,7 +1303,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   fetchMembers: async (workspaceId) => {
     const wsId = workspaceId ?? get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return;
     set({ isLoadingMembers: true });
     try {
@@ -1227,7 +1333,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   inviteMember: async (email, role) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return { ok: false, message: 'Not signed in.' };
     try {
       const res = await fetch(
@@ -1260,7 +1366,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   updateMemberRole: async (userId, role) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token) return false;
     try {
       const res = await fetch(
@@ -1285,7 +1391,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   removeMemberOrInvite: async ({ userId, inviteId }) => {
     const wsId = get().activeWorkspaceId;
-    const token = get().accessToken ?? (await getBrowserAccessToken());
+    const token = await resolveCurrentBearerToken(get().accessToken);
     if (!wsId || !token || (!userId && !inviteId)) return false;
     const params = new URLSearchParams();
     if (userId) params.set('user_id', userId);

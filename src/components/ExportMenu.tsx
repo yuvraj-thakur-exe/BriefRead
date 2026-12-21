@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, Download, Printer, Check, Sparkles } from 'lucide-react';
+import { Copy, Download, Printer, Check, Sparkles, FileCode2 } from 'lucide-react';
 import type { BriefResponse } from '@/lib/schemas/brief';
 import {
   generateBriefMarkdown,
@@ -11,9 +11,10 @@ import {
 interface ExportMenuProps {
   brief: BriefResponse;
   hasHumanEdits: boolean;
+  onOpenBlueprint?: () => void;
 }
 
-export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
+export function ExportMenu({ brief, hasHumanEdits, onOpenBlueprint }: ExportMenuProps) {
   const [includeOriginal, setIncludeOriginal] = useState(false);
   const [copied, setCopied] = useState<'md' | 'prompt' | null>(null);
 
@@ -65,7 +66,7 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label
             className="mr-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs"
             style={{ color: 'var(--color-muted)' }}
@@ -79,11 +80,27 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
             Include original request
           </label>
 
+          {onOpenBlueprint && (
+            <button
+              type="button"
+              onClick={onOpenBlueprint}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-colors hover:brightness-110"
+              style={{ background: 'var(--color-primary-solid)' }}
+            >
+              <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+              IDE Blueprint Pack
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void handleCopyPrompt()}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-colors hover:brightness-110"
-            style={{ background: 'var(--color-primary-solid)' }}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface-elevated)',
+              color: 'var(--color-ink)',
+            }}
           >
             {copied === 'prompt' ? (
               <>

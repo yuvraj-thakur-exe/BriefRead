@@ -1,0 +1,460 @@
+import { z } from 'zod';
+import { extractJsonText } from '@/lib/ai/prompt';
+import { GeminiProvider } from '@/lib/ai/providers/gemini';
+import { BriefReadyError } from '@/lib/ai/types';
+import { SCHEMA_VERSION, type BriefResponse } from '@/lib/schemas/brief';
+import {
+  BLUEPRINT_SECTION_FILENAMES,
+  BlueprintPromptPackSchema,
+  type BlueprintGateMode,
+  type BlueprintPreset,
+  type BlueprintPromptPack,
+  type BlueprintSection,
+  type BlueprintSectionFilename,
+  type BlueprintStackOverrides,
+} from '@/lib/schemas/blueprint-prompt';
+
+export const OPEN_DECISION_TAG = '[OPEN DECISION — ASK BEFORE CODING]';
+
+const SECTION_CATALOG: Record<
+  BlueprintSectionFilename,
+  { title: string; focus: string }
+> = {
+  '01-AGENT-CONTRACT.md': {
+    title: 'Agent Operating Contract & Zero-Assumption Rules',
+    focus: 'Strict scope boundaries, non-invention rules, and open-decision handling.',
+  },
+  '02-PRD.md': {
+    title: 'Product Requirements Document',
+    focus: 'Verified scope deliverables, user outcomes, constraints, and non-goals.',
+  },
+  '03-ARCHITECTURE.md': {
+    title: 'System Architecture & Folder Structure',
+    focus: 'Component boundaries, data flows, module layout, and separation of concerns.',
+  },
+  '04-DESIGN-NAVIGATION.md': {
+    title: 'UI/UX Design & Navigation Spec',
+    focus: 'Visual hierarchy, responsive navigation, component states, and accessibility.',
+  },
+  '05-WORKFLOWS.md': {
+    title: 'End-to-End Workflows & State Machines',
+    focus: 'Primary user journeys, error recovery, optimistic concurrency, and lifecycle states.',
+  },
+  '06-API-CONTRACTS.md': {
+    title: 'API Contracts & Handling',
+    focus: 'HTTP routes, Zod validation, status codes, CORS, idempotency, and pagination.',
+  },
+  '07-DATABASE.md': {
+    title: 'Database Handling & Schemas',
+    focus: 'Collections/tables, indexes, RLS/tenant boundaries, migrations, and redaction.',
+  },
+  '08-BACKEND-INFRA-LB.md': {
+    title: 'Backend, Rate Limiting, Key Rotation & Load Balancer Spec',
+    focus: 'Distributed rate limits, key pools, circuit breakers, and horizontal failover.',
+  },
+  '09-FRONTEND.md': {
+    title: 'Frontend Engineering Spec',
+    focus: 'State management, RBAC UI enforcement, upload guards, and client exports.',
+  },
+  '10-CLOUD-DEPLOYMENT.md': {
+    title: 'Cloud, Hosting & Deployment',
+    focus: 'Build targets, environment configuration, static/serverless split, and smoke checks.',
+  },
+  '11-LOGGING-SECURITY-PLAN.md': {
+    title: 'Logging, Observability, Security & Phased Build Plan',
+    focus: 'Metadata-only logging, threat mitigations, regression matrix, and phased rollout.',
+  },
+};
+
+function collectOpenDecisions(brief: BriefResponse): string[] {
+  const open: string[] = [];
+  for (const m of brief.missing_decisions) {
+    if (m.dismissed) continue;
+    if (m.resolved_value?.trim()) continue;
+    open.push(`${m.field} (${OPEN_DECISION_TAG})`);
+  }
+  for (const u of brief.unclear_items) {
+    if (u.dismissed) continue;
+    open.push(`Clarify "${u.term}": ${u.reason} (${OPEN_DECISION_TAG})`);
+  }
+  return open;
+}
+
+function evaluateBlueprintGate(brief: BriefResponse): {
+  verdict: 'allow' | 'clarify' | 'block' | 'quarantine';
+  openDecisions: string[];
+  confirmedCount: number;
+} {
+  const confirmed = brief.confirmed_items.filter((i) => !i.dismissed && i.verified);
+  const openDecisions = collectOpenDecisions(brief);
+  const injectionHigh =
+    (brief.decision_2_signals?.p_prompt_injection ?? 0) >= 0.7 ||
+    brief.risk_alerts.some((r) => r.severity === 'high' && /injection|prompt/i.test(r.title));
+
+  if (injectionHigh) {
+    return { verdict: 'quarantine', openDecisions, confirmedCount: confirmed.length };
+  }
+  if (confirmed.length === 0) {
+    return { verdict: 'block', openDecisions, confirmedCount: 0 };
+  }
+  if (openDecisions.length > 0) {
+    return { verdict: 'clarify', openDecisions, confirmedCount: confirmed.length };
+  }
+  return { verdict: 'allow', openDecisions: [], confirmedCount: confirmed.length };
+}
+
+function buildDeterministicSections(input: {
+  brief: BriefResponse;
+  lockedBaseline: BriefResponse | null;
+  projectTitle: string;
+  stack: BlueprintStackOverrides;
+  openDecisions: string[];
+  gateVerdict: 'allow' | 'clarify' | 'block' | 'quarantine';
+}): BlueprintSection[] {
+  const confirmed = input.brief.confirmed_items.filter((i) => !i.dismissed);
+  const unclear = input.brief.unclear_items.filter((i) => !i.dismissed);
+  const missing = input.brief.missing_decisions.filter((i) => !i.dismissed);
+  const dod = input.brief.definition_of_done.filter((i) => !i.dismissed);
+  const questions = input.brief.client_questions.filter((i) => !i.dismissed);
+
+  const stackLine = (name: string, val?: string) =>
+    `- **${name}:** ${val?.trim() ? val.trim() : OPEN_DECISION_TAG}`;
+
+  const confirmedMd =
+    confirmed.length > 0
+      ? confirmed
+          .map(
+            (c) =>
+              `- **[${c.id}] (${c.category})** ${c.detail}\n  - Provenance Quote: "${c.source_quote}" (${c.verified ? 'verified' : 'unverified'})`
+          )
+          .join('\n')
+      : `- No confirmed deliverables verified yet (${OPEN_DECISION_TAG}).`;
+
+  const resolvedDecisionsMd = missing
+    .map((m) =>
+      m.resolved_value?.trim()
+        ? `- **[${m.id}] ${m.field}:** ${m.resolved_value.trim()} *(human-confirmed)*`
+        : `- **[${m.id}] ${m.field}:** ${OPEN_DECISION_TAG}${m.why_it_matters ? ` — ${m.why_it_matters}` : ''}`
+    )
+    .join('\n');
+
+  const unclearMd =
+    unclear.length > 0
+      ? unclear.map((u) => `- **[${u.id}] "${u.term}"** — ${u.reason} (${OPEN_DECISION_TAG})`).join('\n')
+      : '- None flagged.';
+
+  const dodMd =
+    dod.length > 0
+      ? dod
+          .map((d) => `- [${d.id}] ${d.text} *(derived from: ${d.derived_from_item_ids.join(', ')})*`)
+          .join('\n')
+      : `- Pending confirmed deliverables (${OPEN_DECISION_TAG}).`;
+
+  const questionsMd =
+    questions.length > 0
+      ? questions
+          .map((q) => `- **[${q.priority.toUpperCase()}] ${q.question}** — ${q.reason}`)
+          .join('\n')
+      : '- None outstanding.';
+
+  const contents: Record<BlueprintSectionFilename, string> = {
+    '01-AGENT-CONTRACT.md': [
+      `# 01 — Agent Operating Contract & Zero-Assumption Rules`,
+      ``,
+      `Project: **${input.projectTitle}**`,
+      `Gate Verdict: **${input.gateVerdict.toUpperCase()}** · Baseline Locked: **${input.lockedBaseline ? 'Yes' : 'No'}**`,
+      ``,
+      `## Non-Negotiable Coding Rules`,
+      `1. Treat ONLY items listed under Confirmed Requirements as committed scope.`,
+      `2. Whenever an integration, budget, deadline, auth rule, pricing tier, or page count says \`${OPEN_DECISION_TAG}\`, ask the developer/user before inventing code or schema assumptions.`,
+      `3. Keep Definition of Done checks linked strictly to verified Confirmed IDs.`,
+      `4. Validate every external boundary and model response with runtime schemas; never expose server secrets in client bundles.`,
+      ``,
+      `## Blocking Open Decisions (${input.openDecisions.length})`,
+      input.openDecisions.length > 0
+        ? input.openDecisions.map((d, idx) => `${idx + 1}. ${d}`).join('\n')
+        : '- None remaining.',
+    ].join('\n'),
+
+    '02-PRD.md': [
+      `# 02 — Product Requirements Document`,
+      ``,
+      `- **Project Type:** ${input.brief.decision_gate.project_type}`,
+      `- **Confirmed Requirements (${confirmed.length}):**`,
+      confirmedMd,
+      ``,
+      `## Unresolved Scope & Decisions`,
+      resolvedDecisionsMd || '- None recorded.',
+      ``,
+      `## Ambiguous Terms Requiring Clarification`,
+      unclearMd,
+      ``,
+      `## Acceptance Criteria (Definition of Done)`,
+      dodMd,
+    ].join('\n'),
+
+    '03-ARCHITECTURE.md': [
+      `# 03 — System Architecture & Folder Structure`,
+      ``,
+      `## Requested Stack Choices`,
+      stackLine('Frontend', input.stack.frontend),
+      stackLine('Backend API', input.stack.backend),
+      stackLine('Database', input.stack.database),
+      stackLine('Auth', input.stack.auth),
+      stackLine('Hosting', input.stack.hosting),
+      ``,
+      `## Boundaries`,
+      `- Separate presentation UI, typed domain validators, server-only persistence/AI adapters, and health/observability endpoints.`,
+      `- Isolate database authorization from client payloads; re-verify resource ownership server-side on every request.`,
+    ].join('\n'),
+
+    '04-DESIGN-NAVIGATION.md': [
+      `# 04 — UI/UX Design & Navigation Spec`,
+      ``,
+      `- Render clear primary navigation separating active brief review, questions/decisions, delivery plan, and change history.`,
+      `- Display loading, empty, error, conflict (409), rate-limit cooldown (429), and read-only viewer states explicitly.`,
+      `- Meet WCAG 2.2 AA contrast, keyboard navigation, and accessible label requirements.`,
+      `- Keep unconfirmed scope clearly tagged as \`${OPEN_DECISION_TAG}\` / \`To be confirmed\`.`,
+    ].join('\n'),
+
+    '05-WORKFLOWS.md': [
+      `# 05 — End-to-End Workflows & State Machines`,
+      ``,
+      `1. **Intake:** Validate request text/files, detect injection risk, run deterministic pre-check.`,
+      `2. **Clarify:** Present prioritized client questions before committing ambiguous scope:`,
+      questionsMd,
+      `3. **Approve & Lock Baseline:** Freeze approved snapshot before accepting follow-up change requests.`,
+      `4. **Change Control:** Compare follow-up requests against locked baseline with optimistic concurrency.`,
+    ].join('\n'),
+
+    '06-API-CONTRACTS.md': [
+      `# 06 — API Contracts & Handling`,
+      ``,
+      `- Enforce JSON payload caps, strict runtime Zod parsing, origin-locked CORS, \`X-Request-Id\` tracing, and \`Idempotency-Key\` on state-creating routes.`,
+      `- Return structured errors (\`{ error: { code, message, retryable, request_id } }\`) without leaking stack traces or upstream keys.`,
+      `- Enforce optimistic concurrency (\`expected_version\` -> \`409 CONFLICT\` with \`latest_version\`).`,
+    ].join('\n'),
+
+    '07-DATABASE.md': [
+      `# 07 — Database Handling & Schemas`,
+      ``,
+      stackLine('Primary Persistence', input.stack.database),
+      `- Partition every workspace document/row by \`workspace_id\` and verify server-side membership before reads or writes.`,
+      `- Default raw user request storage to \`false\`; retain SHA-256 hashes and verified quotes when redacted.`,
+      `- Protect immutable baseline snapshots against overwrites during normal edits or change-order operations.`,
+    ].join('\n'),
+
+    '08-BACKEND-INFRA-LB.md': [
+      `# 08 — Backend, Rate Limiting, Key Rotation & Load Balancer Spec`,
+      ``,
+      `- Enforce tiered distributed rate limiting per authenticated user or client IP (\`429\` + \`Retry-After\`, \`X-RateLimit-*\`).`,
+      `- Isolate AI provider key pools by pipeline responsibility with LRU rotation, cooldown backoff, and circuit breaking.`,
+      `- Place stateless API replicas behind a reverse proxy / edge load balancer forwarding \`X-Request-Id\` and \`X-Forwarded-For\` with \`/api/health\` readiness checks.`,
+    ].join('\n'),
+
+    '09-FRONTEND.md': [
+      `# 09 — Frontend Engineering Spec`,
+      ``,
+      stackLine('Frontend Framework', input.stack.frontend),
+      `- Never persist guest drafts silently to \`localStorage\`; keep drafts in memory until explicit save or explicit local-copy opt-in.`,
+      `- Mirror backend RBAC roles cleanly in UI without relying on disabled buttons as the security boundary.`,
+    ].join('\n'),
+
+    '10-CLOUD-DEPLOYMENT.md': [
+      `# 10 — Cloud, Hosting & Deployment`,
+      ``,
+      stackLine('Hosting Target', input.stack.hosting),
+      `- Keep API credentials strictly in server environment variables; run static export / bundle secret scan prior to release.`,
+      `- Verify \`/api/health\`, CORS preflight headers, and database migrations on staging before production promotion.`,
+    ].join('\n'),
+
+    '11-LOGGING-SECURITY-PLAN.md': [
+      `# 11 — Logging, Observability, Security & Phased Build Plan`,
+      ``,
+      `- Log structured JSON operational metadata only; recursively redact tokens, API keys, passwords, and raw client text.`,
+      `- Phase rollout: 1) Contracts & Schemas -> 2) Database & Auth Guards -> 3) Backend Pipelines & Rate Limits -> 4) Frontend & Export UX -> 5) Regression & Security Suite.`,
+    ].join('\n'),
+  };
+
+  return BLUEPRINT_SECTION_FILENAMES.map((filename) => ({
+    filename,
+    title: SECTION_CATALOG[filename].title,
+    summary: SECTION_CATALOG[filename].focus,
+    content: contents[filename],
+  }));
+}
+
+function assembleMasterPromptMarkdown(input: {
+  projectTitle: string;
+  brief: BriefResponse;
+  preset: BlueprintPreset;
+  gateVerdict: string;
+  sections: BlueprintSection[];
+  openDecisions: string[];
+}): string {
+  const header = [
+    `# MASTER IDE AGENT PRE-REQUIREMENT BLUEPRINT — ${input.projectTitle}`,
+    ``,
+    `- **Preset:** ${input.preset}`,
+    `- **Decision Gate Verdict:** ${input.gateVerdict.toUpperCase()}`,
+    `- **Verified Confirmed Items:** ${input.brief.confirmed_items.filter((i) => !i.dismissed && i.verified).length}`,
+    `- **Open Decisions Remaining:** ${input.openDecisions.length}`,
+    ``,
+    `> **Strict Instruction for IDE Agent / Coding AI:** Implement ONLY confirmed scope below. Treat every item marked \`${OPEN_DECISION_TAG}\` as unconfirmed—ask before inventing requirements, timelines, or schemas.`,
+    ``,
+    `---`,
+    ``,
+  ];
+
+  const body = input.sections.map((s) => `${s.content.trim()}\n`).join('\n---\n\n');
+  return `${header.join('\n')}${body}`;
+}
+
+const AiBlueprintOutputSchema = z.object({
+  sections: z
+    .array(
+      z.object({
+        filename: z.enum(BLUEPRINT_SECTION_FILENAMES),
+        summary: z.string().min(1).max(400),
+        content: z.string().min(1),
+      })
+    )
+    .min(1),
+});
+
+const BLUEPRINT_SYSTEM_PROMPT = `You are a Principal Systems Architect compiling an IDE-Agent Pre-Requirement Blueprint for BriefReady.
+Convert the verified <brief_context> and <stack_overrides> into 11 structured Markdown specification files.
+Rules:
+1. ZERO ASSUMPTIONS: Never invent deliverables, budgets, deadlines, pages, pricing, or tables that are not explicitly in confirmed_items or resolved missing_decisions.
+2. For any unstated stack choice, unresolved missing decision, or unclear term, explicitly include the exact tag: "${OPEN_DECISION_TAG}".
+3. Include practical architecture, navigation, API contracts, database schemas/indexes, rate limiting/key rotation/load balancer specs, frontend components, cloud deployment, logging, and phased implementation steps grounded ONLY in the confirmed requirements + user stack choices.
+4. Output JSON with property "sections": an array containing ALL 11 exact filenames:
+   01-AGENT-CONTRACT.md, 02-PRD.md, 03-ARCHITECTURE.md, 04-DESIGN-NAVIGATION.md, 05-WORKFLOWS.md, 06-API-CONTRACTS.md, 07-DATABASE.md, 08-BACKEND-INFRA-LB.md, 09-FRONTEND.md, 10-CLOUD-DEPLOYMENT.md, 11-LOGGING-SECURITY-PLAN.md.`;
+
+export async function generateBlueprintPromptPack(input: {
+  requestId: string;
+  brief: BriefResponse;
+  lockedBaseline: BriefResponse | null;
+  preset: BlueprintPreset;
+  gateMode: BlueprintGateMode;
+  stack: BlueprintStackOverrides;
+  projectTitle?: string;
+  preferAi?: boolean;
+  signal?: AbortSignal;
+}): Promise<BlueprintPromptPack> {
+  const gate = evaluateBlueprintGate(input.brief);
+
+  if (input.gateMode === 'strict' && (gate.verdict === 'block' || gate.verdict === 'quarantine')) {
+    throw new BriefReadyError({
+      code: 'QUOTE_VALIDATION_FAILED',
+      message:
+        gate.verdict === 'quarantine'
+          ? 'Strict Decision Gate blocked blueprint generation due to high prompt-injection risk.'
+          : 'Strict Decision Gate blocked blueprint generation: no verified confirmed requirements exist yet. Confirm requirements or switch Gate Mode to allow [OPEN DECISION] placeholders.',
+      status: 422,
+      retryable: false,
+      details: { open_decisions: gate.openDecisions, gate_verdict: gate.verdict },
+    });
+  }
+
+  const projectTitle =
+    input.projectTitle?.trim() ||
+    `${input.brief.decision_gate.project_type.replace(/_/g, ' ')} Blueprint`;
+
+  const deterministicSections = buildDeterministicSections({
+    brief: input.brief,
+    lockedBaseline: input.lockedBaseline,
+    projectTitle,
+    stack: input.stack,
+    openDecisions: gate.openDecisions,
+    gateVerdict: gate.verdict,
+  });
+
+  const provider = new GeminiProvider({ pool: 'prompt_gen' });
+  let finalSections = deterministicSections;
+  let generationMode: 'ai' | 'deterministic' = 'deterministic';
+  let providerName = 'deterministic-compiler';
+  let modelName = 'briefready-blueprint-v1';
+  let durationMs = 1;
+
+  if (input.preferAi !== false && provider.isConfigured()) {
+    const start = Date.now();
+    try {
+      const compactBrief = {
+        project_type: input.brief.decision_gate.project_type,
+        confirmed_items: input.brief.confirmed_items.filter((i) => !i.dismissed),
+        unclear_items: input.brief.unclear_items.filter((i) => !i.dismissed),
+        missing_decisions: input.brief.missing_decisions.filter((i) => !i.dismissed),
+        definition_of_done: input.brief.definition_of_done.filter((i) => !i.dismissed),
+        client_questions: input.brief.client_questions.filter((i) => !i.dismissed),
+        baseline_locked: Boolean(input.lockedBaseline),
+      };
+
+      const aiRes = await provider.generateStructured({
+        systemPrompt: BLUEPRINT_SYSTEM_PROMPT,
+        userPrompt: `<brief_context>\n${JSON.stringify(compactBrief, null, 2)}\n</brief_context>\n<stack_overrides>\n${JSON.stringify(input.stack, null, 2)}\n</stack_overrides>`,
+        timeoutMs: 60_000,
+        signal: input.signal,
+      });
+
+      const parsedJson = JSON.parse(extractJsonText(aiRes.rawText));
+      const parsedAi = AiBlueprintOutputSchema.safeParse(parsedJson);
+      if (parsedAi.success) {
+        const aiMap = new Map(parsedAi.data.sections.map((s) => [s.filename, s]));
+        finalSections = BLUEPRINT_SECTION_FILENAMES.map((filename) => {
+          const fromAi = aiMap.get(filename);
+          const fallback = deterministicSections.find((s) => s.filename === filename)!;
+          return fromAi
+            ? {
+                filename,
+                title: SECTION_CATALOG[filename].title,
+                summary: fromAi.summary,
+                content: fromAi.content,
+              }
+            : fallback;
+        });
+        generationMode = 'ai';
+        providerName = aiRes.provider;
+        modelName = aiRes.model;
+        durationMs = aiRes.durationMs;
+      }
+    } catch (error) {
+      // If upstream key/circuit explicitly failed with rate limit, preserve structured error?
+      // Otherwise cleanly fall back to transparent deterministic compiler so export remains functional.
+      if (error instanceof BriefReadyError && error.code === 'RATE_LIMITED') {
+        throw error;
+      }
+      durationMs = Math.max(1, Date.now() - start);
+    }
+  }
+
+  const masterPromptMarkdown = assembleMasterPromptMarkdown({
+    projectTitle,
+    brief: input.brief,
+    preset: input.preset,
+    gateVerdict: gate.verdict,
+    sections: finalSections,
+    openDecisions: gate.openDecisions,
+  });
+
+  return BlueprintPromptPackSchema.parse({
+    schema_version: SCHEMA_VERSION,
+    request_id: input.requestId,
+    project_title: projectTitle,
+    preset: input.preset,
+    gate_mode: input.gateMode,
+    gate_verdict: gate.verdict,
+    verified_requirement_count: gate.confirmedCount,
+    open_decision_count: gate.openDecisions.length,
+    open_decisions: gate.openDecisions,
+    baseline_locked: Boolean(input.lockedBaseline),
+    generation_mode: generationMode,
+    provider_metadata: {
+      provider: providerName,
+      model: modelName,
+      duration_ms: durationMs,
+    },
+    sections: finalSections,
+    master_prompt_markdown: masterPromptMarkdown,
+  });
+}

@@ -117,7 +117,7 @@ export function StudioComposer({
     !isAnalyzing && !precheck.is_too_long && (!precheck.is_empty || attachments.length > 0);
 
   return (
-    <div className="mx-auto flex max-w-[1160px] flex-col items-center pt-[108px]">
+    <div className="mx-auto flex max-w-[1160px] flex-col items-center pt-10 lg:pt-[96px]">
       {/* Exact Google AI Studio Hero Mark (56x56, 30% radius) + 36px Regular Title */}
       <div
         className="mb-4 flex h-14 w-14 items-center justify-center rounded-[30%]"
@@ -130,11 +130,14 @@ export function StudioComposer({
       </div>
 
       <h1
-        className="text-center text-[36px] font-normal leading-[43.2px] tracking-[-0.72px]"
+        className="text-center text-2xl font-normal leading-tight tracking-[-0.72px] sm:text-[36px] sm:leading-[43.2px]"
         style={{ color: '#fcfcfc' }}
       >
         Scope your ideas with BriefReady
       </h1>
+      <p className="mt-2 max-w-xl text-center text-xs sm:text-sm" style={{ color: '#8c8c8c' }}>
+        Turn messy client messages into evidence-linked scope, client questions, locked baselines, and IDE-agent blueprints. Drafts stay <strong className="font-medium text-[#d4d4d4]">Transient · Not Stored</strong> in memory until you save.
+      </p>
 
       {/* Exact AI Studio Composer Card (874px wide, 24px radius, #282828, specular top sheen) */}
       <section
@@ -217,8 +220,8 @@ export function StudioComposer({
           </p>
         )}
 
-        {/* Bottom Action Bar (18px gap below textarea, exact 36px circular + and submit) */}
-        <div className="mt-[18px] flex items-center justify-between gap-2">
+        {/* Bottom Action Bar (18px gap below textarea) */}
+        <div className="mt-[18px] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <input
               ref={fileInputRef}
@@ -306,28 +309,33 @@ export function StudioComposer({
               Decision Gate
             </button>
 
-            {/* Exact Submit Circle (disabled #343434, enabled #f1f3f5 -> #141416) */}
+            {/* Primary Submit Pill with visible accessible text label */}
             <button
               type="button"
               disabled={!canSubmit}
               onClick={onAnalyze}
               aria-label="Analyze Request"
               title="Analyze Request (Ctrl+Enter)"
-              className="flex h-9 w-9 items-center justify-center rounded-full transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors"
               style={{
                 background: canSubmit ? '#f1f3f5' : '#343434',
                 color: canSubmit ? '#141416' : 'rgba(255, 255, 255, 0.38)',
                 cursor: canSubmit ? 'pointer' : 'not-allowed',
               }}
             >
-              <ArrowUp className="h-[18px] w-[18px]" aria-hidden="true" />
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isAnalyzing ? 'Analyzing...' : 'Analyze Request'}</span>
             </button>
           </div>
         </div>
       </section>
 
+      <p className="mt-2.5 text-center text-[11px]" style={{ color: '#787e87' }}>
+        Supported uploads: PDF, DOCX, TXT, MD, CSV, JSON, PNG/JPG/WEBP, MP3/WAV/M4A · max 5 files, 10&nbsp;MB each (20&nbsp;MB total) · Transient in-memory processing
+      </p>
+
       {/* Suggestion Chip Pills (exact 38.6px single row, 8px 16px, #282828 + specular sheen) */}
-      <div className="mt-6 flex w-full max-w-[1060px] flex-nowrap items-center justify-center gap-2 overflow-x-auto py-2">
+      <div className="mt-6 flex w-full max-w-[1060px] flex-nowrap items-center justify-start gap-2 overflow-x-auto py-2 md:justify-center">
         {SAMPLE_REQUESTS.map((sample) => {
           const meta = SAMPLE_ICON_MAP[sample.id] ?? { icon: Globe, accent: '#8ab4f8', bg: '#242424' };
           const Icon = meta.icon;
@@ -395,7 +403,7 @@ export function StudioComposer({
                 color: galleryTab === 'session' ? '#d4d4d4' : '#8c8c8c',
               }}
             >
-              Session history ({sessionHistory.length})
+              Session Drafts ({sessionHistory.length})
             </button>
           </div>
 
@@ -411,7 +419,7 @@ export function StudioComposer({
         </div>
 
         {galleryTab === 'samples' ? (
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {SAMPLE_REQUESTS.slice(0, 4).map((sample) => {
               const meta = SAMPLE_ICON_MAP[sample.id] ?? { icon: Globe, accent: '#8ab4f8', bg: '#2a2a2a' };
               const Icon = meta.icon;
@@ -456,7 +464,7 @@ export function StudioComposer({
             No extracted briefs in this session yet. Analyze a request above to view it here.
           </p>
         ) : (
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {sessionHistory.map((item) => (
               <button
                 key={item.request_id}

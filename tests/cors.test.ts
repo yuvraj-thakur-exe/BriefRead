@@ -11,8 +11,10 @@ describe('CORS allowlist for Firebase Spark static frontend', () => {
     expect(headers['Access-Control-Allow-Origin']).toBe('https://briefready-unitycode.web.app');
     expect(headers['Access-Control-Allow-Methods']).toBe('GET, POST, PATCH, DELETE, OPTIONS');
     expect(headers['Access-Control-Allow-Headers']).toBe(
-      'Authorization, Content-Type, Accept, Idempotency-Key'
+      'Authorization, Content-Type, Accept, Idempotency-Key, X-Request-Id'
     );
+    expect(headers['Access-Control-Expose-Headers']).toContain('X-RateLimit-Limit');
+    expect(headers['Access-Control-Expose-Headers']).toContain('X-Request-Id');
     expect(headers.Vary).toBe('Origin');
 
     const reqLocal = new Request('http://127.0.0.1:3000/api/extract', {

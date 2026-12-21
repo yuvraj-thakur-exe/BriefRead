@@ -85,7 +85,7 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-4 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div
           className="rounded-xl border p-3.5"
           style={{ borderColor: 'var(--color-confirmed-border)', background: 'var(--color-confirmed-soft)' }}
@@ -143,6 +143,34 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
             {warningCount}
           </p>
         </div>
+      </div>
+
+      {/* Honest Quote Readiness Explanation (no fabricated confidence percentage) */}
+      <div
+        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+        style={{
+          borderColor:
+            confirmedCount === 0 || missingCount > 0 || unclearCount > 0
+              ? 'var(--color-unclear-border)'
+              : 'var(--color-confirmed-border)',
+          background:
+            confirmedCount === 0 || missingCount > 0 || unclearCount > 0
+              ? 'var(--color-unclear-soft)'
+              : 'var(--color-confirmed-soft)',
+          color: 'var(--color-ink-body)',
+        }}
+      >
+        <span>
+          <strong style={{ color: 'var(--color-ink)' }}>Quote Readiness:</strong>{' '}
+          {confirmedCount === 0
+            ? 'Blocked — no verified Confirmed deliverables yet.'
+            : missingCount > 0 || unclearCount > 0
+              ? `Clarification recommended — ${missingCount} missing decision(s) and ${unclearCount} unclear phrase(s) stay To be confirmed before quoting.`
+              : 'Ready for client review — all extracted deliverables have verified quotes and no unresolved missing decisions.'}
+        </span>
+        <span className="font-mono text-[11px]" style={{ color: 'var(--color-muted)' }}>
+          Substring verification requires human review
+        </span>
       </div>
 
       {brief.decision_2_signals && (

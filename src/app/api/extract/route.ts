@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
 import {
   buildErrorResponse,
-  createRequestId,
   executeExtraction,
 } from '@/lib/ai/extract-service';
 import {
@@ -10,6 +9,11 @@ import {
   validateClientFiles,
 } from '@/lib/domain/attachments';
 import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  guardRateLimit,
+  resolveRequestId,
+} from '@/lib/http/guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +23,10 @@ export async function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
+  const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
+  if (!rl.ok) return rl.response;
+
   const contentType = request.headers.get('content-type') ?? '';
 
   let body: unknown;
@@ -132,7 +139,7 @@ export async function POST(request: Request) {
     try {
       body = await request.json();
     } catch {
-      return withCors(
+      return applyStandardSecurityAndTraceHeaders(
         request,
         NextResponse.json(
           buildErrorResponse(
@@ -145,7 +152,9 @@ export async function POST(request: Request) {
             requestId
           ),
           { status: 400 }
-        )
+        ),
+        requestId,
+        rl.rateLimit.headers
       );
     }
   }
@@ -156,17 +165,24 @@ export async function POST(request: Request) {
       signal: request.signal,
       attachments,
     });
-    return withCors(request, NextResponse.json(brief, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(brief, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
     if (error instanceof BriefReadyError) {
-      return withCors(
+      return applyStandardSecurityAndTraceHeaders(
         request,
         NextResponse.json(buildErrorResponse(error, requestId), {
           status: error.status,
-        })
+        }),
+        requestId,
+        rl.rateLimit.headers
       );
     }
-    return withCors(
+    return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json(
         buildErrorResponse(
@@ -179,7 +195,9 @@ export async function POST(request: Request) {
           requestId
         ),
         { status: 500 }
-      )
+      ),
+      requestId,
+      rl.rateLimit.headers
     );
   }
 }

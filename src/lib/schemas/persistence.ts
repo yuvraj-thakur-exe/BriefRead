@@ -16,6 +16,7 @@ export type AccountStatus = z.infer<typeof AccountStatusSchema>;
 
 export const UserProfileSchema = z.object({
   id: UUIDSchema,
+  firebase_uid: z.string().min(1).max(128).nullable().optional(),
   display_name: z.string().max(120).nullable(),
   avatar_url: z.string().max(500).nullable(),
   status: AccountStatusSchema,

@@ -4,9 +4,14 @@ import { BriefResponseSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { UUIDSchema } from '@/lib/schemas/persistence';
 import { analyzeChangeOrder } from '@/lib/ai/change-order-service';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse, createRequestId } from '@/lib/ai/extract-service';
+import { buildErrorResponse } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
 import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  guardRateLimit,
+  resolveRequestId,
+} from '@/lib/http/guard';
 import { getPersistenceService } from '@/services/persistence.service';
 
 export const runtime = 'nodejs';
@@ -30,7 +35,9 @@ const ChangeOrderRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
+  const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
+  if (!rl.ok) return rl.response;
 
   let body: unknown;
   try {
@@ -125,7 +132,12 @@ export async function POST(request: Request) {
       preferredProvider: parsed.data.preferred_provider,
       signal: request.signal,
     });
-    return withCors(request, NextResponse.json(result, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(result, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
     if (error instanceof BriefReadyError) {
       return withCors(

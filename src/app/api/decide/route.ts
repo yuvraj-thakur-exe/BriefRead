@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { ExtractRequestSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { runLocalDecide } from '@/lib/domain/precheck';
-import { createRequestId } from '@/lib/ai/extract-service';
 import { evaluateDecision2 } from '@/lib/ai/decision-gate';
 import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  guardRateLimit,
+  resolveRequestId,
+} from '@/lib/http/guard';
 
 export const runtime = 'nodejs';
 
@@ -12,7 +16,9 @@ export async function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
+  const rl = await guardRateLimit({ request, requestId, tier: 'ai_decision' });
+  if (!rl.ok) return rl.response;
 
   let body: unknown;
   try {
@@ -81,11 +87,13 @@ export async function POST(request: Request) {
     signal: request.signal,
   });
 
-  return withCors(
+  return applyStandardSecurityAndTraceHeaders(
     request,
     NextResponse.json({
       ...result,
       ...(decision2Signals ? { decision_2_signals: decision2Signals } : {}),
-    })
+    }),
+    requestId,
+    rl.rateLimit.headers
   );
 }

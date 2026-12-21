@@ -1,6 +1,11 @@
 import { BriefReadyError } from '@/lib/ai/types';
 import {
+  isFirebaseAdminConfigured,
+  verifyFirebaseIdToken,
+} from '@/lib/auth/firebase-admin';
+import {
   getSupabaseAdminClient,
+  isSupabaseServerConfigured,
   verifySupabaseAccessToken,
   type VerifiedSupabaseIdentity,
 } from '@/lib/supabase/server';
@@ -14,6 +19,8 @@ import {
 
 export interface AuthenticatedUser {
   id: string;
+  firebaseUid?: string | null;
+  authProvider?: 'firebase' | 'supabase';
   email: string | null;
   emailVerified: boolean;
   displayName: string | null;
@@ -24,6 +31,7 @@ export interface AuthenticatedUser {
 export interface RequestAuthDependencies {
   verifyToken?: (token: string) => Promise<VerifiedSupabaseIdentity>;
   getProfileById?: (userId: string) => Promise<UserProfile | null>;
+  getProfileByFirebaseUid?: (firebaseUid: string) => Promise<UserProfile | null>;
   getWorkspaceMemberRole?: (workspaceId: string, userId: string) => Promise<WorkspaceRole | null>;
   allowDeleting?: boolean;
   allowMissingProfile?: boolean;
@@ -42,7 +50,7 @@ async function defaultGetProfileById(userId: string): Promise<UserProfile | null
   const supabase = getSupabaseAdminClient();
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, display_name, avatar_url, status, created_at, updated_at')
+    .select('id, firebase_uid, display_name, avatar_url, status, created_at, updated_at')
     .eq('id', userId)
     .maybeSingle();
 
@@ -66,6 +74,40 @@ async function defaultGetProfileById(userId: string): Promise<UserProfile | null
     });
   }
   return parsed.data;
+}
+
+async function defaultGetProfileByFirebaseUid(firebaseUid: string): Promise<UserProfile | null> {
+  const supabase = getSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, firebase_uid, display_name, avatar_url, status, created_at, updated_at')
+    .eq('firebase_uid', firebaseUid)
+    .maybeSingle();
+
+  if (error) {
+    throw new BriefReadyError({
+      code: 'PERSISTENCE_UNAVAILABLE',
+      message: 'Failed to resolve Firebase profile mapping.',
+      status: 503,
+      retryable: true,
+    });
+  }
+  if (!data) return null;
+
+  const parsed = UserProfileSchema.safeParse(data);
+  return parsed.success ? parsed.data : null;
+}
+
+function isLikelyFirebaseJwt(token: string): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) return false;
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8');
+    const claims = JSON.parse(json) as { iss?: unknown };
+    return typeof claims.iss === 'string' && claims.iss.includes('securetoken.google.com');
+  } catch {
+    return false;
+  }
 }
 
 async function defaultGetWorkspaceMemberRole(
@@ -108,8 +150,81 @@ export async function requireAuthenticatedUser(
     });
   }
 
-  const verify = deps.verifyToken ?? verifySupabaseAccessToken;
-  const identity = await verify(token);
+  if (deps.verifyToken) {
+    const identity = await deps.verifyToken(token);
+    const loadProfile = deps.getProfileById ?? defaultGetProfileById;
+    const profile = await loadProfile(identity.id);
+
+    if (!profile && !deps.allowMissingProfile) {
+      throw new BriefReadyError({
+        code: 'UNAUTHORIZED',
+        message: 'User account no longer exists or has not been initialized.',
+        status: 401,
+        retryable: false,
+      });
+    }
+
+    if (profile && profile.status === 'deleting' && !deps.allowDeleting) {
+      throw new BriefReadyError({
+        code: 'FORBIDDEN',
+        message: 'This account is scheduled for deletion and cannot perform this action.',
+        status: 403,
+        retryable: false,
+      });
+    }
+
+    return {
+      id: identity.id,
+      firebaseUid: profile?.firebase_uid ?? null,
+      authProvider: 'supabase',
+      email: identity.email,
+      emailVerified: identity.emailVerified,
+      displayName: profile?.display_name ?? identity.displayName,
+      avatarUrl: profile?.avatar_url ?? identity.avatarUrl,
+      profile,
+    };
+  }
+
+  const firebaseConfigured = isFirebaseAdminConfigured();
+  const supabaseConfigured = isSupabaseServerConfigured();
+  const useFirebase = firebaseConfigured && (!supabaseConfigured || isLikelyFirebaseJwt(token));
+
+  if (useFirebase) {
+    const fbIdentity = await verifyFirebaseIdToken(token);
+    const loadByFb = deps.getProfileByFirebaseUid ?? defaultGetProfileByFirebaseUid;
+    const profile = await loadByFb(fbIdentity.firebaseUid);
+
+    if (!profile && !deps.allowMissingProfile) {
+      throw new BriefReadyError({
+        code: 'UNAUTHORIZED',
+        message: 'User account no longer exists or has not been initialized.',
+        status: 401,
+        retryable: false,
+      });
+    }
+
+    if (profile && profile.status === 'deleting' && !deps.allowDeleting) {
+      throw new BriefReadyError({
+        code: 'FORBIDDEN',
+        message: 'This account is scheduled for deletion and cannot perform this action.',
+        status: 403,
+        retryable: false,
+      });
+    }
+
+    return {
+      id: profile?.id ?? '',
+      firebaseUid: fbIdentity.firebaseUid,
+      authProvider: 'firebase',
+      email: fbIdentity.email,
+      emailVerified: fbIdentity.emailVerified,
+      displayName: profile?.display_name ?? fbIdentity.displayName,
+      avatarUrl: profile?.avatar_url ?? fbIdentity.avatarUrl,
+      profile,
+    };
+  }
+
+  const identity = await verifySupabaseAccessToken(token);
 
   const loadProfile = deps.getProfileById ?? defaultGetProfileById;
   const profile = await loadProfile(identity.id);
@@ -134,6 +249,8 @@ export async function requireAuthenticatedUser(
 
   return {
     id: identity.id,
+    firebaseUid: profile?.firebase_uid ?? null,
+    authProvider: 'supabase',
     email: identity.email,
     emailVerified: identity.emailVerified,
     displayName: profile?.display_name ?? identity.displayName,

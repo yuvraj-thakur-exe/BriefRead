@@ -21,9 +21,12 @@ export function AuthModal() {
     authModalOpen,
     authModalReason,
     authConfigured,
+    firebaseAuthConfigured,
+    supabaseAuthConfigured,
     authError,
     setAuthModalOpen,
     clearAuthError,
+    signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
     sendMagicLink,
@@ -82,6 +85,17 @@ export function AuthModal() {
           );
         }
       }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setNotice(null);
+    clearAuthError();
+    setSubmitting(true);
+    try {
+      await signInWithGoogle();
     } finally {
       setSubmitting(false);
     }
@@ -167,15 +181,9 @@ export function AuthModal() {
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="space-y-1">
-                <p className="font-semibold">Supabase Auth keys not configured</p>
+                <p className="font-semibold">Authentication keys not configured</p>
                 <p style={{ color: 'var(--color-ink-body)' }}>
-                  Set <code className="font-mono text-[#fcfcfc]">NEXT_PUBLIC_SUPABASE_URL</code>{' '}
-                  and{' '}
-                  <code className="font-mono text-[#fcfcfc]">
-                    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-                  </code>{' '}
-                  to enable accounts and team workspaces. You can keep using BriefReady in
-                  Transient Sandbox mode with zero data persisted.
+                  Set Firebase Google Auth (<code className="font-mono text-[#fcfcfc]">NEXT_PUBLIC_FIREBASE_*</code>) or Supabase Auth (<code className="font-mono text-[#fcfcfc]">NEXT_PUBLIC_SUPABASE_*</code>) to enable cloud workspaces. You can keep using BriefReady in Transient Sandbox mode with zero data persisted.
                 </p>
               </div>
             </div>
@@ -190,38 +198,27 @@ export function AuthModal() {
           </div>
         ) : (
           <>
-            {/* Segmented Tabs */}
-            <div
-              className="mb-4 grid grid-cols-3 gap-1 rounded-xl border p-1"
-              style={{ borderColor: '#333333', background: '#191919' }}
-              role="tablist"
-            >
-              {tabs.map((t) => {
-                const Icon = t.icon;
-                const active = tab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setTab(t.id);
-                      setNotice(null);
-                      clearAuthError();
-                    }}
-                    className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors"
-                    style={{
-                      background: active ? '#282828' : 'transparent',
-                      color: active ? '#fcfcfc' : '#8c8c8c',
-                    }}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {firebaseAuthConfigured && (
+              <div className="mb-4 space-y-3">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-[#141416] transition-colors hover:brightness-95 disabled:opacity-60"
+                  style={{ background: '#f1f3f5' }}
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{submitting ? 'Connecting Google...' : 'Continue with Google'}</span>
+                </button>
+                {supabaseAuthConfigured && (
+                  <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider" style={{ color: '#6f747c' }}>
+                    <span className="h-px flex-1" style={{ background: '#333333' }} />
+                    <span>or continue with email</span>
+                    <span className="h-px flex-1" style={{ background: '#333333' }} />
+                  </div>
+                )}
+              </div>
+            )}
 
             {authError && (
               <div
@@ -251,7 +248,42 @@ export function AuthModal() {
               </div>
             )}
 
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
+            {supabaseAuthConfigured && (
+              <>
+                {/* Segmented Tabs */}
+                <div
+                  className="mb-4 grid grid-cols-3 gap-1 rounded-xl border p-1"
+                  style={{ borderColor: '#333333', background: '#191919' }}
+                  role="tablist"
+                >
+                  {tabs.map((t) => {
+                    const Icon = t.icon;
+                    const active = tab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setTab(t.id);
+                          setNotice(null);
+                          clearAuthError();
+                        }}
+                        className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors"
+                        style={{
+                          background: active ? '#282828' : 'transparent',
+                          color: active ? '#fcfcfc' : '#8c8c8c',
+                        }}
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
               {tab === 'signup' && (
                 <div>
                   <label
@@ -346,6 +378,8 @@ export function AuthModal() {
                       : 'Send Magic Link'}
               </button>
             </form>
+              </>
+            )}
 
             <button
               type="button"

@@ -1,5 +1,11 @@
 import { GoogleGenAI, type Part } from '@google/genai';
 import {
+  resolvePoolKeys,
+  runWithRotatedKey,
+  type KeyPoolName,
+} from '@/lib/ai/key-rotator';
+import { resolvePoolTimeoutMs } from '@/lib/ai/circuit-breaker';
+import {
   BriefReadyError,
   type AIProvider,
   type ProviderGenerationInput,
@@ -9,39 +15,38 @@ import {
 export class GeminiProvider implements AIProvider {
   public readonly id = 'gemini' as const;
   public readonly model: string;
-  private readonly apiKey: string;
+  private readonly pinnedApiKey?: string;
+  private readonly pool: KeyPoolName;
 
-  constructor(options?: { apiKey?: string; model?: string }) {
-    this.apiKey = (options?.apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
-    this.model = (
-      options?.model ?? process.env.GEMINI_EXTRACT_MODEL ?? 'gemini-3.5-flash-lite'
-    ).trim();
+  constructor(options?: { apiKey?: string; model?: string; pool?: KeyPoolName }) {
+    this.pinnedApiKey = options?.apiKey?.trim() || undefined;
+    this.pool = options?.pool ?? 'extraction';
+    const envModel =
+      this.pool === 'prompt_gen'
+        ? process.env.PROMPT_GEN_MODEL ?? process.env.GEMINI_STUDIO_MODEL ?? process.env.GEMINI_EXTRACT_MODEL
+        : process.env.EXTRACTION_MODEL ?? process.env.GEMINI_EXTRACT_MODEL;
+    this.model = (options?.model ?? envModel ?? 'gemini-3.5-flash-lite').trim();
   }
 
   public isConfigured(): boolean {
-    return this.apiKey.length > 0 && this.model.length > 0;
+    if (this.model.length === 0) return false;
+    if (this.pinnedApiKey) return true;
+    return resolvePoolKeys(this.pool).length > 0;
   }
 
-  public async generateStructured(
+  private async callWithKey(
+    apiKey: string,
     input: ProviderGenerationInput
   ): Promise<ProviderGenerationOutput> {
-    if (!this.isConfigured()) {
-      throw new BriefReadyError({
-        code: 'AI_PROVIDER_UNAVAILABLE',
-        message: 'Gemini hosted provider is not configured on the server.',
-        status: 503,
-        retryable: false,
-      });
-    }
-
     const start = Date.now();
+    const timeoutMs = input.timeoutMs || resolvePoolTimeoutMs(this.pool);
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), input.timeoutMs);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     const onExternalAbort = () => controller.abort();
     input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
-      const ai = new GoogleGenAI({ apiKey: this.apiKey, apiVersion: 'v1beta' });
+      const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
       const parts: Part[] = [{ text: input.userPrompt }];
 
       if (input.attachments && input.attachments.length > 0) {
@@ -61,7 +66,7 @@ export class GeminiProvider implements AIProvider {
         config: {
           systemInstruction: input.systemPrompt,
           temperature: 0.1,
-          maxOutputTokens: 8192,
+          maxOutputTokens: this.pool === 'prompt_gen' ? 12_288 : 8_192,
           responseMimeType: 'application/json',
           ...(input.jsonSchema ? { responseJsonSchema: input.jsonSchema } : {}),
           abortSignal: controller.signal,
@@ -112,7 +117,7 @@ export class GeminiProvider implements AIProvider {
         throw new BriefReadyError({
           code: 'AI_PROVIDER_REJECTED',
           message: 'Gemini rejected the request. Check server API key and model configuration.',
-          status: 502,
+          status: status === 401 || status === 403 ? status : 502,
           retryable: false,
         });
       }
@@ -126,5 +131,24 @@ export class GeminiProvider implements AIProvider {
       clearTimeout(timeoutId);
       input.signal?.removeEventListener('abort', onExternalAbort);
     }
+  }
+
+  public async generateStructured(
+    input: ProviderGenerationInput
+  ): Promise<ProviderGenerationOutput> {
+    if (!this.isConfigured()) {
+      throw new BriefReadyError({
+        code: 'AI_PROVIDER_UNAVAILABLE',
+        message: 'Gemini hosted provider is not configured on the server.',
+        status: 503,
+        retryable: false,
+      });
+    }
+
+    if (this.pinnedApiKey) {
+      return this.callWithKey(this.pinnedApiKey, input);
+    }
+
+    return runWithRotatedKey(this.pool, (lease) => this.callWithKey(lease.apiKey, input));
   }
 }

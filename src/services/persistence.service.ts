@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { BriefReadyError } from '@/lib/ai/types';
 import type { ChangeOrderResponse } from '@/lib/ai/change-order-service';
+import { deleteFirebaseAuthUser } from '@/lib/auth/firebase-admin';
 import type { AuthenticatedUser } from '@/lib/auth/request-auth';
 import { verifySourceQuote } from '@/lib/domain/quote-verifier';
 import { getMongoDb } from '@/lib/mongodb/client';
@@ -136,7 +137,13 @@ export interface SupabaseStoreAdapter {
     display_name: string | null;
     avatar_url: string | null;
   }): Promise<UserProfile>;
+  upsertProfileForFirebase?(input: {
+    firebase_uid: string;
+    display_name: string | null;
+    avatar_url: string | null;
+  }): Promise<UserProfile>;
   getProfileById(userId: string): Promise<UserProfile | null>;
+  deleteFirebaseUser?(firebaseUid: string): Promise<void>;
   markProfileDeleting(userId: string): Promise<void>;
   findPersonalWorkspace(userId: string): Promise<{ id: string; name: string; created_by: string | null; personal_owner_id: string | null; created_at: string } | null>;
   listPersonalWorkspaceIds(userId: string): Promise<string[]>;
@@ -497,11 +504,20 @@ export class PersistenceService {
     workspaces: WorkspaceSummary[];
     active_workspace_id: string;
   }> {
-    const profile = await this.supabase.upsertProfile({
-      id: user.id,
-      display_name: user.displayName,
-      avatar_url: user.avatarUrl,
-    });
+    const profile =
+      user.firebaseUid && this.supabase.upsertProfileForFirebase
+        ? await this.supabase.upsertProfileForFirebase({
+            firebase_uid: user.firebaseUid,
+            display_name: user.displayName,
+            avatar_url: user.avatarUrl,
+          })
+        : await this.supabase.upsertProfile({
+            id: user.id,
+            display_name: user.displayName,
+            avatar_url: user.avatarUrl,
+          });
+
+    const canonicalUserId = profile.id;
 
     if (profile.status === 'deleting') {
       throw new BriefReadyError({
@@ -512,21 +528,21 @@ export class PersistenceService {
       });
     }
 
-    let personal = await this.supabase.findPersonalWorkspace(user.id);
+    let personal = await this.supabase.findPersonalWorkspace(canonicalUserId);
     if (!personal) {
       personal = await this.supabase.createWorkspace({
         name: 'Personal Workspace',
-        created_by: user.id,
-        personal_owner_id: user.id,
+        created_by: canonicalUserId,
+        personal_owner_id: canonicalUserId,
       });
     }
-    await this.supabase.ensureMembership(personal.id, user.id, 'owner');
+    await this.supabase.ensureMembership(personal.id, canonicalUserId, 'owner');
 
     if (user.email && user.emailVerified) {
-      await this.supabase.acceptInvitesForUser(user.id, user.email.toLowerCase());
+      await this.supabase.acceptInvitesForUser(canonicalUserId, user.email.toLowerCase());
     }
 
-    const workspaces = await this.supabase.listUserWorkspaces(user.id);
+    const workspaces = await this.supabase.listUserWorkspaces(canonicalUserId);
     const preferred =
       options.preferredWorkspaceId &&
       workspaces.some((w) => w.id === options.preferredWorkspaceId)
@@ -1981,7 +1997,16 @@ export class PersistenceService {
       await this.supabase.deleteMember(workspaceId, user.id);
     }
 
-    await this.supabase.deleteAuthUser(user.id);
+    const firebaseUid = user.firebaseUid ?? user.profile?.firebase_uid ?? null;
+    if (firebaseUid) {
+      if (this.supabase.deleteFirebaseUser) {
+        await this.supabase.deleteFirebaseUser(firebaseUid);
+      } else {
+        await deleteFirebaseAuthUser(firebaseUid);
+      }
+    } else {
+      await this.supabase.deleteAuthUser(user.id);
+    }
     await this.supabase.completeOutboxEvent(outboxEventId);
 
     return {
@@ -2011,7 +2036,7 @@ export function createSupabaseStoreAdapter(): SupabaseStoreAdapter {
 
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, display_name, avatar_url, status, created_at, updated_at')
+        .select('id, firebase_uid, display_name, avatar_url, status, created_at, updated_at')
         .eq('id', input.id)
         .single();
 
@@ -2026,11 +2051,34 @@ export function createSupabaseStoreAdapter(): SupabaseStoreAdapter {
       return UserProfileSchema.parse(data);
     },
 
+    async upsertProfileForFirebase(input) {
+      const supabase = getSupabaseAdminClient();
+      const { data, error } = await supabase.rpc('upsert_profile_for_firebase', {
+        p_firebase_uid: input.firebase_uid,
+        p_display_name: input.display_name,
+        p_avatar_url: input.avatar_url,
+      });
+      const row = Array.isArray(data) ? data[0] : data;
+      if (error || !row) {
+        throw new BriefReadyError({
+          code: 'PERSISTENCE_UNAVAILABLE',
+          message: 'Failed to provision Firebase profile bridge.',
+          status: 503,
+          retryable: true,
+        });
+      }
+      return UserProfileSchema.parse(row);
+    },
+
+    async deleteFirebaseUser(firebaseUid) {
+      await deleteFirebaseAuthUser(firebaseUid);
+    },
+
     async getProfileById(userId) {
       const supabase = getSupabaseAdminClient();
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, display_name, avatar_url, status, created_at, updated_at')
+        .select('id, firebase_uid, display_name, avatar_url, status, created_at, updated_at')
         .eq('id', userId)
         .maybeSingle();
       if (error) {

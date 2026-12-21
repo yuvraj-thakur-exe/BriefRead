@@ -34,6 +34,9 @@ import {
   RefreshCw,
   Eye,
   Database,
+  FileCode2,
+  Search,
+  Menu,
 } from 'lucide-react';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
@@ -57,6 +60,7 @@ import { DecisionGateView } from '@/components/DecisionGateView';
 import { ResearchView } from '@/components/ResearchView';
 import { TaskPlanView } from '@/components/TaskPlanView';
 import { ChangeOrderView } from '@/components/ChangeOrderView';
+import { AgentPromptView } from '@/components/AgentPromptView';
 import { BriefSummary } from '@/components/BriefSummary';
 import { SourceViewer } from '@/components/SourceViewer';
 import { ValidationNotice } from '@/components/ValidationNotice';
@@ -79,6 +83,7 @@ type NavView =
   | 'dod'
   | 'questions'
   | 'change_order'
+  | 'blueprint'
   | 'history'
   | 'samples';
 
@@ -131,12 +136,14 @@ export function Workspace() {
     gateEvents,
     occConflict,
     persistenceNotice,
+    rateLimitCooldownUntilMs,
     isLoadingBriefs,
     isLoadingGateEvents,
     initializeAuth,
     setAuthModalOpen,
     setTeamModalOpen,
     setPersistenceNotice,
+    setRateLimitCooldown,
     clearOccConflict,
     resetActiveBriefMeta,
     signOut,
@@ -151,9 +158,12 @@ export function Workspace() {
   const abortRef = useRef<AbortController | null>(null);
   const [activeView, setActiveView] = useState<NavView>('home');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
+  const [evidenceFilter, setEvidenceFilter] = useState('');
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
   const [selectedProvider, setSelectedProvider] = useState<
     'default' | 'gemini' | 'openrouter' | 'groq'
   >('default');
@@ -165,6 +175,23 @@ export function Workspace() {
   useEffect(() => {
     void initializeAuth();
   }, [initializeAuth]);
+
+  useEffect(() => {
+    if (!rateLimitCooldownUntilMs) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setNowTickMs(now);
+      if (now >= rateLimitCooldownUntilMs) {
+        setRateLimitCooldown(null);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [rateLimitCooldownUntilMs, setRateLimitCooldown]);
+
+  const cooldownSecondsRemaining =
+    rateLimitCooldownUntilMs && rateLimitCooldownUntilMs > nowTickMs
+      ? Math.max(1, Math.ceil((rateLimitCooldownUntilMs - nowTickMs) / 1000))
+      : 0;
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) ?? null,
@@ -292,6 +319,12 @@ export function Workspace() {
       const payload = (await response.json()) as BriefResponse | ApiErrorResponse;
 
       if (!response.ok || 'error' in payload) {
+        if (response.status === 429) {
+          const retryHeader = Number(response.headers.get('retry-after'));
+          const retrySecs =
+            Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 30;
+          setRateLimitCooldown(retrySecs);
+        }
         const err =
           'error' in payload
             ? payload.error
@@ -419,6 +452,12 @@ export function Workspace() {
           badge: lockedBaseline ? 'Locked' : undefined,
         },
         {
+          id: 'blueprint',
+          label: 'IDE Blueprint',
+          icon: FileCode2,
+          badge: '11 Docs',
+        },
+        {
           id: 'history',
           label: 'History',
           icon: History,
@@ -428,11 +467,48 @@ export function Workspace() {
     },
   ];
 
+  const normalizedFilter = evidenceFilter.trim().toLowerCase();
+  const filteredConfirmed = brief
+    ? brief.confirmed_items.filter(
+        (i) =>
+          !normalizedFilter ||
+          i.detail.toLowerCase().includes(normalizedFilter) ||
+          i.source_quote.toLowerCase().includes(normalizedFilter) ||
+          i.category.toLowerCase().includes(normalizedFilter)
+      )
+    : [];
+  const filteredUnclear = brief
+    ? brief.unclear_items.filter(
+        (i) =>
+          !normalizedFilter ||
+          i.term.toLowerCase().includes(normalizedFilter) ||
+          i.reason.toLowerCase().includes(normalizedFilter)
+      )
+    : [];
+  const filteredMissing = brief
+    ? brief.missing_decisions.filter(
+        (i) =>
+          !normalizedFilter ||
+          i.field.toLowerCase().includes(normalizedFilter) ||
+          (i.why_it_matters ?? '').toLowerCase().includes(normalizedFilter)
+      )
+    : [];
+
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
-      {/* Exact Google AI Studio Seamless Left Sidebar (220px, #191919, 1px #262626) */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 lg:hidden no-print"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Exact Google AI Studio Seamless Left Sidebar (220px, #191919, 1px #262626; mobile drawer on <lg) */}
       <aside
-        className="sticky top-0 flex h-screen shrink-0 flex-col border-r transition-all duration-150 no-print"
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col border-r transition-all duration-150 lg:sticky lg:top-0 no-print ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
         style={{
           width: sidebarOpen ? 220 : 60,
           background: 'var(--color-sidebar)',
@@ -810,9 +886,22 @@ export function Workspace() {
 
       {/* Main Studio Content Surface */}
       <div className="min-w-0 flex-1">
-        {/* Minimal Floating Top-Right Gear (exact AI Studio aesthetic) */}
-        <div className="pointer-events-none sticky top-0 z-10 flex justify-end px-5 py-3 no-print">
-          <div className="pointer-events-auto flex items-center gap-2">
+        {/* Minimal Floating Top Bar (mobile drawer toggle + right settings gear) */}
+        <div className="pointer-events-none sticky top-0 z-10 flex items-center justify-between px-4 py-3 sm:px-5 no-print">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-[12px] border transition-colors hover:bg-[#3a3a3a] lg:hidden"
+            style={{
+              borderColor: '#333333',
+              background: '#323232',
+              color: '#fcfcfc',
+            }}
+            aria-label="Toggle navigation menu"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <div className="pointer-events-auto ml-auto flex items-center gap-2">
             {isAnalyzing && (
               <span
                 className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium"
@@ -905,6 +994,32 @@ export function Workspace() {
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Rate-limit countdown cooldown banner (never clears user draft) */}
+          {cooldownSecondsRemaining > 0 && (
+            <div
+              className="mx-auto mb-4 flex max-w-5xl items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs no-print"
+              style={{
+                borderColor: 'var(--color-unclear-border)',
+                background: 'var(--color-unclear-soft)',
+                color: 'var(--color-unclear)',
+              }}
+              role="status"
+            >
+              <span>
+                Rate limit cooldown active — please wait{' '}
+                <strong className="font-mono tabular-nums">{cooldownSecondsRemaining}s</strong> before retrying. Your in-memory request draft is preserved.
+              </span>
+              <button
+                type="button"
+                onClick={() => setRateLimitCooldown(null)}
+                className="rounded p-0.5 hover:bg-white/10"
+                aria-label="Dismiss cooldown notice"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
           )}
 
@@ -1047,7 +1162,7 @@ export function Workspace() {
                   Test Zero-Assumption extraction, quote verification, and adversarial prompt-injection defenses safely.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {SAMPLE_REQUESTS.map((sample) => (
                   <button
                     key={sample.id}
@@ -1083,11 +1198,12 @@ export function Workspace() {
             </div>
           )}
 
-          {/* VIEWS 4-8: Extracted Brief, Task Plan, DoD, Questions, History */}
+          {/* VIEWS 4-9: Extracted Brief, Task Plan, DoD, Questions, Blueprint, History */}
           {(activeView === 'brief' ||
             activeView === 'plan' ||
             activeView === 'dod' ||
             activeView === 'questions' ||
+            activeView === 'blueprint' ||
             activeView === 'history') &&
             (brief ? (
               <div className="space-y-5">
@@ -1223,7 +1339,7 @@ export function Workspace() {
 
                 {/* Visual Scoping Pipeline Progress Strip (self-explaining for live demos) */}
                 <ol
-                  className="flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-[11px] font-medium no-print"
+                  className="flex items-center justify-between gap-3 overflow-x-auto rounded-2xl border px-4 py-2.5 text-[11px] font-medium no-print"
                   style={{ borderColor: 'var(--color-border)', background: '#1f1f1f' }}
                   aria-label="Project scoping workflow progress"
                 >
@@ -1258,11 +1374,41 @@ export function Workspace() {
                       riskAlerts={brief.risk_alerts}
                       conflicts={brief.conflicts}
                     />
-                    <ExportMenu brief={brief} hasHumanEdits={hasHumanEdits} />
+                    <ExportMenu
+                      brief={brief}
+                      hasHumanEdits={hasHumanEdits}
+                      onOpenBlueprint={() => setActiveView('blueprint')}
+                    />
 
-                    <div className="grid grid-cols-12 gap-5 print-full-width">
-                      <div className="col-span-5 print-full-width">
-                        <div className="sticky top-6">
+                    {/* Evidence Search / Filter */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 no-print" style={{ borderColor: 'var(--color-border)', background: '#1f1f1f' }}>
+                      <div className="flex flex-1 items-center gap-2">
+                        <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />
+                        <input
+                          type="search"
+                          value={evidenceFilter}
+                          onChange={(e) => setEvidenceFilter(e.target.value)}
+                          placeholder="Filter confirmed quotes, unclear terms, or missing decisions..."
+                          aria-label="Filter evidence items"
+                          className="w-full bg-transparent text-xs placeholder:text-[#787e87] focus:outline-none"
+                          style={{ color: 'var(--color-ink)' }}
+                        />
+                      </div>
+                      {evidenceFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setEvidenceFilter('')}
+                          className="text-[11px] hover:underline"
+                          style={{ color: 'var(--color-primary)' }}
+                        >
+                          Clear filter
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 print-full-width">
+                      <div className="lg:col-span-5 print-full-width">
+                        <div className="lg:sticky lg:top-6">
                           <SourceViewer
                             brief={brief}
                             activeHighlight={activeHighlight}
@@ -1271,7 +1417,7 @@ export function Workspace() {
                         </div>
                       </div>
 
-                      <div className="col-span-7 space-y-4 print-full-width">
+                      <div className="space-y-4 lg:col-span-7 print-full-width">
                         <section className="br-card p-5" aria-labelledby="confirmed-heading">
                           <div
                             className="mb-3 flex items-center gap-2 border-b pb-3"
@@ -1279,16 +1425,18 @@ export function Workspace() {
                           >
                             <CheckCircle2 className="h-4 w-4" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
                             <h2 id="confirmed-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
-                              Confirmed Requirements ({brief.confirmed_items.filter((i) => !i.dismissed).length})
+                              Confirmed Requirements ({filteredConfirmed.filter((i) => !i.dismissed).length})
                             </h2>
                           </div>
-                          {brief.confirmed_items.length === 0 ? (
+                          {filteredConfirmed.length === 0 ? (
                             <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
-                              No items passed deterministic source-quote verification.
+                              {evidenceFilter
+                                ? 'No confirmed items match your filter.'
+                                : 'No items passed deterministic source-quote verification.'}
                             </p>
                           ) : (
                             <div className="space-y-2.5">
-                              {brief.confirmed_items.map((item) => (
+                              {filteredConfirmed.map((item) => (
                                 <ConfirmedItemCard
                                   key={item.id}
                                   item={item}
@@ -1319,16 +1467,16 @@ export function Workspace() {
                           >
                             <AlertTriangle className="h-4 w-4" style={{ color: 'var(--color-unclear)' }} aria-hidden="true" />
                             <h2 id="unclear-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
-                              Unclear Terms ({brief.unclear_items.filter((i) => !i.dismissed).length})
+                              Unclear Terms ({filteredUnclear.filter((i) => !i.dismissed).length})
                             </h2>
                           </div>
-                          {brief.unclear_items.length === 0 ? (
+                          {filteredUnclear.length === 0 ? (
                             <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
-                              No ambiguous phrases flagged.
+                              {evidenceFilter ? 'No unclear items match your filter.' : 'No ambiguous phrases flagged.'}
                             </p>
                           ) : (
                             <div className="space-y-2.5">
-                              {brief.unclear_items.map((item) => (
+                              {filteredUnclear.map((item) => (
                                 <UnclearItemCard
                                   key={item.id}
                                   item={item}
@@ -1370,7 +1518,7 @@ export function Workspace() {
                             <div className="flex items-center gap-2">
                               <HelpCircle className="h-4 w-4" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />
                               <h2 id="missing-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
-                                Missing Decisions ({brief.missing_decisions.filter((i) => !i.dismissed).length})
+                                Missing Decisions ({filteredMissing.filter((i) => !i.dismissed).length})
                               </h2>
                             </div>
                             {!isReadOnly && (
@@ -1441,13 +1589,13 @@ export function Workspace() {
                             </div>
                           )}
 
-                          {brief.missing_decisions.length === 0 ? (
+                          {filteredMissing.length === 0 ? (
                             <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
-                              No missing decisions flagged.
+                              {evidenceFilter ? 'No missing decisions match your filter.' : 'No missing decisions flagged.'}
                             </p>
                           ) : (
                             <div className="space-y-2.5">
-                              {brief.missing_decisions.map((item) => (
+                              {filteredMissing.map((item) => (
                                 <MissingDecisionCard
                                   key={item.id}
                                   item={item}
@@ -1521,6 +1669,10 @@ export function Workspace() {
                     onToggleDismiss={toggleDismissQuestion}
                     onAdd={addClientQuestion}
                   />
+                )}
+
+                {activeView === 'blueprint' && (
+                  <AgentPromptView brief={brief} lockedBaseline={lockedBaseline} />
                 )}
 
                 {activeView === 'history' && (

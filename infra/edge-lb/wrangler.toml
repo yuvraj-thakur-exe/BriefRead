@@ -1,0 +1,6 @@
+name = "briefready-edge-lb"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+UPSTREAM_ORIGINS = "https://briefread-api.vercel.app"

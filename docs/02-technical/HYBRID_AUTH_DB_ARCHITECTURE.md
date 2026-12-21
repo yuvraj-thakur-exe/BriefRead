@@ -5,7 +5,7 @@
 - **Supabase (PostgreSQL + Auth):** Identity, JWT issuance/verification, canonical user profiles (`public.profiles`), team workspaces (`public.workspaces`), RBAC memberships (`public.workspace_members`: `owner` / `admin` / `editor` / `viewer`), email invites (`public.workspace_invites`), security audit index (`public.audit_events`), and private deletion outbox (`private.outbox_events`).
 - **MongoDB (`briefready` database):** Rich flexible project documents (`briefs`), immutable baseline snapshots (`baseline_snapshots`), append-only scope diffs (`change_orders`), and operational decision telemetry (`decision_gate_events`), indexed tenant-first by `workspace_id`.
 - **Vercel Server API (`https://briefread-api.vercel.app`):** Sole trusted boundary holding `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, and AI provider keys.
-- **Firebase Spark Hosting (`https://briefready-unitycode.web.app`):** Static Next.js UI containing only public `NEXT_PUBLIC_*` Supabase client config and `NEXT_PUBLIC_API_BASE_URL`.
+- **Firebase Spark Hosting (`https://briefready-unitycodes.web.app`):** Static Next.js UI containing only public `NEXT_PUBLIC_*` client config (`briefready-6356c`) and `NEXT_PUBLIC_API_BASE_URL`.
 
 ## Cross-Origin Trust & Request Flow
 

@@ -346,12 +346,12 @@ describe('Phase 5 ROT-001: Role-isolated key rotation, cooldowns, and circuit br
     const mod = await import('@/app/api/health/route');
     const req = new Request('http://127.0.0.1:3000/api/health', {
       method: 'GET',
-      headers: { origin: 'https://briefready-unitycode.web.app' },
+      headers: { origin: 'https://briefready-unitycodes.web.app' },
     });
     const res = await mod.GET(req);
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe(
-      'https://briefready-unitycode.web.app'
+      'https://briefready-unitycodes.web.app'
     );
     expect(res.headers.get('x-request-id')).toBeTruthy();
     const json = (await res.json()) as { status: string; ai_key_pools: unknown[] };

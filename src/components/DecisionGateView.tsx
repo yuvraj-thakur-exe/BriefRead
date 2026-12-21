@@ -5,6 +5,7 @@ import { Split, Play, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-re
 import type { DecideResponse } from '@/lib/schemas/brief';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { SAMPLE_REQUESTS } from '@/lib/domain/samples';
+import { apiUrl } from '@/lib/api-client';
 
 interface DecisionGateViewProps {
   initialText: string;
@@ -27,7 +28,7 @@ export function DecisionGateView({ initialText, onUseForBrief }: DecisionGateVie
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/decide', {
+      const res = await fetch(apiUrl('/api/decide'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ original_request: text }),

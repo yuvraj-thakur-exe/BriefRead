@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { GitCompare, Lock, Unlock, Copy, Check, AlertCircle } from 'lucide-react';
 import type { BriefResponse } from '@/lib/schemas/brief';
 import type { ChangeOrderResponse } from '@/lib/ai/change-order-service';
+import { apiUrl } from '@/lib/api-client';
 
 interface ChangeOrderViewProps {
   currentBrief: BriefResponse | null;
@@ -40,7 +41,7 @@ export function ChangeOrderView({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/change-order', {
+      const res = await fetch(apiUrl('/api/change-order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

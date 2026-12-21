@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+.git
+source
+docs
+memory
+tests
+firebase-debug*.log
+.env
+.env.*

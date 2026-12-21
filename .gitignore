@@ -14,3 +14,6 @@ coverage/
 playwright-report/
 test-results/
 tsconfig.tsbuildinfo
+.vercel/
+.firebase/
+firebase-debug*.log

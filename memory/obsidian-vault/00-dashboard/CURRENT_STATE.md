@@ -2,8 +2,10 @@
 
 **Last updated:** 2026-12-21  
 **Branch:** `main`  
-**GitHub:** `https://github.com/yuvrajlaptop2008-byte/BriefRead`  
-**Status:** Competition-ready desktop workspace running live at `http://127.0.0.1:3000`.
+**GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
+**Live Firebase Spark URL:** `https://briefready-unitycode.web.app`  
+**Server API Backend:** `https://briefread-api.vercel.app`  
+**Status:** Live on Firebase Spark Hosting + Vercel server-side API routes.
 
 ## Implemented & Verified
 
@@ -18,7 +20,8 @@
 - **ChatGPT & Gemini UX research** conducted in Chrome with zero secrets/client data shared; top recommendations integrated (visual scoping pipeline progress strip, timestamped baseline lock, clickable task provenance).
 - `lint`: 0 errors/warnings · `typecheck`: 0 errors · `test`: 39/39 passing · `build`: clean Turbopack production build.
 
-## Blockers / Next steps
+## Deployment Notes
 
-- **Firebase App Hosting deployment:** `firebase.json` and `apphosting.yaml` are configured (Secret Manager refs only, no raw keys). Deploying live requires upgrading the target Firebase project (`gen-lang-client-0734942933` or a new dedicated BriefReady project) to the **Blaze** billing plan so `firebaseapphosting.googleapis.com` can be enabled, then running `firebase apphosting:secrets:set` and `firebase deploy`.
+- **Firebase Spark Hosting (`https://briefready-unitycode.web.app`):** Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero API keys exist in `out/`.
+- **Server-Side API (`https://briefread-api.vercel.app`):** Hosts `/api/health`, `/api/decide`, `/api/extract`, `/api/research`, `/api/change-order` with origin-locked CORS (`src/lib/http/cors.ts`) and encrypted server env vars.
 - **Security:** Rotate both the Gemini and OpenRouter API keys previously shared in chat before public demo/submission.

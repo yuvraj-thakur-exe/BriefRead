@@ -7,6 +7,7 @@ import {
   buildRecommendedResearchQueries,
   type ResearchResponse,
 } from '@/lib/domain/web-research';
+import { apiUrl } from '@/lib/api-client';
 
 interface ResearchViewProps {
   brief: BriefResponse | null;
@@ -29,7 +30,7 @@ export function ResearchView({ brief }: ResearchViewProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/research', {
+      const res = await fetch(apiUrl('/api/research'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q, max_results: 6 }),

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, AlertCircle, RefreshCw } from 'lucide-react';
+import { apiUrl } from '@/lib/api-client';
 
 interface HealthSnapshot {
   status: string;
@@ -29,7 +30,7 @@ export function ProviderStatus({ compact = false }: ProviderStatusProps) {
   const loadHealth = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/health', { cache: 'no-store' });
+      const res = await fetch(apiUrl('/api/health'), { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as HealthSnapshot;
         setHealth(data);
@@ -45,7 +46,7 @@ export function ProviderStatus({ compact = false }: ProviderStatusProps) {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/health', { cache: 'no-store' })
+    fetch(apiUrl('/api/health'), { cache: 'no-store' })
       .then((res) => (res.ok ? (res.json() as Promise<HealthSnapshot>) : null))
       .then((data) => {
         if (active) setHealth(data);

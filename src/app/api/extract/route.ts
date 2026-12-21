@@ -9,9 +9,14 @@ import {
   prepareUploadedAttachments,
   validateClientFiles,
 } from '@/lib/domain/attachments';
+import { corsPreflightResponse, withCors } from '@/lib/http/cors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+export async function OPTIONS(request: Request) {
+  return corsPreflightResponse(request);
+}
 
 export async function POST(request: Request) {
   const requestId = createRequestId();
@@ -25,17 +30,20 @@ export async function POST(request: Request) {
     try {
       formData = await request.formData();
     } catch {
-      return NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message: 'Could not read uploaded form data.',
-            status: 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 400 }
+      return withCors(
+        request,
+        NextResponse.json(
+          buildErrorResponse(
+            new BriefReadyError({
+              code: 'INVALID_REQUEST',
+              message: 'Could not read uploaded form data.',
+              status: 400,
+              retryable: false,
+            }),
+            requestId
+          ),
+          { status: 400 }
+        )
       );
     }
 
@@ -47,32 +55,38 @@ export async function POST(request: Request) {
 
     const fileError = validateClientFiles(files);
     if (fileError) {
-      return NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: fileError.message.includes('limit') ? 'REQUEST_TOO_LARGE' : 'INVALID_REQUEST',
-            message: `${fileError.fileName}: ${fileError.message}`,
-            status: fileError.message.includes('limit') ? 413 : 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: fileError.message.includes('limit') ? 413 : 400 }
+      return withCors(
+        request,
+        NextResponse.json(
+          buildErrorResponse(
+            new BriefReadyError({
+              code: fileError.message.includes('limit') ? 'REQUEST_TOO_LARGE' : 'INVALID_REQUEST',
+              message: `${fileError.fileName}: ${fileError.message}`,
+              status: fileError.message.includes('limit') ? 413 : 400,
+              retryable: false,
+            }),
+            requestId
+          ),
+          { status: fileError.message.includes('limit') ? 413 : 400 }
+        )
       );
     }
 
     if (pastedText.trim().length === 0 && files.length === 0) {
-      return NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message: 'Please paste a client request or attach at least one supported file.',
-            status: 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 400 }
+      return withCors(
+        request,
+        NextResponse.json(
+          buildErrorResponse(
+            new BriefReadyError({
+              code: 'INVALID_REQUEST',
+              message: 'Please paste a client request or attach at least one supported file.',
+              status: 400,
+              retryable: false,
+            }),
+            requestId
+          ),
+          { status: 400 }
+        )
       );
     }
 
@@ -97,35 +111,41 @@ export async function POST(request: Request) {
         },
       };
     } catch {
-      return NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message:
-              'Failed to read one of the attached files. Check that it is a valid, unencrypted PDF, DOCX, text, image, or audio file.',
-            status: 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 400 }
+      return withCors(
+        request,
+        NextResponse.json(
+          buildErrorResponse(
+            new BriefReadyError({
+              code: 'INVALID_REQUEST',
+              message:
+                'Failed to read one of the attached files. Check that it is a valid, unencrypted PDF, DOCX, text, image, or audio file.',
+              status: 400,
+              retryable: false,
+            }),
+            requestId
+          ),
+          { status: 400 }
+        )
       );
     }
   } else {
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message: 'Request body must be valid JSON or multipart/form-data.',
-            status: 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 400 }
+      return withCors(
+        request,
+        NextResponse.json(
+          buildErrorResponse(
+            new BriefReadyError({
+              code: 'INVALID_REQUEST',
+              message: 'Request body must be valid JSON or multipart/form-data.',
+              status: 400,
+              retryable: false,
+            }),
+            requestId
+          ),
+          { status: 400 }
+        )
       );
     }
   }
@@ -136,24 +156,30 @@ export async function POST(request: Request) {
       signal: request.signal,
       attachments,
     });
-    return NextResponse.json(brief, { status: 200 });
+    return withCors(request, NextResponse.json(brief, { status: 200 }));
   } catch (error) {
     if (error instanceof BriefReadyError) {
-      return NextResponse.json(buildErrorResponse(error, requestId), {
-        status: error.status,
-      });
+      return withCors(
+        request,
+        NextResponse.json(buildErrorResponse(error, requestId), {
+          status: error.status,
+        })
+      );
     }
-    return NextResponse.json(
-      buildErrorResponse(
-        new BriefReadyError({
-          code: 'INTERNAL_ERROR',
-          message: 'Analysis failed unexpectedly. Your original request is preserved.',
-          status: 500,
-          retryable: false,
-        }),
-        requestId
-      ),
-      { status: 500 }
+    return withCors(
+      request,
+      NextResponse.json(
+        buildErrorResponse(
+          new BriefReadyError({
+            code: 'INTERNAL_ERROR',
+            message: 'Analysis failed unexpectedly. Your original request is preserved.',
+            status: 500,
+            retryable: false,
+          }),
+          requestId
+        ),
+        { status: 500 }
+      )
     );
   }
 }

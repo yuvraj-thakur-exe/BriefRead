@@ -3,8 +3,13 @@ import { ExtractRequestSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { runLocalDecide } from '@/lib/domain/precheck';
 import { createRequestId } from '@/lib/ai/extract-service';
 import { evaluateDecision2 } from '@/lib/ai/decision-gate';
+import { corsPreflightResponse, withCors } from '@/lib/http/cors';
 
 export const runtime = 'nodejs';
+
+export async function OPTIONS(request: Request) {
+  return corsPreflightResponse(request);
+}
 
 export async function POST(request: Request) {
   const requestId = createRequestId();
@@ -13,16 +18,19 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      {
-        error: {
-          code: 'INVALID_REQUEST',
-          message: 'Request body must be valid JSON.',
-          retryable: false,
-          request_id: requestId,
+    return withCors(
+      request,
+      NextResponse.json(
+        {
+          error: {
+            code: 'INVALID_REQUEST',
+            message: 'Request body must be valid JSON.',
+            retryable: false,
+            request_id: requestId,
+          },
         },
-      },
-      { status: 400 }
+        { status: 400 }
+      )
     );
   }
 
@@ -33,31 +41,37 @@ export async function POST(request: Request) {
     typeof (body as { original_request?: unknown }).original_request === 'string' &&
     (body as { original_request: string }).original_request.length > MAX_REQUEST_CHARS
   ) {
-    return NextResponse.json(
-      {
-        error: {
-          code: 'REQUEST_TOO_LARGE',
-          message: `Client request exceeds the ${MAX_REQUEST_CHARS.toLocaleString()} character limit.`,
-          retryable: false,
-          request_id: requestId,
+    return withCors(
+      request,
+      NextResponse.json(
+        {
+          error: {
+            code: 'REQUEST_TOO_LARGE',
+            message: `Client request exceeds the ${MAX_REQUEST_CHARS.toLocaleString()} character limit.`,
+            retryable: false,
+            request_id: requestId,
+          },
         },
-      },
-      { status: 413 }
+        { status: 413 }
+      )
     );
   }
 
   const parsed = ExtractRequestSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: {
-          code: 'INVALID_REQUEST',
-          message: parsed.error.issues[0]?.message ?? 'Invalid request payload.',
-          retryable: false,
-          request_id: requestId,
+    return withCors(
+      request,
+      NextResponse.json(
+        {
+          error: {
+            code: 'INVALID_REQUEST',
+            message: parsed.error.issues[0]?.message ?? 'Invalid request payload.',
+            retryable: false,
+            request_id: requestId,
+          },
         },
-      },
-      { status: 400 }
+        { status: 400 }
+      )
     );
   }
 
@@ -67,8 +81,11 @@ export async function POST(request: Request) {
     signal: request.signal,
   });
 
-  return NextResponse.json({
-    ...result,
-    ...(decision2Signals ? { decision_2_signals: decision2Signals } : {}),
-  });
+  return withCors(
+    request,
+    NextResponse.json({
+      ...result,
+      ...(decision2Signals ? { decision_2_signals: decision2Signals } : {}),
+    })
+  );
 }

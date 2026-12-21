@@ -45,11 +45,14 @@ npm run test       # Vitest unit + integration suite
 npm run build      # Next.js production build
 ```
 
-## Firebase App Hosting Deployment
+## Firebase Spark Hosting Deployment
 
-BriefReady uses server-side Next.js API route handlers, so deployment uses **Firebase App Hosting** (`firebase.json` + `apphosting.yaml` included).
-Store `GEMINI_API_KEY` and `OPENROUTER_API_KEY` in Google Cloud Secret Manager (`firebase apphosting:secrets:set ...`) — never commit secrets to git.
-Note: Firebase App Hosting requires the **Blaze** billing plan on the target Firebase project.
+BriefReady runs live on **Firebase Hosting (Spark / No-Cost plan)** at **`https://briefready-unitycode.web.app`** using a static Next.js export (`npm run build:firebase` → `out/`) paired with a server-side API backend (`NEXT_PUBLIC_API_BASE_URL`) so `GEMINI_API_KEY` and `OPENROUTER_API_KEY` remain strictly on the server with origin-locked CORS.
+
+```bash
+npm run build:firebase
+firebase deploy --only hosting:briefready --project entrancearena
+```
 
 ## Privacy & Limits
 

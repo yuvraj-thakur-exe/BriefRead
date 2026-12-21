@@ -4,11 +4,16 @@ import { GroqProvider } from '@/lib/ai/providers/groq';
 import { OpenRouterProvider } from '@/lib/ai/providers/openrouter';
 import { resolveConfiguredProviderName } from '@/lib/ai/router';
 import { isDecision2Configured, resolveDecisionModel } from '@/lib/ai/decision-gate';
+import { corsPreflightResponse, withCors } from '@/lib/http/cors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function OPTIONS(request: Request) {
+  return corsPreflightResponse(request);
+}
+
+export async function GET(request: Request) {
   const gemini = new GeminiProvider();
   const groq = new GroqProvider();
   const openrouter = new OpenRouterProvider();
@@ -17,31 +22,34 @@ export async function GET() {
   const fallbackAllowed =
     (process.env.ALLOW_CLOUD_FALLBACK ?? 'false').toLowerCase() === 'true';
 
-  return NextResponse.json({
-    status: 'ok',
-    features: {
-      extract: true,
-      decide: true,
-      research: true,
-      change_order: true,
-      studio: studioEnabled,
-      fallback_allowed: fallbackAllowed,
-    },
-    configured_provider: resolveConfiguredProviderName(),
-    providers: {
-      gemini: {
-        configured: gemini.isConfigured(),
-        model: gemini.isConfigured() ? gemini.model : null,
-        decision_model: isDecision2Configured() ? resolveDecisionModel() : null,
+  return withCors(
+    request,
+    NextResponse.json({
+      status: 'ok',
+      features: {
+        extract: true,
+        decide: true,
+        research: true,
+        change_order: true,
+        studio: studioEnabled,
+        fallback_allowed: fallbackAllowed,
       },
-      openrouter: {
-        configured: openrouter.isConfigured(),
-        model: openrouter.isConfigured() ? openrouter.model : null,
+      configured_provider: resolveConfiguredProviderName(),
+      providers: {
+        gemini: {
+          configured: gemini.isConfigured(),
+          model: gemini.isConfigured() ? gemini.model : null,
+          decision_model: isDecision2Configured() ? resolveDecisionModel() : null,
+        },
+        openrouter: {
+          configured: openrouter.isConfigured(),
+          model: openrouter.isConfigured() ? openrouter.model : null,
+        },
+        groq: {
+          configured: groq.isConfigured(),
+          model: groq.isConfigured() ? groq.model : null,
+        },
       },
-      groq: {
-        configured: groq.isConfigured(),
-        model: groq.isConfigured() ? groq.model : null,
-      },
-    },
-  });
+    })
+  );
 }

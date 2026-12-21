@@ -36,6 +36,7 @@ import {
   type BriefResponse,
 } from '@/lib/schemas/brief';
 import { SAMPLE_REQUESTS, type SampleRequest } from '@/lib/domain/samples';
+import { apiUrl } from '@/lib/api-client';
 import { useBriefStore } from '@/store/brief-store';
 import { ProviderStatus } from '@/components/ProviderStatus';
 import { StudioComposer } from '@/components/StudioComposer';
@@ -196,13 +197,13 @@ export function Workspace() {
         for (const file of attachments) {
           formData.append('files', file);
         }
-        response = await fetch('/api/extract', {
+        response = await fetch(apiUrl('/api/extract'), {
           method: 'POST',
           signal: controller.signal,
           body: formData,
         });
       } else {
-        response = await fetch('/api/extract', {
+        response = await fetch(apiUrl('/api/extract'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,

@@ -5,7 +5,7 @@
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
 **Live Firebase Spark URL:** `https://briefready-unitycode.web.app`  
 **Server API Backend:** `https://briefread-api.vercel.app`  
-**Status:** Phase 5 Full-Stack Upgrade implemented & verified locally (`72/72` Vitest passing, `0` lint/TS errors, clean Next.js & static Firebase builds). Pending live env provisioning (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, `SUPABASE_*`, `MONGODB_URI`, optional `UPSTASH_REDIS_*`).
+**Status:** Phase 5 Full-Stack Upgrade implemented, verified locally (`73/73` Vitest passing, `0` lint/TS errors, clean Next.js & static Firebase builds), and verified live in Chrome (`0` console errors/warnings at `https://briefready-unitycode.web.app`). Pending live env provisioning (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, `SUPABASE_*`, `MONGODB_URI`, optional `UPSTASH_REDIS_*`).
 
 ## Implemented & Verified
 
@@ -20,7 +20,7 @@
   - `src/components/AgentPromptView.tsx`: 11-section PRD/Architecture/Workflows/API/DB/LB/Frontend/Cloud/Security pack with 1-Click Copy, `MASTER_IDE_PROMPT.md`, and `fflate` multi-file `.zip` download.
 - **Freelancer & Client UX Polish:**
   - Labelled `Analyze Request` CTA, visible inline attachment limits, `Session Drafts (Memory)` clarity, `BriefSummary` honest Quote Readiness explanation, Evidence Search/Filter bar, mobile responsive drawer/grids, and live `429` cooldown banner in `Workspace.tsx`.
-- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**13 test files, 72/72 passing**), `npm run build` (`0` errors), `npm run build:firebase` (`out/` export clean of secrets).
+- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**13 test files, 73/73 passing**), `npm run build` (`0` errors), `npm run build:firebase` (`out/` export clean of secrets), and live Chrome QA (`1440x900` + `390x844`: `GET /api/health` 200, `POST /api/extract` 200 via `gemini-3-flash-preview` automatic fallback, `POST /api/ai/generate-prompt` 200 rendering all 11 blueprint files, `0` console errors/warnings).
 
 ## Deployment Notes
 

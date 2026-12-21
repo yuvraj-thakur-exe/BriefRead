@@ -20,6 +20,7 @@ import {
   Check,
 } from 'lucide-react';
 import { apiUrl } from '@/lib/api-client';
+import { AnalyzingStudioView } from '@/components/AnalyzingStudioView';
 import { BASE_SERVICE_CATEGORIES } from '@/lib/domain/service-registry';
 import type {
   CommunicationFormat,
@@ -361,6 +362,14 @@ export function UniversalWorkspace() {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--color-canvas)' }}>
+      {busy && !analysis && (
+        <AnalyzingStudioView
+          requestText={requestText}
+          providerLabel="BriefReady V2.1"
+          onCancel={() => setBusy(false)}
+          onBackToStart={() => setBusy(false)}
+        />
+      )}
       <header className="sticky top-0 z-20 border-b px-6 py-3 backdrop-blur" style={{ borderColor: 'var(--color-border)', background: 'rgba(25,25,25,0.94)' }}>
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

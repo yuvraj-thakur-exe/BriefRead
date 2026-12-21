@@ -63,6 +63,7 @@ import { ResearchView } from '@/components/ResearchView';
 import { TaskPlanView } from '@/components/TaskPlanView';
 import { ChangeOrderView } from '@/components/ChangeOrderView';
 import { AgentPromptView } from '@/components/AgentPromptView';
+import { AnalyzingStudioView } from '@/components/AnalyzingStudioView';
 import { BriefSummary } from '@/components/BriefSummary';
 import { SourceViewer } from '@/components/SourceViewer';
 import { ValidationNotice } from '@/components/ValidationNotice';
@@ -498,6 +499,24 @@ export function Workspace() {
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
+      {/* Full-Screen Split Analyzing Studio View (inspired by Google AI Studio Build view) */}
+      {isAnalyzing && (
+        <AnalyzingStudioView
+          requestText={sourceDraft}
+          providerLabel={
+            selectedProvider === 'default'
+              ? 'Gemini'
+              : selectedProvider === 'gemini'
+                ? 'Gemini'
+                : selectedProvider === 'openrouter'
+                  ? 'OpenRouter'
+                  : 'Groq'
+          }
+          onCancel={() => abortRef.current?.abort()}
+          onBackToStart={() => setActiveView('home')}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/60 lg:hidden no-print"

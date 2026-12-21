@@ -19,6 +19,8 @@ interface HighlightSegment {
   itemId?: string;
 }
 
+const REDACTED_REQUEST_PREFIX = '[Redacted per workspace privacy opt-in.';
+
 export function SourceViewer({
   brief,
   activeHighlight,
@@ -26,6 +28,9 @@ export function SourceViewer({
 }: SourceViewerProps) {
   const segments = useMemo<HighlightSegment[]>(() => {
     const text = brief.original_request;
+    if (text.startsWith(REDACTED_REQUEST_PREFIX)) {
+      return [{ text, start: 0, end: text.length, kind: 'plain' }];
+    }
     const markers: Array<{ start: number; end: number; kind: 'confirmed' | 'unclear'; itemId: string }> = [];
 
     for (const item of brief.confirmed_items) {

@@ -38,6 +38,8 @@ export class BriefReadyError extends Error {
   public readonly status: number;
   public readonly retryable: boolean;
   public readonly retryAfterMs?: number;
+  public readonly latestVersion?: number;
+  public readonly details?: Record<string, unknown>;
 
   constructor(options: {
     code: ApiErrorCode;
@@ -45,6 +47,8 @@ export class BriefReadyError extends Error {
     status: number;
     retryable: boolean;
     retryAfterMs?: number;
+    latestVersion?: number;
+    details?: Record<string, unknown>;
   }) {
     super(options.message);
     this.name = 'BriefReadyError';
@@ -52,6 +56,8 @@ export class BriefReadyError extends Error {
     this.status = options.status;
     this.retryable = options.retryable;
     this.retryAfterMs = options.retryAfterMs;
+    this.latestVersion = options.latestVersion;
+    this.details = options.details;
   }
 }
 

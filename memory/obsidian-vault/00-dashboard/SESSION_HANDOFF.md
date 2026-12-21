@@ -9,10 +9,10 @@
 ## Architecture Summary
 
 - Static UI exported cleanly from Next.js (`npm run build:firebase` -> `out/`) and hosted free on **Firebase Spark Hosting** (`entrancearena` project, site `briefready-unitycode`).
-- Server-side API routes (`/api/health`, `/api/decide`, `/api/extract`, `/api/research`, `/api/change-order`) run on Vercel (`yuvraj-e948/briefread-api`) with encrypted server env vars (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`) and origin-locked CORS (`src/lib/http/cors.ts`). Zero API keys exist in the client bundle or git history.
+- Server-side API routes run on Vercel (`yuvraj-e948/briefread-api`) with encrypted server env vars (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`) and origin-locked CORS (`src/lib/http/cors.ts`), ready for Supabase Auth/RBAC (`supabase/migrations/001_core.sql`, `002_transfer_ownership.sql`) + MongoDB persistence (`scripts/mongo/indexes.ts`, `src/services/persistence.service.ts`). Zero secrets exist in `out/` or git history.
 
 ## Next Recommended Action
 
-1. Rotate the Gemini and OpenRouter API keys shared in chat, then update `.env.local` and Vercel env vars (`vercel env add ... production --force --sensitive --scope yuvraj-e948`) + redeploy `vercel deploy --prod -y --scope yuvraj-e948`.
-2. When redeploying static UI changes to Firebase Spark:
-   `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && firebase deploy --only hosting:briefready --project entrancearena`
+1. Add live credentials to `.env.local` and Vercel (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, `MONGODB_DB_NAME=briefready`), run `001_core.sql` + `002_transfer_ownership.sql` in Supabase SQL Editor, and run `npx tsx scripts/mongo/indexes.ts`.
+2. Deploy updated API to Vercel (`vercel deploy --prod -y --scope yuvraj-e948`) and rebuild + deploy Firebase static export (`NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && firebase deploy --only hosting:briefready --project entrancearena`), then run live browser E2E auth + save + change-order QA.
+3. Rotate the Gemini and OpenRouter API keys shared in chat before public demo/submission.

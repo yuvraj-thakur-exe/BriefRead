@@ -5,20 +5,19 @@
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
 **Live Firebase Spark URL:** `https://briefready-unitycode.web.app`  
 **Server API Backend:** `https://briefread-api.vercel.app`  
-**Status:** Live on Firebase Spark Hosting + Vercel server-side API routes.
+**Status:** Phase 2 & Phase 3 Hybrid Auth + MongoDB Persistence + RBAC + Change-Order & Account Lifecycle implemented and verified locally (`63/63` Vitest passing, clean Next.js & static Firebase builds). Pending live Supabase/MongoDB env provisioning (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_*`, `MONGODB_URI`) and live redeploy.
 
 ## Implemented & Verified
 
-- Google AI Studio dark desktop shell (`#191919` seamless canvas & collapsible `220px` sidebar, `#282828` specular-sheen composer & single-row 6 pill chips, `#1f1f1f` 4-column gallery tray, crisp light `@media print`).
-- Multimodal & document intake (PDF via `unpdf` with scanned-PDF fallback, DOCX via `mammoth`, TXT/MD/CSV/JSON, images, audio — transient in memory, never saved to disk).
-- Hardened extraction pipeline: Gemini native `responseJsonSchema` + `8192` tokens, OpenRouter/Groq `4096` tokens (+ HTTP 400 fallback without `response_format`), `<think>`/fence stripping, outermost balanced JSON extraction, safe zero-assumption schema normalizer, and bounded repair retry.
-- Calibrated **`gemini-decision-2`** (`noul` + `choice`) running in parallel with extraction + standalone **Decisions** view.
-- Free **DuckDuckGo Web Research** (`POST /api/research`) with email/phone/URL/currency sanitizer and external-reference quarantine.
-- Deterministic **Task Plan** (Discovery / Build / Acceptance) with clickable provenance jumping directly to verbatim source quotes.
-- **Frozen Baseline Lock** (UTC timestamped snapshot) + **Change-Order Comparator** (`POST /api/change-order`).
-- **3-Format Client Questionnaire** (Short Message / Standard List / Detailed Intake), **Copy Brief Prompt**, **Copy Markdown**, **Download `.md`**, and **Print / Save PDF**.
-- **ChatGPT & Gemini UX research** conducted in Chrome with zero secrets/client data shared; top recommendations integrated (visual scoping pipeline progress strip, timestamped baseline lock, clickable task provenance).
-- `lint`: 0 errors/warnings · `typecheck`: 0 errors · `test`: 39/39 passing · `build`: clean Turbopack production build.
+- **Hybrid Auth + Database Architecture (Supabase + MongoDB):**
+  - `supabase/migrations/001_core.sql` & `supabase/migrations/002_transfer_ownership.sql`: 5 RLS tables (`profiles`, `workspaces`, `workspace_members`, `workspace_invites`, `audit_events`), `private.outbox_events`, `handle_new_user()`, `transfer_workspace_ownership` atomic RPC, `accept_workspace_invites_for_user` atomic RPC (`expires_at > statement_timestamp()`, active profile, verified email, `'expired'` lifecycle status, direct `authenticated` invite write revocation).
+  - `scripts/mongo/indexes.ts`: `$jsonSchema` validators and tenant-first indexes across `briefs` (including `last_applied_change_order_id`), `baseline_snapshots`, `change_orders` (idempotency via partial `creation_request_id` index), and `decision_gate_events` (raw user text forbidden via `not: {}`).
+  - `src/services/persistence.service.ts` + API routes (`/api/auth/bootstrap`, `/api/auth/account-delete`, `/api/workspaces`, `/api/workspaces/[workspaceId]/members`, `/api/workspaces/[workspaceId]/transfer-ownership`, `/api/briefs`, `/api/briefs/[briefId]`, `/api/briefs/[briefId]/baseline`, `/api/briefs/[briefId]/change-orders`, `/api/briefs/[briefId]/change-orders/[changeOrderId]`, `/api/briefs/[briefId]/gate-events`): strict server-side RBAC, `owner | admin`-only baseline lock, Change-Order persistence + two-step crash-recoverable OCC, non-fatal `decision_gate_events`, server-side quote re-verification on client-supplied analysis, and sole-owner `409 SOLE_OWNER_TRANSFER_REQUIRED` + two-phase `private.outbox_events` account deletion cascade.
+- **Privacy & Desktop UX:**
+  - Default `/` remains `Transient · Not Stored` with strict in-memory draft retention on guest mode or `503` (zero implicit `localStorage` writes).
+  - Explicit opt-in `"Save Local Copy (This Browser Only)"` (`src/lib/local-fallback-storage.ts`, key `briefready.fallback.v1`, 15-brief / 2 MB LRU cap, raw request OFF by default) in `SaveBriefPopover.tsx`.
+  - Viewer read-only enforcement across `Workspace.tsx`, `RequirementCard.tsx`, `DefinitionOfDoneList.tsx`, `ClientQuestionsList.tsx`, and `ChangeOrderView.tsx`; saved Change-Order history & Apply/Reject OCC UI; merged `Decision Gate Provenance` in `AuditTrail.tsx`; `Admin` invite restriction + Ownership Transfer + `SOLE_OWNER_TRANSFER_REQUIRED` modal flow in `TeamModal.tsx`.
+- **Verification:** `npm run lint` (`0` errors), `npm run typecheck` (`0` errors), `npm run test` (**12 test files, 63/63 passing**), `npm run build` (`0` errors), `npm run build:firebase` (`out/` export verified clean of server secrets).
 
 ## Deployment Notes
 

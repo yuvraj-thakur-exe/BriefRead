@@ -16,6 +16,7 @@ import { generateClientQuestionsMessage } from '@/lib/domain/export';
 
 interface ClientQuestionsListProps {
   questions: ClientQuestion[];
+  readOnly?: boolean;
   onUpdate: (
     id: string,
     patch: { question?: string; priority?: QuestionPriority; reason?: string }
@@ -50,6 +51,7 @@ const PRIORITY_STYLES: Record<
 
 export function ClientQuestionsList({
   questions,
+  readOnly = false,
   onUpdate,
   onToggleDismiss,
   onAdd,
@@ -145,19 +147,21 @@ export function ClientQuestionsList({
             <option value="standard">Format: Standard list</option>
             <option value="detailed">Format: Detailed intake</option>
           </select>
-          <button
-            type="button"
-            onClick={() => setShowAdd((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
-            style={{
-              borderColor: 'var(--color-border-strong)',
-              background: 'var(--color-surface-elevated)',
-              color: 'var(--color-ink)',
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add question
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowAdd((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+              style={{
+                borderColor: 'var(--color-border-strong)',
+                background: 'var(--color-surface-elevated)',
+                color: 'var(--color-ink)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add question
+            </button>
+          )}
           <button
             type="button"
             disabled={activeCount === 0}
@@ -300,36 +304,38 @@ export function ClientQuestionsList({
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-1 no-print">
-                    {editingId !== q.id && !q.dismissed && (
+                  {!readOnly && (
+                    <div className="flex items-center gap-1 no-print">
+                      {editingId !== q.id && !q.dismissed && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(q.id);
+                            setDraftQ(q.question);
+                            setDraftPriority(q.priority);
+                          }}
+                          className="rounded p-1 hover:bg-white/10"
+                          style={{ color: 'var(--color-muted)' }}
+                          aria-label={`Edit question ${q.id}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingId(q.id);
-                          setDraftQ(q.question);
-                          setDraftPriority(q.priority);
-                        }}
+                        onClick={() => onToggleDismiss(q.id)}
                         className="rounded p-1 hover:bg-white/10"
                         style={{ color: 'var(--color-muted)' }}
-                        aria-label={`Edit question ${q.id}`}
+                        aria-label={q.dismissed ? `Restore ${q.id}` : `Dismiss ${q.id}`}
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        {q.dismissed ? (
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        )}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onToggleDismiss(q.id)}
-                      className="rounded p-1 hover:bg-white/10"
-                      style={{ color: 'var(--color-muted)' }}
-                      aria-label={q.dismissed ? `Restore ${q.id}` : `Dismiss ${q.id}`}
-                    >
-                      {q.dismissed ? (
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      ) : (
-                        <EyeOff className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 {editingId === q.id ? (

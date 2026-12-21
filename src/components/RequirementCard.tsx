@@ -25,6 +25,7 @@ const CATEGORIES = ItemCategorySchema.options;
 interface ConfirmedCardProps {
   item: ConfirmedItem;
   isActive: boolean;
+  readOnly?: boolean;
   onSelect: () => void;
   onEdit: (patch: { detail?: string; category?: ItemCategory }) => void;
   onReclassify: () => void;
@@ -34,6 +35,7 @@ interface ConfirmedCardProps {
 export function ConfirmedItemCard({
   item,
   isActive,
+  readOnly = false,
   onSelect,
   onEdit,
   onReclassify,
@@ -101,46 +103,48 @@ export function ConfirmedItemCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1 no-print">
-          {!editing && !item.dismissed && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftDetail(item.detail);
-                  setDraftCategory(item.category);
-                  setEditing(true);
-                }}
-                className="rounded p-1 transition-colors hover:bg-white/10"
-                style={{ color: 'var(--color-muted)' }}
-                aria-label={`Edit confirmed item ${item.id}`}
-                title="Edit"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onReclassify}
-                className="rounded p-1 transition-colors hover:bg-white/10"
-                style={{ color: 'var(--color-muted)' }}
-                aria-label={`Move ${item.id} to Unclear`}
-                title="Move to Unclear"
-              >
-                <ArrowRightLeft className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={onToggleDismiss}
-            className="rounded p-1 transition-colors hover:bg-white/10"
-            style={{ color: 'var(--color-muted)' }}
-            aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
-            title={item.dismissed ? 'Restore' : 'Dismiss'}
-          >
-            {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex items-center gap-1 no-print">
+            {!editing && !item.dismissed && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftDetail(item.detail);
+                    setDraftCategory(item.category);
+                    setEditing(true);
+                  }}
+                  className="rounded p-1 transition-colors hover:bg-white/10"
+                  style={{ color: 'var(--color-muted)' }}
+                  aria-label={`Edit confirmed item ${item.id}`}
+                  title="Edit"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onReclassify}
+                  className="rounded p-1 transition-colors hover:bg-white/10"
+                  style={{ color: 'var(--color-muted)' }}
+                  aria-label={`Move ${item.id} to Unclear`}
+                  title="Move to Unclear"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onToggleDismiss}
+              className="rounded p-1 transition-colors hover:bg-white/10"
+              style={{ color: 'var(--color-muted)' }}
+              aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
+              title={item.dismissed ? 'Restore' : 'Dismiss'}
+            >
+              {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        )}
       </div>
 
       {editing ? (
@@ -224,6 +228,7 @@ export function ConfirmedItemCard({
 interface UnclearCardProps {
   item: UnclearItem;
   isActive: boolean;
+  readOnly?: boolean;
   onSelect: () => void;
   onEdit: (patch: { term?: string; reason?: string }) => void;
   onPromote: () => void;
@@ -234,6 +239,7 @@ interface UnclearCardProps {
 export function UnclearItemCard({
   item,
   isActive,
+  readOnly = false,
   onSelect,
   onEdit,
   onPromote,
@@ -307,48 +313,50 @@ export function UnclearItemCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1 no-print">
-          {!editing && !item.dismissed && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftTerm(item.term);
-                  setDraftReason(item.reason);
-                  setEditing(true);
-                }}
-                className="rounded p-1 transition-colors hover:bg-white/10"
-                style={{ color: 'var(--color-muted)' }}
-                aria-label={`Edit unclear item ${item.id}`}
-                title="Edit"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-              {canPromote && (
+        {!readOnly && (
+          <div className="flex items-center gap-1 no-print">
+            {!editing && !item.dismissed && (
+              <>
                 <button
                   type="button"
-                  onClick={onPromote}
+                  onClick={() => {
+                    setDraftTerm(item.term);
+                    setDraftReason(item.reason);
+                    setEditing(true);
+                  }}
                   className="rounded p-1 transition-colors hover:bg-white/10"
                   style={{ color: 'var(--color-muted)' }}
-                  aria-label={`Promote ${item.id} to Confirmed`}
-                  title="Promote to Confirmed (requires verified quote)"
+                  aria-label={`Edit unclear item ${item.id}`}
+                  title="Edit"
                 >
-                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  <Pencil className="h-3.5 w-3.5" />
                 </button>
-              )}
-            </>
-          )}
-          <button
-            type="button"
-            onClick={onToggleDismiss}
-            className="rounded p-1 transition-colors hover:bg-white/10"
-            style={{ color: 'var(--color-muted)' }}
-            aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
-            title={item.dismissed ? 'Restore' : 'Dismiss'}
-          >
-            {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+                {canPromote && (
+                  <button
+                    type="button"
+                    onClick={onPromote}
+                    className="rounded p-1 transition-colors hover:bg-white/10"
+                    style={{ color: 'var(--color-muted)' }}
+                    aria-label={`Promote ${item.id} to Confirmed`}
+                    title="Promote to Confirmed (requires verified quote)"
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onToggleDismiss}
+              className="rounded p-1 transition-colors hover:bg-white/10"
+              style={{ color: 'var(--color-muted)' }}
+              aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
+              title={item.dismissed ? 'Restore' : 'Dismiss'}
+            >
+              {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        )}
       </div>
 
       {editing ? (
@@ -431,11 +439,17 @@ export function UnclearItemCard({
 
 interface MissingCardProps {
   item: MissingDecision;
+  readOnly?: boolean;
   onEdit: (patch: { field?: string; resolved_value?: string }) => void;
   onToggleDismiss: () => void;
 }
 
-export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCardProps) {
+export function MissingDecisionCard({
+  item,
+  readOnly = false,
+  onEdit,
+  onToggleDismiss,
+}: MissingCardProps) {
   const [editing, setEditing] = useState(false);
   const [draftValue, setDraftValue] = useState(item.resolved_value ?? '');
 
@@ -480,32 +494,34 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
           </span>
         </div>
 
-        <div className="flex items-center gap-1 no-print">
-          {!editing && !item.dismissed && (
+        {!readOnly && (
+          <div className="flex items-center gap-1 no-print">
+            {!editing && !item.dismissed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftValue(item.resolved_value ?? '');
+                  setEditing(true);
+                }}
+                className="rounded p-1 transition-colors hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
+                aria-label={`Enter decision for ${item.field}`}
+                title="Enter confirmed decision"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                setDraftValue(item.resolved_value ?? '');
-                setEditing(true);
-              }}
+              onClick={onToggleDismiss}
               className="rounded p-1 transition-colors hover:bg-white/10"
               style={{ color: 'var(--color-muted)' }}
-              aria-label={`Enter decision for ${item.field}`}
-              title="Enter confirmed decision"
+              aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
             >
-              <Pencil className="h-3.5 w-3.5" />
+              {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onToggleDismiss}
-            className="rounded p-1 transition-colors hover:bg-white/10"
-            style={{ color: 'var(--color-muted)' }}
-            aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
-          >
-            {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       <p className={`mt-2 text-sm font-medium ${item.dismissed ? 'line-through' : ''}`} style={{ color: 'var(--color-ink)' }}>

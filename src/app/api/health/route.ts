@@ -5,6 +5,8 @@ import { OpenRouterProvider } from '@/lib/ai/providers/openrouter';
 import { resolveConfiguredProviderName } from '@/lib/ai/router';
 import { isDecision2Configured, resolveDecisionModel } from '@/lib/ai/decision-gate';
 import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { isMongoConfigured } from '@/lib/mongodb/client';
+import { isSupabaseServerConfigured } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,6 +35,10 @@ export async function GET(request: Request) {
         change_order: true,
         studio: studioEnabled,
         fallback_allowed: fallbackAllowed,
+      },
+      persistence: {
+        supabase_configured: isSupabaseServerConfigured(),
+        mongodb_configured: isMongoConfigured(),
       },
       configured_provider: resolveConfiguredProviderName(),
       providers: {

@@ -16,4 +16,5 @@ test-results/
 tsconfig.tsbuildinfo
 .vercel/
 .firebase/
+.firebase-export-tmp/
 firebase-debug*.log

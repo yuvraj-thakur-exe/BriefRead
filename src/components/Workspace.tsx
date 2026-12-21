@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileCheck2,
   Plus,
@@ -26,6 +26,14 @@ import {
   GitCompare,
   Lock,
   Unlock,
+  Users,
+  Trash2,
+  ChevronDown,
+  LogOut,
+  LogIn,
+  RefreshCw,
+  Eye,
+  Database,
 } from 'lucide-react';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
@@ -35,10 +43,15 @@ import {
   type ApiErrorResponse,
   type BriefResponse,
 } from '@/lib/schemas/brief';
+import { RBAC_PERMISSION_MATRIX } from '@/lib/schemas/persistence';
 import { SAMPLE_REQUESTS, type SampleRequest } from '@/lib/domain/samples';
 import { apiUrl } from '@/lib/api-client';
 import { useBriefStore } from '@/store/brief-store';
+import { useAuthStore } from '@/store/auth-store';
 import { ProviderStatus } from '@/components/ProviderStatus';
+import { AuthModal } from '@/components/AuthModal';
+import { TeamModal } from '@/components/TeamModal';
+import { SaveBriefPopover } from '@/components/SaveBriefPopover';
 import { StudioComposer } from '@/components/StudioComposer';
 import { DecisionGateView } from '@/components/DecisionGateView';
 import { ResearchView } from '@/components/ResearchView';
@@ -106,10 +119,40 @@ export function Workspace() {
     addClientQuestion,
   } = useBriefStore();
 
+  const {
+    sessionStatus,
+    user,
+    workspaces,
+    activeWorkspaceId,
+    activeBriefId,
+    activeBriefVersion,
+    storageMode,
+    savedBriefs,
+    gateEvents,
+    occConflict,
+    persistenceNotice,
+    isLoadingBriefs,
+    isLoadingGateEvents,
+    initializeAuth,
+    setAuthModalOpen,
+    setTeamModalOpen,
+    setPersistenceNotice,
+    clearOccConflict,
+    resetActiveBriefMeta,
+    signOut,
+    selectWorkspace,
+    openSavedBrief,
+    deleteSavedBrief,
+    reloadLatestBrief,
+    lockBaselineRemote,
+    unlockBaselineRemote,
+  } = useAuthStore();
+
   const abortRef = useRef<AbortController | null>(null);
   const [activeView, setActiveView] = useState<NavView>('home');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<
     'default' | 'gemini' | 'openrouter' | 'groq'
@@ -118,6 +161,35 @@ export function Workspace() {
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
   const [newMissingWhy, setNewMissingWhy] = useState('');
+
+  useEffect(() => {
+    void initializeAuth();
+  }, [initializeAuth]);
+
+  const activeWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === activeWorkspaceId) ?? null,
+    [workspaces, activeWorkspaceId]
+  );
+  const activeRole = activeWorkspace?.role ?? 'editor';
+  const isReadOnly = Boolean(
+    sessionStatus === 'authenticated' && activeBriefId && activeRole === 'viewer'
+  );
+  const canLockBaseline = activeBriefId
+    ? RBAC_PERMISSION_MATRIX[activeRole].canLockBaseline
+    : true;
+  const canDeleteSavedBriefs =
+    sessionStatus === 'authenticated' &&
+    Boolean(activeWorkspace && RBAC_PERMISSION_MATRIX[activeWorkspace.role].canUnlockOrDeleteBrief);
+
+  const userInitials = useMemo(() => {
+    const raw = user?.display_name || user?.email || 'G';
+    return raw
+      .split(/[\s@.]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() ?? '')
+      .join('');
+  }, [user]);
 
   const precheck = useMemo(() => runLocalPrecheck(sourceDraft), [sourceDraft]);
   const hasHumanEdits = useMemo(
@@ -131,6 +203,7 @@ export function Workspace() {
   );
 
   const handleSelectSample = (sample: SampleRequest) => {
+    resetActiveBriefMeta();
     setSourceDraft(sample.text);
     setError(null);
     setActiveView('home');
@@ -232,6 +305,7 @@ export function Workspace() {
       }
 
       loadBriefResult(payload, cacheKey, false);
+      resetActiveBriefMeta();
       setActiveView('brief');
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
@@ -256,9 +330,39 @@ export function Workspace() {
       if (!ok) return;
     }
     clearWorkspace();
+    resetActiveBriefMeta();
     setAttachments([]);
     setInlineNotice(null);
     setActiveView('home');
+  };
+
+  const handleLockBaseline = () => {
+    if (isReadOnly || !canLockBaseline || !brief) return;
+    if (sessionStatus === 'authenticated' && activeBriefId && activeBriefVersion) {
+      void lockBaselineRemote(activeBriefId, activeBriefVersion, brief);
+    } else {
+      lockCurrentBaseline();
+    }
+  };
+
+  const handleUnlockBaseline = () => {
+    if (isReadOnly) return;
+    if (sessionStatus === 'authenticated' && activeBriefId) {
+      if (activeRole !== 'owner') {
+        useAuthStore
+          .getState()
+          .setPersistenceNotice('Only workspace owners can unlock a saved baseline.');
+        return;
+      }
+      const reason = window.prompt(
+        'Enter a brief reason for unlocking this baseline (logged to the audit trail):',
+        'Scope revision agreed with client'
+      );
+      if (!reason || !reason.trim()) return;
+      void unlockBaselineRemote(activeBriefId, reason.trim());
+    } else {
+      unlockBaseline();
+    }
   };
 
   const handleAddMissing = () => {
@@ -371,6 +475,68 @@ export function Workspace() {
           </button>
         </div>
 
+        {/* Workspace Switcher (when signed in & sidebar expanded) */}
+        {sidebarOpen && sessionStatus === 'authenticated' && activeWorkspace && (
+          <div className="relative px-2 pb-2">
+            <button
+              type="button"
+              onClick={() => setWsDropdownOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-white/[0.04]"
+              style={{ borderColor: '#262626', background: '#1f1f1f', color: '#d4d4d4' }}
+              aria-expanded={wsDropdownOpen}
+              aria-haspopup="listbox"
+            >
+              <span className="truncate font-medium">{activeWorkspace.name}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8c8c8c]" aria-hidden="true" />
+            </button>
+
+            {wsDropdownOpen && (
+              <div
+                className="absolute left-2 right-2 top-full z-30 mt-1 rounded-xl border p-1 shadow-xl"
+                style={{ borderColor: '#333333', background: '#282828' }}
+                role="listbox"
+              >
+                {workspaces.map((ws) => (
+                  <button
+                    key={ws.id}
+                    type="button"
+                    role="option"
+                    aria-selected={ws.id === activeWorkspaceId}
+                    onClick={() => {
+                      setWsDropdownOpen(false);
+                      if (ws.id !== activeWorkspaceId) {
+                        void selectWorkspace(ws.id);
+                      }
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-white/5"
+                    style={{
+                      color: ws.id === activeWorkspaceId ? '#fcfcfc' : '#8c8c8c',
+                      background: ws.id === activeWorkspaceId ? '#323232' : 'transparent',
+                    }}
+                  >
+                    <span className="truncate">{ws.name}</span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-[#787e87]">
+                      {ws.role}
+                    </span>
+                  </button>
+                ))}
+                <div className="my-1 border-t" style={{ borderColor: '#363636' }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWsDropdownOpen(false);
+                    setTeamModalOpen(true);
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs text-[#8ab4f8] hover:bg-white/5"
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Manage Team &amp; Workspaces</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Navigation Groups (exact 8px padding, 16px group gap, 32px item height, 12px radius) */}
         <nav className="flex-1 overflow-y-auto px-2 py-1">
           {navItems.map((section, groupIdx) => (
@@ -419,13 +585,194 @@ export function Workspace() {
               </div>
             </div>
           ))}
+
+          {/* Saved Briefs Section */}
+          {sidebarOpen && (
+            <div className="mt-4">
+              <div className="flex items-center justify-between px-2 py-1">
+                <p
+                  className="text-[12px] font-normal uppercase leading-[18px] tracking-[0.4px]"
+                  style={{ color: '#575757' }}
+                >
+                  SAVED BRIEFS
+                </p>
+                {sessionStatus === 'authenticated' && (
+                  <button
+                    type="button"
+                    onClick={() => setTeamModalOpen(true)}
+                    className="rounded p-0.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+                    title="Team & Access"
+                    aria-label="Open Team & Access"
+                  >
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {sessionStatus !== 'authenticated' ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAuthModalOpen(
+                      true,
+                      'Sign in to browse saved workspace briefs and collaborate with your team.'
+                    )
+                  }
+                  className="mx-1 mt-1 flex w-[calc(100%-8px)] items-center justify-center rounded-xl border border-dashed px-2.5 py-2 text-center text-[11px] transition-colors hover:bg-white/[0.04]"
+                  style={{ borderColor: '#333333', color: '#8c8c8c' }}
+                >
+                  Transient mode · Sign in to save
+                </button>
+              ) : isLoadingBriefs ? (
+                <p className="px-2 py-1 text-[11px]" style={{ color: '#787e87' }}>
+                  Loading briefs...
+                </p>
+              ) : savedBriefs.length === 0 ? (
+                <p className="px-2 py-1 text-[11px]" style={{ color: '#787e87' }}>
+                  No saved briefs yet.
+                </p>
+              ) : (
+                <ul className="space-y-0.5">
+                  {savedBriefs.slice(0, 12).map((sb) => {
+                    const isCurrent = activeBriefId === sb.brief_id;
+                    return (
+                      <li
+                        key={sb.brief_id}
+                        className="group flex items-center justify-between gap-1 rounded-[10px] px-2 py-1.5 transition-colors hover:bg-white/[0.04]"
+                        style={{
+                          background: isCurrent ? '#2a2a2a' : 'transparent',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void openSavedBrief(sb.brief_id).then((ok) => {
+                              if (ok) setActiveView('brief');
+                            });
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                          style={{ color: isCurrent ? '#fcfcfc' : '#8c8c8c' }}
+                          title={`${sb.title} (v${sb.version})`}
+                        >
+                          {sb.status === 'baseline_locked' ? (
+                            <Lock
+                              className="h-3 w-3 shrink-0"
+                              style={{ color: 'var(--color-unclear)' }}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{
+                                background:
+                                  sb.status === 'draft'
+                                    ? '#6b7280'
+                                    : 'var(--color-confirmed)',
+                              }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate">{sb.title}</span>
+                        </button>
+                        {canDeleteSavedBriefs && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Delete saved brief "${sb.title}"?`)) {
+                                void deleteSavedBrief(sb.brief_id);
+                              }
+                            }}
+                            className="hidden shrink-0 rounded p-0.5 text-[#8c8c8c] hover:bg-white/10 hover:text-[#f28b82] group-hover:block"
+                            title="Delete saved brief"
+                            aria-label={`Delete ${sb.title}`}
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {sessionStatus === 'authenticated' && (
+                <button
+                  type="button"
+                  onClick={() => setTeamModalOpen(true)}
+                  className="mt-2 flex h-8 w-full items-center gap-2 rounded-[12px] px-2 text-[13px] font-medium transition-colors hover:bg-white/[0.04]"
+                  style={{ color: '#8c8c8c' }}
+                >
+                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Team &amp; Access</span>
+                </button>
+              )}
+            </div>
+          )}
         </nav>
 
-        {/* Bottom Pinned Provider Status + Utility Controls */}
+        {/* Bottom Pinned Profile Chip + Provider Status + Utility Controls */}
         <div
           className="space-y-2.5 border-t p-3"
           style={{ borderColor: 'var(--color-border)' }}
         >
+          {/* Profile Chip */}
+          {sessionStatus === 'authenticated' && user ? (
+            <div
+              className={`flex items-center gap-2 rounded-xl border p-2 ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
+              }`}
+              style={{ borderColor: '#2a2a2a', background: '#1f1f1f' }}
+            >
+              <button
+                type="button"
+                onClick={() => setTeamModalOpen(true)}
+                className="flex min-w-0 items-center gap-2 text-left"
+                title="Account & workspace settings"
+              >
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+                  style={{ background: '#2b4c7e', color: '#fcfcfc' }}
+                >
+                  {userInitials}
+                </span>
+                {sidebarOpen && (
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-medium" style={{ color: '#fcfcfc' }}>
+                      {user.display_name || user.email.split('@')[0]}
+                    </span>
+                    <span className="block text-[10px] uppercase tracking-wide" style={{ color: '#8c8c8c' }}>
+                      {activeRole}
+                    </span>
+                  </span>
+                )}
+              </button>
+              {sidebarOpen && (
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="rounded-lg p-1 text-[#8c8c8c] transition-colors hover:bg-white/10 hover:text-[#fcfcfc]"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-center' : 'justify-center p-2'
+              }`}
+              style={{ borderColor: '#333333', background: '#1f1f1f', color: '#d4d4d4' }}
+              title="Guest Mode · Sign In"
+            >
+              <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Guest Mode · Sign In</span>}
+            </button>
+          )}
+
           <ProviderStatus compact={!sidebarOpen} />
           <div className={`flex items-center ${sidebarOpen ? 'justify-between px-1' : 'justify-center'}`}>
             {sidebarOpen && (
@@ -511,6 +858,83 @@ export function Workspace() {
         </div>
 
         <main className="mx-auto max-w-[1320px] px-8 pb-12">
+          {/* Sticky non-destructive OCC 409 Conflict banner */}
+          {occConflict && (
+            <div
+              className="sticky top-12 z-20 mx-auto mb-4 flex max-w-5xl items-center justify-between gap-4 rounded-xl border px-4 py-3 text-xs shadow-lg no-print"
+              style={{
+                borderColor: 'var(--color-unclear-border)',
+                background: 'var(--color-unclear-soft)',
+                color: 'var(--color-ink)',
+              }}
+              role="alert"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  style={{ color: 'var(--color-unclear)' }}
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-semibold" style={{ color: 'var(--color-unclear)' }}>
+                    409 Conflict
+                    {occConflict.serverVersion ? ` · Server is at v${occConflict.serverVersion}` : ''}
+                  </p>
+                  <p className="mt-0.5" style={{ color: 'var(--color-ink-body)' }}>
+                    {occConflict.message}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void reloadLatestBrief(occConflict.briefId)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-[#141416] hover:brightness-95"
+                  style={{ background: 'var(--color-unclear)' }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reload Latest
+                </button>
+                <button
+                  type="button"
+                  onClick={clearOccConflict}
+                  className="rounded-lg p-1 hover:bg-white/10"
+                  style={{ color: 'var(--color-muted)' }}
+                  aria-label="Dismiss conflict banner"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Non-blocking persistence / fallback notice */}
+          {persistenceNotice && (
+            <div
+              className="mx-auto mb-4 flex max-w-5xl items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs no-print"
+              style={{
+                borderColor: '#363636',
+                background: '#222222',
+                color: 'var(--color-ink-body)',
+              }}
+              role="status"
+            >
+              <span className="flex items-center gap-2">
+                <Database className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--color-unclear)' }} aria-hidden="true" />
+                {persistenceNotice}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPersistenceNotice(null)}
+                className="rounded p-0.5 hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
+                aria-label="Dismiss notice"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           {/* Global Recoverable Error Banner */}
           {errorState && (
             <div
@@ -577,6 +1001,7 @@ export function Workspace() {
               onSelectSample={handleSelectSample}
               sessionHistory={sessionHistory}
               onLoadHistoryItem={(item) => {
+                resetActiveBriefMeta();
                 loadBriefResult(item, undefined, true);
                 setActiveView('brief');
               }}
@@ -603,9 +1028,11 @@ export function Workspace() {
               currentBrief={brief}
               lockedBaseline={lockedBaseline}
               lockedBaselineAt={lockedBaselineAt}
-              onLockBaseline={lockCurrentBaseline}
-              onUnlockBaseline={unlockBaseline}
+              onLockBaseline={handleLockBaseline}
+              onUnlockBaseline={handleUnlockBaseline}
               selectedProvider={selectedProvider}
+              readOnly={isReadOnly}
+              canLockBaseline={canLockBaseline}
             />
           )}
 
@@ -664,18 +1091,76 @@ export function Workspace() {
             activeView === 'history') &&
             (brief ? (
               <div className="space-y-5">
-                <div className="flex items-center justify-between gap-3 no-print">
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('home')}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium transition-colors hover:underline"
-                    style={{ color: 'var(--color-muted)' }}
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    Back to composer
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('home')}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium transition-colors hover:underline"
+                      style={{ color: 'var(--color-muted)' }}
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      Back to composer
+                    </button>
 
-                  <div className="flex items-center gap-2">
+                    {/* Storage State Pill */}
+                    {storageMode === 'saved' && activeBriefVersion ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+                        style={{
+                          borderColor: 'var(--color-confirmed-border)',
+                          background: 'var(--color-confirmed-soft)',
+                          color: 'var(--color-confirmed)',
+                        }}
+                      >
+                        <Database className="h-3 w-3" aria-hidden="true" />
+                        Saved · MongoDB · v{activeBriefVersion}
+                      </span>
+                    ) : storageMode === 'local_fallback' ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+                        style={{
+                          borderColor: 'var(--color-unclear-border)',
+                          background: 'var(--color-unclear-soft)',
+                          color: 'var(--color-unclear)',
+                        }}
+                      >
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        Local Copy · Browser Only
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-1 text-[11px] font-medium"
+                        style={{
+                          borderColor: '#404040',
+                          color: '#8c8c8c',
+                        }}
+                      >
+                        Transient · Not Stored
+                      </span>
+                    )}
+
+                    {isReadOnly && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+                        style={{
+                          borderColor: '#363636',
+                          background: '#262626',
+                          color: '#9ca3af',
+                        }}
+                      >
+                        <Eye className="h-3 w-3" aria-hidden="true" />
+                        View-only (Viewer)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SaveBriefPopover
+                      brief={brief}
+                      auditEvents={auditLog}
+                      disabled={isReadOnly}
+                    />
                     <button
                       type="button"
                       onClick={() => setActiveView('research')}
@@ -719,8 +1204,14 @@ export function Workspace() {
                     ) : (
                       <button
                         type="button"
-                        onClick={lockCurrentBaseline}
-                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[#141416] hover:brightness-95"
+                        onClick={handleLockBaseline}
+                        disabled={isReadOnly || !canLockBaseline}
+                        title={
+                          !canLockBaseline
+                            ? 'Only workspace owners and admins can lock baselines'
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[#141416] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
                         style={{ background: '#f1f3f5' }}
                       >
                         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -801,6 +1292,7 @@ export function Workspace() {
                                 <ConfirmedItemCard
                                   key={item.id}
                                   item={item}
+                                  readOnly={isReadOnly}
                                   isActive={
                                     activeHighlight?.type === 'confirmed' && activeHighlight.id === item.id
                                   }
@@ -840,6 +1332,7 @@ export function Workspace() {
                                 <UnclearItemCard
                                   key={item.id}
                                   item={item}
+                                  readOnly={isReadOnly}
                                   isActive={
                                     activeHighlight?.type === 'unclear' && activeHighlight.id === item.id
                                   }
@@ -880,21 +1373,23 @@ export function Workspace() {
                                 Missing Decisions ({brief.missing_decisions.filter((i) => !i.dismissed).length})
                               </h2>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => setShowAddMissing((v) => !v)}
-                              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium no-print hover:bg-white/5"
-                              style={{
-                                borderColor: 'var(--color-border-strong)',
-                                color: 'var(--color-ink)',
-                              }}
-                            >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                              Add gap
-                            </button>
+                            {!isReadOnly && (
+                              <button
+                                type="button"
+                                onClick={() => setShowAddMissing((v) => !v)}
+                                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium no-print hover:bg-white/5"
+                                style={{
+                                  borderColor: 'var(--color-border-strong)',
+                                  color: 'var(--color-ink)',
+                                }}
+                              >
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                Add gap
+                              </button>
+                            )}
                           </div>
 
-                          {showAddMissing && (
+                          {!isReadOnly && showAddMissing && (
                             <div
                               className="mb-3 space-y-2 rounded-xl border p-3 no-print"
                               style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
@@ -956,6 +1451,7 @@ export function Workspace() {
                                 <MissingDecisionCard
                                   key={item.id}
                                   item={item}
+                                  readOnly={isReadOnly}
                                   onEdit={(patch) => updateMissingDecision(item.id, patch)}
                                   onToggleDismiss={() => toggleDismissMissing(item.id)}
                                 />
@@ -968,6 +1464,7 @@ export function Workspace() {
 
                     <DefinitionOfDoneList
                       items={brief.definition_of_done}
+                      readOnly={isReadOnly}
                       onToggleChecked={toggleDodChecked}
                       onUpdateText={updateDodText}
                       onToggleDismiss={toggleDismissDod}
@@ -976,13 +1473,18 @@ export function Workspace() {
 
                     <ClientQuestionsList
                       questions={brief.client_questions}
+                      readOnly={isReadOnly}
                       onUpdate={updateQuestion}
                       onToggleDismiss={toggleDismissQuestion}
                       onAdd={addClientQuestion}
                     />
 
                     <div className="no-print">
-                      <AuditTrail events={auditLog} />
+                      <AuditTrail
+                        events={auditLog}
+                        gateEvents={gateEvents}
+                        isLoadingGateEvents={isLoadingGateEvents}
+                      />
                     </div>
                   </>
                 )}
@@ -1000,6 +1502,7 @@ export function Workspace() {
                 {activeView === 'dod' && (
                   <DefinitionOfDoneList
                     items={brief.definition_of_done}
+                    readOnly={isReadOnly}
                     onToggleChecked={toggleDodChecked}
                     onUpdateText={updateDodText}
                     onToggleDismiss={toggleDismissDod}
@@ -1013,13 +1516,20 @@ export function Workspace() {
                 {activeView === 'questions' && (
                   <ClientQuestionsList
                     questions={brief.client_questions}
+                    readOnly={isReadOnly}
                     onUpdate={updateQuestion}
                     onToggleDismiss={toggleDismissQuestion}
                     onAdd={addClientQuestion}
                   />
                 )}
 
-                {activeView === 'history' && <AuditTrail events={auditLog} />}
+                {activeView === 'history' && (
+                  <AuditTrail
+                    events={auditLog}
+                    gateEvents={gateEvents}
+                    isLoadingGateEvents={isLoadingGateEvents}
+                  />
+                )}
               </div>
             ) : (
               <section className="br-card mx-auto mt-12 max-w-xl p-8 text-center">
@@ -1125,6 +1635,9 @@ export function Workspace() {
           </div>
         </div>
       )}
+      {/* Auth & Team Modals */}
+      <AuthModal />
+      <TeamModal />
     </div>
   );
 }

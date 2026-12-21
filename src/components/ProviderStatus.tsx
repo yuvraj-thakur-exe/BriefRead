@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, AlertCircle, RefreshCw } from 'lucide-react';
 import { apiUrl } from '@/lib/api-client';
+import { useAuthStore } from '@/store/auth-store';
 
 interface HealthSnapshot {
   status: string;
@@ -11,6 +12,10 @@ interface HealthSnapshot {
     extract: boolean;
     studio: boolean;
     fallback_allowed: boolean;
+  };
+  persistence?: {
+    supabase_configured: boolean;
+    mongodb_configured: boolean;
   };
   providers: {
     gemini: { configured: boolean; model: string | null; decision_model?: string | null };
@@ -34,6 +39,11 @@ export function ProviderStatus({ compact = false }: ProviderStatusProps) {
       if (res.ok) {
         const data = (await res.json()) as HealthSnapshot;
         setHealth(data);
+        if (data.persistence) {
+          useAuthStore
+            .getState()
+            .setPersistenceConfigured(Boolean(data.persistence.mongodb_configured));
+        }
       } else {
         setHealth(null);
       }
@@ -49,7 +59,14 @@ export function ProviderStatus({ compact = false }: ProviderStatusProps) {
     fetch(apiUrl('/api/health'), { cache: 'no-store' })
       .then((res) => (res.ok ? (res.json() as Promise<HealthSnapshot>) : null))
       .then((data) => {
-        if (active) setHealth(data);
+        if (active) {
+          setHealth(data);
+          if (data?.persistence) {
+            useAuthStore
+              .getState()
+              .setPersistenceConfigured(Boolean(data.persistence.mongodb_configured));
+          }
+        }
       })
       .catch(() => {
         if (active) setHealth(null);

@@ -6,6 +6,7 @@ import type { DefinitionOfDoneItem } from '@/lib/schemas/brief';
 
 interface DefinitionOfDoneListProps {
   items: DefinitionOfDoneItem[];
+  readOnly?: boolean;
   onToggleChecked: (id: string) => void;
   onUpdateText: (id: string, text: string) => void;
   onToggleDismiss: (id: string) => void;
@@ -14,6 +15,7 @@ interface DefinitionOfDoneListProps {
 
 export function DefinitionOfDoneList({
   items,
+  readOnly = false,
   onToggleChecked,
   onUpdateText,
   onToggleDismiss,
@@ -75,9 +77,11 @@ export function DefinitionOfDoneList({
                   type="checkbox"
                   id={`dod-${item.id}`}
                   checked={Boolean(item.checked)}
-                  disabled={Boolean(item.dismissed)}
-                  onChange={() => onToggleChecked(item.id)}
-                  className="mt-1 h-4 w-4 rounded accent-[#81c995]"
+                  disabled={readOnly || Boolean(item.dismissed)}
+                  onChange={() => {
+                    if (!readOnly) onToggleChecked(item.id);
+                  }}
+                  className="mt-1 h-4 w-4 rounded accent-[#81c995] disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <div className="min-w-0 flex-1">
                   {editingId === item.id ? (
@@ -148,32 +152,34 @@ export function DefinitionOfDoneList({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 no-print">
-                  {editingId !== item.id && !item.dismissed && (
+                {!readOnly && (
+                  <div className="flex items-center gap-1 no-print">
+                    {editingId !== item.id && !item.dismissed && (
+                      <button
+                        type="button"
+                        onClick={() => startEdit(item)}
+                        className="rounded p-1 hover:bg-white/10"
+                        style={{ color: 'var(--color-muted)' }}
+                        aria-label={`Edit DoD item ${item.id}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => startEdit(item)}
+                      onClick={() => onToggleDismiss(item.id)}
                       className="rounded p-1 hover:bg-white/10"
                       style={{ color: 'var(--color-muted)' }}
-                      aria-label={`Edit DoD item ${item.id}`}
+                      aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      {item.dismissed ? (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onToggleDismiss(item.id)}
-                    className="rounded p-1 hover:bg-white/10"
-                    style={{ color: 'var(--color-muted)' }}
-                    aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
-                  >
-                    {item.dismissed ? (
-                      <RotateCcw className="h-3.5 w-3.5" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
             </li>
           ))}

@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import {
-  type AuditEvent,
   type BriefResponse,
   type ClientQuestion,
   type ConfirmedItem,
@@ -9,6 +8,11 @@ import {
   type QuestionPriority,
   type UnclearItem,
 } from '@/lib/schemas/brief';
+import {
+  type AttributedAuditEvent,
+  type StoredBriefDocument,
+  type WorkspaceRole,
+} from '@/lib/schemas/persistence';
 import { verifySourceQuote } from '@/lib/domain/quote-verifier';
 
 function createAuditId(): string {
@@ -17,6 +21,25 @@ function createAuditId(): string {
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+export interface AuditActorContext {
+  actor_user_id?: string;
+  actor_name?: string;
+  actor_role?: WorkspaceRole;
+}
+
+function withActor(
+  actor: AuditActorContext | null,
+  event: AttributedAuditEvent
+): AttributedAuditEvent {
+  if (!actor || event.actor !== 'human') return event;
+  return {
+    ...event,
+    ...(actor.actor_user_id ? { actor_user_id: actor.actor_user_id } : {}),
+    ...(actor.actor_name ? { actor_name: actor.actor_name } : {}),
+    ...(actor.actor_role ? { actor_role: actor.actor_role } : {}),
+  };
 }
 
 export type ActiveHighlight =
@@ -29,7 +52,8 @@ export interface BriefStoreState {
   brief: BriefResponse | null;
   lockedBaseline: BriefResponse | null;
   lockedBaselineAt: string | null;
-  auditLog: AuditEvent[];
+  auditLog: AttributedAuditEvent[];
+  auditActor: AuditActorContext | null;
   sessionCache: Record<string, BriefResponse>;
   activeHighlight: ActiveHighlight;
   errorState: {
@@ -45,7 +69,10 @@ export interface BriefStoreState {
   setAnalyzing: (analyzing: boolean) => void;
   setError: (error: BriefStoreState['errorState']) => void;
   setActiveHighlight: (highlight: ActiveHighlight) => void;
+  setAuditActor: (actor: AuditActorContext | null) => void;
   loadBriefResult: (brief: BriefResponse, cacheKey?: string, fromCache?: boolean) => void;
+  hydrateFromStoredBrief: (doc: StoredBriefDocument, baseline?: BriefResponse | null) => void;
+  setLockedBaselineState: (baseline: BriefResponse | null, lockedAt: string | null) => void;
   lockCurrentBaseline: () => void;
   unlockBaseline: () => void;
   clearWorkspace: () => void;
@@ -81,6 +108,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
   lockedBaseline: null,
   lockedBaselineAt: null,
   auditLog: [],
+  auditActor: null,
   sessionCache: {},
   activeHighlight: null,
   errorState: null,
@@ -91,6 +119,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
   setAnalyzing: (analyzing) => set({ isAnalyzing: analyzing }),
   setError: (error) => set({ errorState: error }),
   setActiveHighlight: (highlight) => set({ activeHighlight: highlight }),
+  setAuditActor: (actor) => set({ auditActor: actor }),
 
   loadBriefResult: (brief, cacheKey, fromCache = false) =>
     set((state) => ({
@@ -115,6 +144,24 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
       ],
     })),
 
+  hydrateFromStoredBrief: (doc, baseline = null) =>
+    set({
+      sourceDraft: doc.brief.original_request,
+      brief: doc.brief,
+      lockedBaseline: baseline ?? (doc.locked_baseline_snapshot_id ? structuredClone(doc.brief) : null),
+      lockedBaselineAt: doc.locked_baseline_at,
+      auditLog: doc.audit_events ?? [],
+      activeHighlight: null,
+      errorState: null,
+      cacheHitNotice: false,
+    }),
+
+  setLockedBaselineState: (baseline, lockedAt) =>
+    set({
+      lockedBaseline: baseline,
+      lockedBaselineAt: lockedAt,
+    }),
+
   lockCurrentBaseline: () =>
     set((state) => {
       if (!state.brief) return state;
@@ -123,7 +170,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
         lockedBaseline: structuredClone(state.brief),
         lockedBaselineAt: stamped,
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: stamped,
             actor: 'human',
@@ -131,7 +178,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             field: 'baseline_locked',
             previous_value: state.lockedBaseline ? state.lockedBaseline.request_id : 'none',
             new_value: `${state.brief.request_id} locked as immutable baseline at ${stamped.slice(11, 19)} UTC`,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -142,7 +189,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
       lockedBaseline: null,
       lockedBaselineAt: null,
       auditLog: [
-        {
+        withActor(state.auditActor, {
           id: createAuditId(),
           timestamp: nowIso(),
           actor: 'human',
@@ -150,7 +197,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           field: 'baseline_unlocked',
           previous_value: state.lockedBaseline ? state.lockedBaseline.request_id : 'none',
           new_value: 'unlocked',
-        },
+        }),
         ...state.auditLog,
       ],
     })),
@@ -180,7 +227,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
         human_edited: true,
       };
 
-      const auditEntry: AuditEvent = {
+      const auditEntry: AttributedAuditEvent = withActor(state.auditActor, {
         id: createAuditId(),
         timestamp: nowIso(),
         actor: 'human',
@@ -189,7 +236,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
         item_id: id,
         previous_value: `[${target.category}] ${target.detail}`,
         new_value: `[${updated.category}] ${updated.detail}`,
-      };
+      });
 
       return {
         brief: {
@@ -214,7 +261,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -223,7 +270,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.dismissed ? 'dismissed' : 'active',
             new_value: nextDismissed ? 'dismissed' : 'active',
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -266,7 +313,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
         },
         activeHighlight: { type: 'unclear', id: newUnclear.id },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -275,7 +322,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: `Confirmed: ${target.detail}`,
             new_value: `Unclear: ${newUnclear.term}`,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -300,7 +347,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           unclear_items: state.brief.unclear_items.map((i) => (i.id === id ? updated : i)),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -309,7 +356,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: `${target.term}: ${target.reason}`,
             new_value: `${updated.term}: ${updated.reason}`,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -329,7 +376,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -338,7 +385,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.dismissed ? 'dismissed' : 'active',
             new_value: nextDismissed ? 'dismissed' : 'active',
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -376,7 +423,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
         },
         activeHighlight: { type: 'confirmed', id: promoted.id },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -385,7 +432,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: `Unclear: ${target.term}`,
             new_value: `Confirmed: ${promoted.detail}`,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -412,7 +459,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -421,7 +468,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: `${target.field} (${target.resolved_value || target.status})`,
             new_value: `${updated.field} (${updated.resolved_value || updated.status})`,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -441,7 +488,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -450,7 +497,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.dismissed ? 'dismissed' : 'active',
             new_value: nextDismissed ? 'dismissed' : 'active',
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -473,7 +520,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           missing_decisions: [...state.brief.missing_decisions, item],
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -482,7 +529,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: 'none',
             new_value: item.field,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -502,7 +549,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -511,7 +558,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.checked ? 'checked' : 'unchecked',
             new_value: nextChecked ? 'checked' : 'unchecked',
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -530,7 +577,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -539,7 +586,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.text,
             new_value: text,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -559,7 +606,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -568,7 +615,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.dismissed ? 'dismissed' : 'active',
             new_value: nextDismissed ? 'dismissed' : 'active',
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -592,7 +639,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           client_questions: state.brief.client_questions.map((i) => (i.id === id ? updated : i)),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -601,7 +648,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: `[${target.priority}] ${target.question}`,
             new_value: `[${updated.priority}] ${updated.question}`,
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -621,7 +668,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           ),
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -630,7 +677,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: target.dismissed ? 'dismissed' : 'active',
             new_value: nextDismissed ? 'dismissed' : 'active',
-          },
+          }),
           ...state.auditLog,
         ],
       };
@@ -654,7 +701,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
           client_questions: [...state.brief.client_questions, item],
         },
         auditLog: [
-          {
+          withActor(state.auditActor, {
             id: createAuditId(),
             timestamp: nowIso(),
             actor: 'human',
@@ -663,7 +710,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: 'none',
             new_value: `[${priority}] ${item.question}`,
-          },
+          }),
           ...state.auditLog,
         ],
       };

@@ -121,7 +121,7 @@ export const UniversalChangeDeltaSchema = z.object({
   change_type: z.enum(['quantity_increase', 'quantity_decrease', 'new_deliverable', 'duration_change', 'format_or_platform_change', 'scope_addition']),
   deliverable_label: z.string().min(1).max(200),
   category_id: DynamicCategoryIdSchema,
-  original_quantity: z.union([z.number().int().min(0), z.literal('Not in baseline')]),
+  original_quantity: z.union([z.number().int().min(0), z.literal('Not in baseline'), z.literal('To be confirmed')]),
   requested_quantity: z.union([z.number().int().min(0), z.literal('To be confirmed')]),
   scope_difference: z.string().max(300),
   timeline_impact: z.string().max(300),

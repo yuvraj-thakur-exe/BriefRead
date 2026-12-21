@@ -3,6 +3,7 @@ import {
   buildPreGenerationValidationReport,
   computeDecisionCompletionPct,
   computeSourceSha256,
+  extractBudgetAndTimelineSignals,
 } from '@/lib/domain/decision-builder';
 import { PROMPT_SECTION_DEFINITIONS } from '@/lib/schemas/decision-workflow';
 import { FakeProvider } from '@/lib/ai/providers/fake';
@@ -339,5 +340,36 @@ describe('Decision Gate + LLM Prompt Generator — RK Mega Store E2E (TEST 1..14
     expect(
       result.version.validation_result.checks.find((c) => c.key === 'no_unsupported_claims')?.status
     ).toBe('failed');
+  });
+
+  it('does not falsely match substrings like "Doctors" or "marketing" as budget or timeline signals', () => {
+    const brief = createRkMegaStoreBrief();
+    brief.confirmed_items = [
+      {
+        id: 'c_pages',
+        category: 'Deliverable',
+        detail: 'Home, Services, Doctors, Insurance, and Contact pages',
+        source_quote: 'Home, Services, Doctors, Insurance, and Contact pages',
+        verified: true,
+        dismissed: false,
+        human_edited: false,
+      },
+      {
+        id: 'c_site',
+        category: 'Deliverable',
+        detail: '5-page marketing website',
+        source_quote: '5-page marketing website',
+        verified: true,
+        dismissed: false,
+        human_edited: false,
+      },
+    ];
+    brief.missing_decisions = [];
+
+    const signals = extractBudgetAndTimelineSignals(brief);
+    expect(signals.budgetConfirmed).toBe(false);
+    expect(signals.budget).toBeNull();
+    expect(signals.timelineConfirmed).toBe(false);
+    expect(signals.timeline).toBeNull();
   });
 });

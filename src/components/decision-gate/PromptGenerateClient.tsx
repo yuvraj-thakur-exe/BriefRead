@@ -23,10 +23,11 @@ import { useDecisionWorkflowStore } from '@/store/decision-workflow-store';
 
 export function PromptGenerateClient({ briefId }: { briefId: string }) {
   const router = useRouter();
-  const brief = useBriefStore((s) => s.brief);
+  const storeBrief = useBriefStore((s) => s.brief);
   const workspaceId = useAuthStore((s) => s.activeWorkspaceId);
   const {
     statesByBriefId,
+    briefCacheById,
     isGenerating,
     generationStage,
     generationError,
@@ -35,6 +36,7 @@ export function PromptGenerateClient({ briefId }: { briefId: string }) {
     clearErrors,
   } = useDecisionWorkflowStore();
 
+  const brief = briefCacheById[briefId] ?? storeBrief;
   const state = statesByBriefId[briefId] ?? null;
 
   const [mode, setMode] = useState<PromptMode>('complete_development');

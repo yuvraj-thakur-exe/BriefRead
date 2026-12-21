@@ -95,12 +95,38 @@ function getAuthHeaders(): Record<string, string> {
   };
 }
 
+function readSessionBrief(briefId: string): BriefResponse | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const raw = window.sessionStorage.getItem(`briefready:brief:${briefId}`);
+    if (!raw) return undefined;
+    return JSON.parse(raw) as BriefResponse;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeSessionBrief(briefId: string, brief: BriefResponse): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(`briefready:brief:${briefId}`, JSON.stringify(brief));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function resolveBriefContext(briefId: string, explicitBrief?: BriefResponse): BriefResponse | undefined {
-  if (explicitBrief) return explicitBrief;
+  if (explicitBrief) {
+    writeSessionBrief(briefId, explicitBrief);
+    return explicitBrief;
+  }
   const cached = useDecisionWorkflowStore.getState().briefCacheById[briefId];
   if (cached) return cached;
+  const sessionBrief = readSessionBrief(briefId);
+  if (sessionBrief) return sessionBrief;
   const storeBrief = useBriefStore.getState().brief;
   if (storeBrief && (storeBrief.request_id === briefId || briefId === 'draft')) {
+    writeSessionBrief(briefId, storeBrief);
     return storeBrief;
   }
   return storeBrief ?? undefined;
@@ -121,23 +147,11 @@ export const useDecisionWorkflowStore = create<DecisionWorkflowStoreState>((set,
   loadWorkflow: async (briefId, workspaceId) => {
     set({ loading: true, saveError: null });
     try {
-      const wsParam = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : '';
-      const res = await fetch(apiUrl(`/api/briefs/${encodeURIComponent(briefId)}/decisions${wsParam}`), {
-        headers: getAuthHeaders(),
-      });
-
-      if (res.ok) {
-        const json = (await res.json()) as { state: DecisionWorkflowState };
-        set((s) => ({
-          loading: false,
-          statesByBriefId: { ...s.statesByBriefId, [briefId]: json.state },
-        }));
-        return json.state;
-      }
-
-      // If not initialized yet on server AND we have an analyzed brief in memory, initialize it cleanly via PUT
       const localBrief = resolveBriefContext(briefId);
-      if (res.status === 404 && localBrief) {
+
+      // If we already hold the brief context locally, use idempotent PUT (updates: [])
+      // which loads existing state if present or initializes it cleanly with zero spurious 404 console errors.
+      if (localBrief) {
         const initRes = await fetch(apiUrl(`/api/briefs/${encodeURIComponent(briefId)}/decisions`), {
           method: 'PUT',
           headers: getAuthHeaders(),
@@ -158,7 +172,20 @@ export const useDecisionWorkflowStore = create<DecisionWorkflowStoreState>((set,
         }
       }
 
-      // Fallback to client initialization endpoint via requirements/decisions if no missing decisions exist
+      const wsParam = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : '';
+      const res = await fetch(apiUrl(`/api/briefs/${encodeURIComponent(briefId)}/decisions${wsParam}`), {
+        headers: getAuthHeaders(),
+      });
+
+      if (res.ok) {
+        const json = (await res.json()) as { state: DecisionWorkflowState };
+        set((s) => ({
+          loading: false,
+          statesByBriefId: { ...s.statesByBriefId, [briefId]: json.state },
+        }));
+        return json.state;
+      }
+
       if (localBrief) {
         set({ loading: false });
         return get().statesByBriefId[briefId] ?? null;
@@ -332,6 +359,7 @@ export const useDecisionWorkflowStore = create<DecisionWorkflowStoreState>((set,
         statesByBriefId: { ...s.statesByBriefId, [input.briefId]: json.state! },
         briefCacheById: { ...s.briefCacheById, [input.briefId]: input.brief },
       }));
+      writeSessionBrief(input.briefId, input.brief);
       return json.version;
     } catch {
       set({

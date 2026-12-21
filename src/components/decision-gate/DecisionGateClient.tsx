@@ -93,10 +93,11 @@ export function DecisionGateClient({ briefId }: { briefId: string }) {
     initialTabParam === 'requirements' ? 'requirements' : 'overview'
   );
 
-  const brief = useBriefStore((s) => s.brief);
+  const storeBrief = useBriefStore((s) => s.brief);
   const workspaceId = useAuthStore((s) => s.activeWorkspaceId);
   const {
     statesByBriefId,
+    briefCacheById,
     loading,
     saveStatus,
     saveError,
@@ -108,6 +109,7 @@ export function DecisionGateClient({ briefId }: { briefId: string }) {
     updateRequirementApproval,
   } = useDecisionWorkflowStore();
 
+  const brief = briefCacheById[briefId] ?? storeBrief;
   const state = statesByBriefId[briefId] ?? null;
 
   const [customCategory, setCustomCategory] = useState<ItemCategory>('Functionality');

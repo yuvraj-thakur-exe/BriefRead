@@ -105,6 +105,7 @@ export function UniversalWorkspace() {
 
   // Prompt spec state
   const [promptSpec, setPromptSpec] = useState<UniversalPromptSpec | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const loadAssets = async (projectId: string) => {
     try {
@@ -470,10 +471,12 @@ export function UniversalWorkspace() {
 
             <div className="flex flex-wrap items-end gap-2 md:col-span-6">
               <div className="flex-1">
-                <label className="mb-1 block text-[11px]" style={{ color: 'var(--color-muted)' }}>
+                <label htmlFor="custom-cat-label" className="mb-1 block text-[11px]" style={{ color: 'var(--color-muted)' }}>
                   Custom Category Name (dynamic)
                 </label>
                 <input
+                  id="custom-cat-label"
+                  name="custom_category_label"
                   value={customCatLabel}
                   onChange={(e) => setCustomCatLabel(e.target.value)}
                   placeholder="e.g. Drone Photography"
@@ -482,10 +485,12 @@ export function UniversalWorkspace() {
                 />
               </div>
               <div className="flex-1">
-                <label className="mb-1 block text-[11px]" style={{ color: 'var(--color-muted)' }}>
+                <label htmlFor="custom-cat-keyword" className="mb-1 block text-[11px]" style={{ color: 'var(--color-muted)' }}>
                   Detection Keyword
                 </label>
                 <input
+                  id="custom-cat-keyword"
+                  name="custom_category_keyword"
                   value={customCatKeyword}
                   onChange={(e) => setCustomCatKeyword(e.target.value)}
                   placeholder="e.g. drone"
@@ -752,6 +757,9 @@ export function UniversalWorkspace() {
                   Universal Scope Change-Order Comparator
                 </h2>
                 <textarea
+                  id="followup-change-request"
+                  name="followup_change_request"
+                  aria-label="Follow-up client scope change request"
                   rows={3}
                   value={followupText}
                   onChange={(e) => setFollowupText(e.target.value)}
@@ -790,12 +798,12 @@ export function UniversalWorkspace() {
                   Client Communication Draft Generator (Drafts Only — Never Sent Automatically)
                 </h2>
                 <div className="flex flex-wrap gap-3">
-                  <select value={msgType} onChange={(e) => setMsgType(e.target.value as CommunicationType)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="comm-msg-type" name="comm_msg_type" aria-label="Message type" value={msgType} onChange={(e) => setMsgType(e.target.value as CommunicationType)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
                     {['clarification', 'project_summary', 'requirement_confirmation', 'asset_collection', 'approval_request', 'feedback_collection', 'scope_change_notice', 'delivery_confirmation', 'pending_reminder'].map((t) => (
                       <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
                     ))}
                   </select>
-                  <select value={msgFormat} onChange={(e) => setMsgFormat(e.target.value as CommunicationFormat)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="comm-msg-format" name="comm_msg_format" aria-label="Message format" value={msgFormat} onChange={(e) => setMsgFormat(e.target.value as CommunicationFormat)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
                     <option value="whatsapp">WhatsApp-ready</option>
                     <option value="email">Email-ready</option>
                     <option value="short_chat">Short chat</option>
@@ -854,18 +862,20 @@ export function UniversalWorkspace() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <select value={assetDeliverableId} onChange={(e) => setAssetDeliverableId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="asset-deliverable" name="asset_deliverable" aria-label="Associated deliverable" value={assetDeliverableId} onChange={(e) => setAssetDeliverableId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
                     <option value="">All deliverables</option>
                     {analysis.deliverables.map((d) => <option key={d.id} value={d.id}>{d.id} — {d.name}</option>)}
                   </select>
-                  <select value={assetOrigin} onChange={(e) => setAssetOrigin(e.target.value as 'client_provided' | 'freelancer_created')} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="asset-origin" name="asset_origin" aria-label="Asset origin" value={assetOrigin} onChange={(e) => setAssetOrigin(e.target.value as 'client_provided' | 'freelancer_created')} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
                     <option value="client_provided">Client-provided</option>
                     <option value="freelancer_created">Freelancer-created</option>
                   </select>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
+                  <label htmlFor="asset-upload-input" className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Upload Asset
                     <input
+                      id="asset-upload-input"
+                      name="asset_upload_file"
                       type="file"
                       className="sr-only"
                       accept=".jpg,.jpeg,.png,.webp,.svg,.mp4,.mov,.mp3,.wav,.pdf,.docx,.txt,.md,.csv,.json"
@@ -955,10 +965,27 @@ export function UniversalWorkspace() {
                   <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
                     Category-Adapted Production Specification Prompt
                   </h2>
-                  <button type="button" onClick={() => void handleGeneratePromptSpec()} className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    Build Production Spec
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {promptSpec && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(promptSpec.full_markdown);
+                          setCopiedPrompt(true);
+                          setTimeout(() => setCopiedPrompt(false), 1500);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs"
+                        style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
+                      >
+                        {copiedPrompt ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {copiedPrompt ? 'Copied' : 'Copy Spec'}
+                      </button>
+                    )}
+                    <button type="button" onClick={() => void handleGeneratePromptSpec()} className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Build Production Spec
+                    </button>
+                  </div>
                 </div>
                 {promptSpec && (
                   <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-xl border p-4 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: '#191919', color: 'var(--color-ink)' }}>

@@ -1,11 +1,12 @@
 # Current State
 
 **Last updated:** 2026-12-21  
-**Branch:** `main`  
+**Branch:** `feat/decision-gate-universal-v2.1`  
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
-**Live Firebase Spark URL:** `https://briefready-unitycode.web.app`  
-**Server API Backend:** `https://briefread-api.vercel.app`  
-**Status:** BriefReady V2.1 (Phase 6 Decision Gate + 30-Section Prompt Generator + Universal V2 + Permanent Object Storage Adapters + Unified LLM Analysis Pipeline) implemented and verified locally (`85/85` Vitest passing, `0` lint/TS errors, clean Next.js server & Firebase static builds). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), and object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`) env provisioning.
+**Live Firebase Spark URL:** `https://briefready-unitycode.web.app` (pre-V2.1 build)  
+**Server API Backend:** `https://briefread-api.vercel.app` (pre-V2.1 build)  
+**Vercel Preview (V2.1 at `74a9265`):** `https://briefread-l6fm5qh9x-yuvraj-e948.vercel.app` (Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
+**Status:** BriefReady V2.1 (Phase 6 Decision Gate + 30-Section Prompt Generator + Universal V2 + Permanent Object Storage Adapters + Unified LLM Analysis Pipeline + AI Studio Split-Screen `AnalyzingStudioView` + QA bug fixes) implemented and verified locally (`86/86` Vitest passing, `0` lint/TS errors, clean Next.js server & Firebase static builds, and real Chrome QA with `0` console errors / `0` warnings). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), and object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`) env provisioning.
 
 ## Implemented & Verified
 
@@ -31,7 +32,7 @@
   - Storage layer (`src/lib/storage/{adapter.ts,media-validator.ts}`): pure Node `crypto` SigV4 R2/S3 & Firebase Storage GCS V4 signed URL adapters, magic-byte sniffing, SVG XSS / executable blocking, safe UUID object keys, configurable size limits.
   - Persistent asset & analysis service (`src/services/universal-persistence.service.ts`, `supabase/migrations/005_universal_v21.sql`, MongoDB `project_assets` & `universal_analyses` validators/indexes): `/api/universal/assets/{upload-intent,complete,[assetId],[assetId]/analyze}` with honest `analysis_status` (`uploaded`, `pending_analysis`, `analyzing`, `analyzed`, `failed`, `skipped`).
   - Unified LLM analysis pipeline (`src/lib/ai/universal-analysis-service.ts`): reuses `routeStructuredGeneration`, exact quote verification, clamps LLM away from `human_approved`, caches by `source_sha256`, invalidates on source edit, and clearly labels `heuristic_fallback` when LLM is unavailable.
-- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**16 test files, 85/85 passing**, including 14 asset tests + 14 LLM tests + `TEST A–G` + RK Mega Store `TEST 1–14`), `npm run build` (`0` errors), and `npm run build:firebase` (`out/` export clean, includes `/freelancer`).
+- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**16 test files, 86/86 passing**, including 14 asset tests + 14 LLM tests + `TEST A–G` + RK Mega Store `TEST 1–14` + budget/timeline word-boundary regression), `npm run build` (`0` errors), and `npm run build:firebase` (`out/` export clean, includes `/freelancer`). Real Chrome QA verified `AnalyzingStudioView`, Decision Gate, reload persistence into Generate Prompt, Universal V2 LLM-backed analysis (`gemini / gemini-3.5-flash-lite`), Scope Change-Order delta detection, Production Prompt `Copy Spec`, and mobile `390x844` overflow `0` with `0` console errors / `0` warnings.
 
 ## Deployment Notes
 

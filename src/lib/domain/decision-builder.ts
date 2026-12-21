@@ -55,13 +55,16 @@ export function extractBudgetAndTimelineSignals(brief: BriefResponse): {
   for (const item of brief.confirmed_items) {
     if (item.dismissed || !item.verified) continue;
     const text = `${item.detail} ${item.source_quote}`;
-    if (!budget && /(budget|inr|rs\.?|₹|\$|usd|eur|£|rupee|lakh|crore|thousand)/i.test(text)) {
+    if (
+      !budget &&
+      /(\b(?:budget|inr|rs\.?|usd|eur|rupees?|lakhs?|crores?|thousand)\b|[₹$£€])/i.test(text)
+    ) {
       budget = item.detail;
       budgetConfirmed = true;
     }
     if (
       !timeline &&
-      /(deadline|launch|week|month|day|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|202\d|asap|quarter|semester)/i.test(
+      /\b(?:deadline|launch|weeks?|months?|days?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|202\d|asap|quarter|semester)\b/i.test(
         text
       )
     ) {

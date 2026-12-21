@@ -647,22 +647,37 @@ export function detectUniversalScopeChange(input: {
       fd.evidence_quote ?? input.followupRequest
     );
 
-    if (typeof baseMatch.quantity === 'number' && typeof fd.quantity === 'number') {
-      if (isAdditionalPhrasing) {
-        const newTotal = baseMatch.quantity + fd.quantity;
-        deltas.push({
-          id: `ud_${deltas.length + 1}`,
-          change_type: 'quantity_increase',
-          deliverable_label: fd.name,
-          category_id: fd.service_category,
-          original_quantity: baseMatch.quantity,
-          requested_quantity: newTotal,
-          scope_difference: `+${fd.quantity} additional (baseline ${baseMatch.quantity} -> ${newTotal} total)`,
-          timeline_impact: 'Potential timeline extension — To be confirmed',
-          cost_impact: 'Potential cost change — To be confirmed (no pricing invented)',
-          evidence_quote: fd.evidence_quote ?? input.followupRequest.slice(0, 200),
-        });
-      } else if (fd.quantity > baseMatch.quantity) {
+    if (typeof fd.quantity === 'number') {
+      if (typeof baseMatch.quantity === 'number') {
+        if (isAdditionalPhrasing) {
+          const newTotal = baseMatch.quantity + fd.quantity;
+          deltas.push({
+            id: `ud_${deltas.length + 1}`,
+            change_type: 'quantity_increase',
+            deliverable_label: fd.name,
+            category_id: fd.service_category,
+            original_quantity: baseMatch.quantity,
+            requested_quantity: newTotal,
+            scope_difference: `+${fd.quantity} additional (baseline ${baseMatch.quantity} -> ${newTotal} total)`,
+            timeline_impact: 'Potential timeline extension — To be confirmed',
+            cost_impact: 'Potential cost change — To be confirmed (no pricing invented)',
+            evidence_quote: fd.evidence_quote ?? input.followupRequest.slice(0, 200),
+          });
+        } else if (fd.quantity > baseMatch.quantity) {
+          deltas.push({
+            id: `ud_${deltas.length + 1}`,
+            change_type: 'quantity_increase',
+            deliverable_label: fd.name,
+            category_id: fd.service_category,
+            original_quantity: baseMatch.quantity,
+            requested_quantity: fd.quantity,
+            scope_difference: `+${fd.quantity - baseMatch.quantity} (baseline ${baseMatch.quantity} -> ${fd.quantity} total)`,
+            timeline_impact: 'Potential timeline extension — To be confirmed',
+            cost_impact: 'Potential cost change — To be confirmed (no pricing invented)',
+            evidence_quote: fd.evidence_quote ?? input.followupRequest.slice(0, 200),
+          });
+        }
+      } else if (isAdditionalPhrasing) {
         deltas.push({
           id: `ud_${deltas.length + 1}`,
           change_type: 'quantity_increase',
@@ -670,7 +685,7 @@ export function detectUniversalScopeChange(input: {
           category_id: fd.service_category,
           original_quantity: baseMatch.quantity,
           requested_quantity: fd.quantity,
-          scope_difference: `+${fd.quantity - baseMatch.quantity} (baseline ${baseMatch.quantity} -> ${fd.quantity} total)`,
+          scope_difference: `+${fd.quantity} additional requested (baseline quantity was To be confirmed)`,
           timeline_impact: 'Potential timeline extension — To be confirmed',
           cost_impact: 'Potential cost change — To be confirmed (no pricing invented)',
           evidence_quote: fd.evidence_quote ?? input.followupRequest.slice(0, 200),
@@ -840,33 +855,69 @@ export function generateUniversalPromptSpec(input: {
     { id: 'acceptance', title: 'Acceptance Criteria' },
   ];
 
-  const sections = sectionDefs.map((sec) => ({
-    id: sec.id,
-    title: sec.title,
-    content: [
-      sec.id.includes('deliverable') || sec.id.includes('output')
-        ? input.analysis.deliverables
-            .map(
-              (d) =>
-                `- **[${d.id}] ${d.name}** — Qty: ${d.quantity}, Platform: ${d.platform ?? 'To be confirmed'}, Format: ${d.output_format}, Status: ${d.approval_status}`
-            )
-            .join('\n') || '- No concrete deliverables verified yet.'
-        : sec.id.includes('workflow') || sec.id.includes('pipeline')
-          ? input.analysis.production_plan
-              .map((t) => `${t.order}. **${t.title}** — ${t.description} *(AI workflow step)*`)
-              .join('\n')
-          : sec.id.includes('acceptance')
-            ? input.analysis.deliverables
-                .flatMap((d) => d.acceptance_criteria.map((c) => `- [${d.id}] ${c}`))
-                .join('\n') || '- Acceptance criteria pending confirmed deliverables.'
-            : [
-                `Category: **${catDef?.label ?? input.analysis.primary_category}**`,
-                `Quote Readiness: **${input.analysis.quote_readiness.score}/100 (${input.analysis.quote_readiness.band})**`,
-                `Confirmed Inputs: ${clientConfirmed.length > 0 ? clientConfirmed.join('; ') : 'None confirmed yet.'}`,
-                `Missing Decisions: ${missingDecisions.slice(0, 5).join('; ') || 'None.'}`,
-              ].join('\n'),
-    ].join('\n'),
-  }));
+  const sections = sectionDefs.map((sec) => {
+    const id = sec.id.toLowerCase();
+    let content: string;
+    if (id.includes('deliverable') || id.includes('output')) {
+      content =
+        input.analysis.deliverables
+          .map(
+            (d) =>
+              `- **[${d.id}] ${d.name}** — Qty: ${d.quantity}, Platform: ${d.platform ?? 'To be confirmed'}, Format: ${d.output_format}, Status: ${d.approval_status}`
+          )
+          .join('\n') || '- No concrete deliverables verified yet.';
+    } else if (id.includes('workflow') || id.includes('pipeline')) {
+      content = input.analysis.production_plan
+        .map((t) => `${t.order}. **${t.title}** — ${t.description} *(AI workflow step)*`)
+        .join('\n');
+    } else if (id.includes('acceptance')) {
+      content =
+        input.analysis.deliverables
+          .flatMap((d) => d.acceptance_criteria.map((c) => `- [${d.id}] ${c}`))
+          .join('\n') || '- Acceptance criteria pending confirmed deliverables.';
+    } else if (id.includes('asset') || id.includes('footage')) {
+      const assetFields = input.analysis.domain_requirements.filter((f) =>
+        /(footage|asset|photo|logo|font|brand|script|voice|music)/i.test(f.label)
+      );
+      content =
+        assetFields.length > 0
+          ? assetFields.map((f) => `- **${f.label}:** ${f.value} (${f.status})`).join('\n')
+          : '- Client asset availability, licensing, and source files remain To be confirmed.';
+    } else if (id.includes('platform') || id.includes('dimension')) {
+      const specFields = input.analysis.domain_requirements.filter((f) =>
+        /(platform|dimension|aspect|resolution|ratio|duration|format)/i.test(f.label)
+      );
+      content =
+        specFields.length > 0
+          ? specFields.map((f) => `- **${f.label}:** ${f.value} (${f.status})`).join('\n')
+          : '- Target platform dimensions, aspect ratios, and duration specs remain To be confirmed.';
+    } else if (id.includes('export') || id.includes('source')) {
+      content =
+        input.analysis.deliverables
+          .map(
+            (d) =>
+              `- **[${d.id}] ${d.name}:** Export Format = ${d.output_format}; Editable Source File = ${d.editable_source_file}`
+          )
+          .join('\n') || '- Export formats and editable source file handoff remain To be confirmed.';
+    } else if (id.includes('creative') || id.includes('direction') || id.includes('editing') || id.includes('brand')) {
+      const styleLines = input.analysis.subjective_terms.map(
+        (s) => `- Subjective term to clarify: **"${s.term}"** — ${s.reason}`
+      );
+      content =
+        styleLines.length > 0
+          ? styleLines.join('\n')
+          : '- Confirm visual style references, brand colors, typography, and tone before production.';
+    } else {
+      content = [
+        `Category: **${catDef?.label ?? input.analysis.primary_category}**`,
+        `Workstreams: **${input.analysis.workstreams.map((w) => w.label).join(', ')}**`,
+        `Quote Readiness: **${input.analysis.quote_readiness.score}/100 (${input.analysis.quote_readiness.band})**`,
+        `Confirmed Inputs: ${clientConfirmed.length > 0 ? clientConfirmed.join('; ') : 'None confirmed yet.'}`,
+        `Open Questions: ${missingDecisions.length} pending human clarification.`,
+      ].join('\n');
+    }
+    return { id: sec.id, title: sec.title, content };
+  });
 
   const infoClasses = {
     client_confirmed: clientConfirmed,

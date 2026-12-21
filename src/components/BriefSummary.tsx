@@ -144,6 +144,53 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
           </p>
         </div>
       </div>
+
+      {brief.decision_2_signals && (
+        <div
+          className="mt-4 rounded-[10px] border p-3"
+          style={{
+            borderColor: 'var(--color-border)',
+            background: 'var(--color-canvas)',
+          }}
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold uppercase tracking-wider text-[#526074]">
+              Decision Gate · {brief.decision_2_signals.model}
+            </span>
+            <span className="font-mono text-[#526074]">
+              choice: {brief.decision_2_signals.project_type} (
+              {Math.round(brief.decision_2_signals.project_type_confidence * 100)}%) ·{' '}
+              {brief.decision_2_signals.duration_ms}ms
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+            {[
+              { label: 'P(budget)', value: brief.decision_2_signals.p_clear_budget, goodHigh: true },
+              { label: 'P(deadline)', value: brief.decision_2_signals.p_hard_deadline, goodHigh: true },
+              { label: 'P(audience)', value: brief.decision_2_signals.p_target_audience, goodHigh: true },
+              { label: 'P(deliverables)', value: brief.decision_2_signals.p_deliverables, goodHigh: true },
+              { label: 'P(vague)', value: brief.decision_2_signals.p_vague_adjectives, goodHigh: false },
+              { label: 'P(injection)', value: brief.decision_2_signals.p_prompt_injection, goodHigh: false },
+            ].map((sig) => {
+              const pct = Math.round(sig.value * 100);
+              const alert = sig.goodHigh ? pct < 40 : pct >= 50;
+              return (
+                <span
+                  key={sig.label}
+                  className="rounded-md border px-2 py-0.5 tabular-nums"
+                  style={{
+                    borderColor: alert ? '#e6cfa3' : '#b6dfd2',
+                    background: alert ? 'var(--color-unclear-soft)' : 'var(--color-confirmed-soft)',
+                    color: alert ? 'var(--color-unclear)' : 'var(--color-confirmed)',
+                  }}
+                >
+                  {sig.label}={pct}%
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

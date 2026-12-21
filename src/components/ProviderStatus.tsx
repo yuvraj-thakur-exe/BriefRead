@@ -12,7 +12,7 @@ interface HealthSnapshot {
     fallback_allowed: boolean;
   };
   providers: {
-    gemini: { configured: boolean; model: string | null };
+    gemini: { configured: boolean; model: string | null; decision_model?: string | null };
     groq: { configured: boolean; model: string | null };
   };
 }
@@ -112,8 +112,14 @@ export function ProviderStatus() {
       ) : (
         <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       )}
-      <span className="max-w-[220px] truncate">
-        {info.configured ? `${label}: ${info.model}` : `${label}: API key not set`}
+      <span className="max-w-[260px] truncate">
+        {info.configured
+          ? `${label}: ${info.model}${
+              provider === 'gemini' && health.providers.gemini.decision_model
+                ? ' + decision-2'
+                : ''
+            }`
+          : `${label}: API key not set`}
       </span>
     </button>
   );

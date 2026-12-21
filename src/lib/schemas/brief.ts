@@ -217,11 +217,27 @@ export const ModelExtractionOutputSchema = z.object({
 });
 export type ModelExtractionOutput = z.infer<typeof ModelExtractionOutputSchema>;
 
+export const Decision2SignalsSchema = z.object({
+  model: z.string().min(1).max(120),
+  duration_ms: z.number().int().min(0),
+  project_type: ProjectTypeSchema,
+  project_type_confidence: z.number().min(0).max(1),
+  project_type_probabilities: z.record(z.string(), z.number()).optional(),
+  p_clear_budget: z.number().min(0).max(1),
+  p_hard_deadline: z.number().min(0).max(1),
+  p_target_audience: z.number().min(0).max(1),
+  p_deliverables: z.number().min(0).max(1),
+  p_vague_adjectives: z.number().min(0).max(1),
+  p_prompt_injection: z.number().min(0).max(1),
+});
+export type Decision2Signals = z.infer<typeof Decision2SignalsSchema>;
+
 export const BriefResponseSchema = z.object({
   schema_version: z.literal(SCHEMA_VERSION),
   request_id: z.string().min(1).max(120),
   original_request: z.string().min(1).max(MAX_REQUEST_CHARS),
   decision_gate: DecisionGateSchema,
+  decision_2_signals: Decision2SignalsSchema.optional(),
   confirmed_items: z.array(ConfirmedItemSchema),
   unclear_items: z.array(UnclearItemSchema),
   missing_decisions: z.array(MissingDecisionSchema),
@@ -267,6 +283,7 @@ export const DecideResponseSchema = z.object({
   character_count: z.number().int().min(0),
   word_count: z.number().int().min(0),
   fingerprint_sha256: z.string().min(1),
+  decision_2_signals: Decision2SignalsSchema.optional(),
 });
 export type DecideResponse = z.infer<typeof DecideResponseSchema>;
 

@@ -18,6 +18,7 @@ import {
 } from '@/lib/ai/prompt';
 import { routeStructuredGeneration, type RouterOptions } from '@/lib/ai/router';
 import { logOperationalEvent } from '@/lib/ai/logger';
+import { evaluateDecision2 } from '@/lib/ai/decision-gate';
 
 export function createRequestId(): string {
   return `req_${crypto.randomBytes(6).toString('hex')}`;
@@ -85,20 +86,32 @@ export async function executeExtraction(
   const userPrompt = buildExtractionUserPrompt(originalRequest, reqOptions?.project_context);
 
   let routed;
+  let decision2Signals = null;
+  const runDecision2 = !options.routerOptions?.providers?.fake;
+
   try {
-    routed = await routeStructuredGeneration(
-      {
-        systemPrompt: EXTRACTION_SYSTEM_PROMPT,
-        userPrompt,
-        signal: options.signal,
-        attachments: options.attachments,
-      },
-      {
-        preferredProvider: reqOptions?.preferred_provider,
-        allowCloudFallback: reqOptions?.allow_cloud_fallback,
-        ...options.routerOptions,
-      }
-    );
+    const decisionPromise = runDecision2
+      ? evaluateDecision2(originalRequest, { timeoutMs: 8_000, signal: options.signal })
+      : Promise.resolve(null);
+
+    const [genResult, decisionResult] = await Promise.all([
+      routeStructuredGeneration(
+        {
+          systemPrompt: EXTRACTION_SYSTEM_PROMPT,
+          userPrompt,
+          signal: options.signal,
+          attachments: options.attachments,
+        },
+        {
+          preferredProvider: reqOptions?.preferred_provider,
+          allowCloudFallback: reqOptions?.allow_cloud_fallback,
+          ...options.routerOptions,
+        }
+      ),
+      decisionPromise,
+    ]);
+    routed = genResult;
+    decision2Signals = decisionResult;
   } catch (err) {
     const safeErr =
       err instanceof BriefReadyError
@@ -171,11 +184,24 @@ export async function executeExtraction(
       : false,
   };
 
+  const riskAlerts = [...validatedModelOutput.data.risk_alerts];
+  if (decision2Signals && decision2Signals.p_prompt_injection >= 0.7) {
+    riskAlerts.unshift({
+      id: 'r_decision2_injection',
+      title: 'Possible prompt-injection content detected',
+      severity: 'high',
+      reason: `gemini-decision-2 flagged elevated instruction-override risk (P=${Math.round(
+        decision2Signals.p_prompt_injection * 100
+      )}%). All client text was treated as untrusted data.`,
+    });
+  }
+
   const response: BriefResponse = {
     schema_version: SCHEMA_VERSION,
     request_id: requestId,
     original_request: originalRequest,
     decision_gate: decisionGate,
+    ...(decision2Signals ? { decision_2_signals: decision2Signals } : {}),
     confirmed_items: verified.confirmed_items,
     unclear_items: verified.unclear_items,
     missing_decisions: validatedModelOutput.data.missing_decisions.map((m) => ({
@@ -184,7 +210,7 @@ export async function executeExtraction(
     })),
     definition_of_done: verified.definition_of_done,
     client_questions: validatedModelOutput.data.client_questions,
-    risk_alerts: validatedModelOutput.data.risk_alerts,
+    risk_alerts: riskAlerts,
     conflicts: validatedModelOutput.data.conflicts,
     validation_warnings: verified.validation_warnings,
     provider_metadata: {

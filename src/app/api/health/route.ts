@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { GeminiProvider } from '@/lib/ai/providers/gemini';
 import { GroqProvider } from '@/lib/ai/providers/groq';
 import { resolveConfiguredProviderName } from '@/lib/ai/router';
+import { isDecision2Configured, resolveDecisionModel } from '@/lib/ai/decision-gate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,7 @@ export async function GET() {
       gemini: {
         configured: gemini.isConfigured(),
         model: gemini.isConfigured() ? gemini.model : null,
+        decision_model: isDecision2Configured() ? resolveDecisionModel() : null,
       },
       groq: {
         configured: groq.isConfigured(),

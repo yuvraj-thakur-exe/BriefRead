@@ -1,10 +1,9 @@
+import { GoogleGenAI, type Part } from '@google/genai';
 import {
   BriefReadyError,
   type AIProvider,
   type ProviderGenerationInput,
   type ProviderGenerationOutput,
-  isTransientStatus,
-  parseRetryAfterMs,
 } from '@/lib/ai/types';
 
 export class GeminiProvider implements AIProvider {
@@ -14,7 +13,9 @@ export class GeminiProvider implements AIProvider {
 
   constructor(options?: { apiKey?: string; model?: string }) {
     this.apiKey = (options?.apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
-    this.model = (options?.model ?? process.env.GEMINI_EXTRACT_MODEL ?? 'gemini-3.5-flash-lite').trim();
+    this.model = (
+      options?.model ?? process.env.GEMINI_EXTRACT_MODEL ?? 'gemini-3.5-flash-lite'
+    ).trim();
   }
 
   public isConfigured(): boolean {
@@ -40,18 +41,12 @@ export class GeminiProvider implements AIProvider {
     input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        this.model
-      )}:generateContent`;
-
-      const userParts: Array<
-        | { text: string }
-        | { inlineData: { mimeType: string; data: string } }
-      > = [{ text: input.userPrompt }];
+      const ai = new GoogleGenAI({ apiKey: this.apiKey, apiVersion: 'v1beta' });
+      const parts: Part[] = [{ text: input.userPrompt }];
 
       if (input.attachments && input.attachments.length > 0) {
         for (const attachment of input.attachments) {
-          userParts.push({
+          parts.push({
             inlineData: {
               mimeType: attachment.mimeType,
               data: attachment.base64Data,
@@ -60,57 +55,19 @@ export class GeminiProvider implements AIProvider {
         }
       }
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': this.apiKey,
+      const response = await ai.models.generateContent({
+        model: this.model,
+        contents: [{ role: 'user', parts }],
+        config: {
+          systemInstruction: input.systemPrompt,
+          temperature: 0.1,
+          maxOutputTokens: 2048,
+          responseMimeType: 'application/json',
+          abortSignal: controller.signal,
         },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: input.systemPrompt }] },
-          contents: [{ role: 'user', parts: userParts }],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 2048,
-            responseMimeType: 'application/json',
-          },
-        }),
       });
 
-      if (!response.ok) {
-        const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
-        if (response.status === 429) {
-          throw new BriefReadyError({
-            code: 'RATE_LIMITED',
-            message: 'Gemini rate limit reached. Please wait before retrying.',
-            status: 429,
-            retryable: true,
-            retryAfterMs,
-          });
-        }
-        if (isTransientStatus(response.status)) {
-          throw new BriefReadyError({
-            code: 'AI_PROVIDER_UNAVAILABLE',
-            message: 'Gemini service is temporarily unavailable. Your original request is preserved.',
-            status: 503,
-            retryable: true,
-            retryAfterMs,
-          });
-        }
-        throw new BriefReadyError({
-          code: 'AI_PROVIDER_REJECTED',
-          message: 'Gemini rejected the request. Check server configuration and quota.',
-          status: 502,
-          retryable: false,
-        });
-      }
-
-      const data = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
+      const text = response.text;
       if (typeof text !== 'string' || text.trim().length === 0) {
         throw new BriefReadyError({
           code: 'MODEL_OUTPUT_INVALID',
@@ -134,6 +91,28 @@ export class GeminiProvider implements AIProvider {
           message: 'Gemini timed out before completing analysis. Your original request is preserved.',
           status: 504,
           retryable: true,
+        });
+      }
+
+      const status =
+        typeof (error as { status?: unknown })?.status === 'number'
+          ? (error as { status: number }).status
+          : 503;
+
+      if (status === 429) {
+        throw new BriefReadyError({
+          code: 'RATE_LIMITED',
+          message: 'Gemini rate limit reached. Please wait before retrying.',
+          status: 429,
+          retryable: true,
+        });
+      }
+      if (status === 400 || status === 401 || status === 403 || status === 404) {
+        throw new BriefReadyError({
+          code: 'AI_PROVIDER_REJECTED',
+          message: 'Gemini rejected the request. Check server API key and model configuration.',
+          status: 502,
+          retryable: false,
         });
       }
       throw new BriefReadyError({

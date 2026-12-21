@@ -4,19 +4,16 @@
 
 | Date | Command / test | Result | Evidence / notes |
 |---|---|---|---|
-| 2026-12-21 | `gdrive readonly ls` & download | PASS | Synced `BriefReady_UnityCode_Round1_Proposal.pdf` (10 pages) and `BriefReady_UnityCode_Pitch_Deck-1.pptx` (15 slides) into `source/`. |
-| 2026-12-21 | Ollama removal check (`src/`, `tests/`, `.env.example`, `.env.local`) | PASS | Zero Ollama references remain in runtime app code or config (Ollama kept outside app for local dev/Antigravity only). |
-| 2026-12-21 | `npm run lint` (ESLint 9 flat config) | PASS | 0 errors, 0 warnings. |
-| 2026-12-21 | `npm run typecheck` (`tsc --noEmit`) | PASS | 0 errors in strict mode (`noUncheckedIndexedAccess`). |
-| 2026-12-21 | `npm run test` (Vitest 5.1.2) | PASS | 3 test files, 21/21 passed (normalization, SHA-256 key, local pre-check, quote verifier exact/normalized/empty/invented/partial/numeric overreach, DoD pruning, `/api/extract` orchestrator, invalid JSON, oversized request, log privacy, cross-provider fallback gate, bounded retries, 429 cooldown, Markdown export & question ordering). |
-| 2026-12-21 | `npm run build` (`next build` Turbopack) | PASS | Clean production build: `/`, `/_not-found`, `/api/decide`, `/api/extract`, `/api/health`, `/api/studio`, `/icon.svg`. |
-| 2026-12-21 | Live API check (`GET /api/health`, `POST /api/decide`, `POST /api/studio`) | PASS | `/api/health` returned `configured_provider: "gemini"` with no Ollama fields; `/api/decide` returned deterministic hints + SHA-256 hash; `/api/studio` returned `503`. |
-| 2026-12-21 | Browser QA round 2 (`1440x900` + `390x844`) | PASS | `Gemini: API key not set` badge (zero Ollama/qwen in DOM), `/icon.svg` `200`, zero `Permissions-Policy` warnings, `Possible gaps` pill chips wrap cleanly, zero horizontal overflow at `390px`, recoverable `503 AI_PROVIDER_UNAVAILABLE` preserves pasted request. |
-| 2026-12-21 | Attachments + `Copy Brief Prompt` (`npm run test`, `curl` multipart PDF, Browser QA round 3) | PASS | `28/28` tests passing including real `unpdf` PDF extraction on `source/BriefReady_Round_1_Plan_and_Architecture.pdf`, image base64 payload, Groq `422` multimodal guard, and `generateBriefReadyPrompt`. Real multipart PDF upload to `POST /api/extract` parsed cleanly (`503 AI_PROVIDER_UNAVAILABLE` with no key set). Browser QA (`1440x900` + `390x844`): **0 console errors/warnings**, all requests `200`/`304`, zero horizontal overflow. |
+| 2026-12-21 | Secret scan (`src/`, `tests/`, `docs/`, `memory/`, `README.md`, `.env.example`) | PASS | Zero API key leaks in tracked files; `.env.local` gitignored. |
+| 2026-12-21 | `npm run lint` / `npm run typecheck` / `npm run build` | PASS | 0 ESLint errors/warnings, 0 TS errors, clean Next.js 16.5.3 Turbopack build. |
+| 2026-12-21 | `npm run test` (Vitest 5.1.2) | PASS | 5 test files, 30/30 tests passing (including `decision-gate.test.ts`, real PDF `unpdf` extraction, quote verifier, extraction orchestrator, log privacy, retries/cooldown, and `generateBriefReadyPrompt`). |
+| 2026-12-21 | Live `GET /api/health` & `POST /api/decide` | PASS | `gemini-decision-2` returned calibrated `noul`/`choice` probabilities in 434ms (`website` 98%, `P(vague)=99%`, `P(budget)=1%`). |
+| 2026-12-21 | Live `POST /api/extract` (prompt injection) | PASS | `P(injection)=0.992`; flagged high-severity risk alert; zero fabricated budget/testimonials (`2449ms`). |
+| 2026-12-21 | Live `POST /api/extract` (3-page PDF multipart upload) | PASS | `HTTP 200` in `3028ms` (`gemini-decision-2`: `360ms`); verified exact/normalized spans against extracted PDF text, `0` validation warnings. |
+| 2026-12-21 | Live Browser QA (`1440x900` + `390x844`) | PASS | **0 console errors/warnings**, green `Gemini: gemini-3.5-flash-lite + decision-2` badge, full dual-pane brief + Decision 2 pills + interactive overlapping highlight check + zero horizontal overflow at `390px` + zero key leak in DOM/network. |
 
 ## Open risks
 
-- Add `GEMINI_API_KEY` (or `AI_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL`) in `.env.local` to run live AI extraction and verify real model JSON adherence across all 6 sample requests.
-- Official Unity Code judging rubric, submission deadline, and deployment target remain unstated.
+- Rotate the Gemini API key pasted in chat/screenshot before public sharing or submission.
+- Minor non-blocking UI polish noted: wrap `Export Brief & Prompt` onto 1 row on 1440px, tighten mobile sticky header height on 390px, non-breaking `10\u00a0MB` in attachment hint.
 - Quote substring matching guarantees verbatim presence, not complete semantic entailment.
-- Phase 2 (Change-Order Mode), Phase 3 (three-shell Preview Studio), and Phase 4 (Monaco/VFS) remain deferred behind feature flags.

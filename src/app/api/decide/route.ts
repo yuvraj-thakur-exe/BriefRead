@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { ExtractRequestSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { runLocalDecide } from '@/lib/domain/precheck';
 import { createRequestId } from '@/lib/ai/extract-service';
+import { evaluateDecision2 } from '@/lib/ai/decision-gate';
 
 export const runtime = 'nodejs';
 
@@ -61,5 +62,13 @@ export async function POST(request: Request) {
   }
 
   const result = await runLocalDecide(parsed.data.original_request);
-  return NextResponse.json(result);
+  const decision2Signals = await evaluateDecision2(parsed.data.original_request, {
+    timeoutMs: 6_000,
+    signal: request.signal,
+  });
+
+  return NextResponse.json({
+    ...result,
+    ...(decision2Signals ? { decision_2_signals: decision2Signals } : {}),
+  });
 }

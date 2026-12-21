@@ -5,7 +5,7 @@
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
 **Live Firebase Spark URL:** `https://briefready-unitycode.web.app`  
 **Server API Backend:** `https://briefread-api.vercel.app`  
-**Status:** Phase 5 Full-Stack Upgrade implemented, verified locally (`73/73` Vitest passing, `0` lint/TS errors, clean Next.js & static Firebase builds), and verified live in Chrome (`0` console errors/warnings at `https://briefready-unitycode.web.app`). Pending live env provisioning (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, `SUPABASE_*`, `MONGODB_URI`, optional `UPSTASH_REDIS_*`).
+**Status:** BriefReady V2.1 (Phase 6 Decision Gate + 30-Section Prompt Generator + Universal V2 + Permanent Object Storage Adapters + Unified LLM Analysis Pipeline) implemented and verified locally (`85/85` Vitest passing, `0` lint/TS errors, clean Next.js server & Firebase static builds). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), and object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`) env provisioning.
 
 ## Implemented & Verified
 
@@ -20,7 +20,18 @@
   - `src/components/AgentPromptView.tsx`: 11-section PRD/Architecture/Workflows/API/DB/LB/Frontend/Cloud/Security pack with 1-Click Copy, `MASTER_IDE_PROMPT.md`, and `fflate` multi-file `.zip` download.
 - **Freelancer & Client UX Polish:**
   - Labelled `Analyze Request` CTA, visible inline attachment limits, `Session Drafts (Memory)` clarity, `BriefSummary` honest Quote Readiness explanation, Evidence Search/Filter bar, mobile responsive drawer/grids, and live `429` cooldown banner in `Workspace.tsx`.
-- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**13 test files, 73/73 passing**), `npm run build` (`0` errors), `npm run build:firebase` (`out/` export clean of secrets), and live Chrome QA (`1440x900` + `390x844`: `GET /api/health` 200, `POST /api/extract` 200 via `gemini-3-flash-preview` automatic fallback, `POST /api/ai/generate-prompt` 200 rendering all 11 blueprint files, `0` console errors/warnings).
+- **Phase 6 Decision Gate + 30-Section LLM Prompt Generator (`ANALYZE → DECIDE → APPROVE → GENERATE → VALIDATE → EXPORT`):**
+  - Dedicated routes `/briefs/[briefId]/decisions`, `/briefs/[briefId]/generate`, and `/briefs/[briefId]/prompt` with 5-step `WorkflowHeader`, conflict resolution, missing decision cards, unclear-term clarification, custom user-added requirements, explicit bulk approval (blocking items with unresolved linked decisions), prompt invalidation on decision change, 5 prompt generation modes, second-stage 10-check validator, version comparison, single-section regeneration, Markdown download, and print-to-PDF.
+  - Persistent backend service (`src/services/decision-workflow.service.ts`), 4 REST APIs (`/api/briefs/[briefId]/{decisions,requirements,prompts,prompts/generate}`), Supabase migration `004_decision_workflow.sql`, and MongoDB schema/index specs for all 7 collections (`scripts/mongo/indexes.ts`).
+- **BriefReady V2 — Universal Freelancer Project Intelligence Engine (`/freelancer`):**
+  - Service Category Registry (`src/lib/domain/service-registry.ts`): 10 primary categories + dynamic runtime registration (`registerServiceCategory`), structured domain fields, weighted Quote Readiness 2.0 anti-inflation scoring, production workflow templates, and category-adapted prompt schemas.
+  - Universal Engine (`src/lib/domain/universal-engine.ts`): multi-workstream classification + cross-workstream dependencies, verbatim deliverable extraction (`To be confirmed` when unstated), creative/software Scope Change-Order comparator (zero invented pricing), 9×4 draft-only client communication generator, and 9-class separated production prompt spec.
+  - 5 API routes (`/api/universal/{analyze,change-order,communication,prompt,assets}`) + interactive dashboard (`src/components/universal/UniversalWorkspace.tsx`) linked from the main sidebar.
+- **BriefReady V2.1 — Permanent Storage Adapters & Unified LLM Analysis:**
+  - Storage layer (`src/lib/storage/{adapter.ts,media-validator.ts}`): pure Node `crypto` SigV4 R2/S3 & Firebase Storage GCS V4 signed URL adapters, magic-byte sniffing, SVG XSS / executable blocking, safe UUID object keys, configurable size limits.
+  - Persistent asset & analysis service (`src/services/universal-persistence.service.ts`, `supabase/migrations/005_universal_v21.sql`, MongoDB `project_assets` & `universal_analyses` validators/indexes): `/api/universal/assets/{upload-intent,complete,[assetId],[assetId]/analyze}` with honest `analysis_status` (`uploaded`, `pending_analysis`, `analyzing`, `analyzed`, `failed`, `skipped`).
+  - Unified LLM analysis pipeline (`src/lib/ai/universal-analysis-service.ts`): reuses `routeStructuredGeneration`, exact quote verification, clamps LLM away from `human_approved`, caches by `source_sha256`, invalidates on source edit, and clearly labels `heuristic_fallback` when LLM is unavailable.
+- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**16 test files, 85/85 passing**, including 14 asset tests + 14 LLM tests + `TEST A–G` + RK Mega Store `TEST 1–14`), `npm run build` (`0` errors), and `npm run build:firebase` (`out/` export clean, includes `/freelancer`).
 
 ## Deployment Notes
 

@@ -6,6 +6,7 @@ const rootDir = process.cwd();
 const tmpDir = path.join(rootDir, '.firebase-export-tmp');
 const outDir = path.join(rootDir, 'out');
 const apiPrefix = path.join(rootDir, 'src', 'app', 'api');
+const dynamicBriefsPrefix = path.join(rootDir, 'src', 'app', 'briefs');
 
 const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? '').trim();
 if (!apiBaseUrl) {
@@ -59,7 +60,18 @@ try {
     recursive: true,
     filter: (srcPath) => {
       const normalized = path.resolve(srcPath);
-      return normalized !== apiPrefix && !normalized.startsWith(`${apiPrefix}${path.sep}`);
+      if (normalized === apiPrefix || normalized.startsWith(`${apiPrefix}${path.sep}`)) {
+        return false;
+      }
+      // Exclude dynamic SSR brief routes during static Firebase Spark export;
+      // they run natively on Next.js server / Vercel deployments.
+      if (
+        normalized === dynamicBriefsPrefix ||
+        normalized.startsWith(`${dynamicBriefsPrefix}${path.sep}`)
+      ) {
+        return false;
+      }
+      return true;
     },
   });
 

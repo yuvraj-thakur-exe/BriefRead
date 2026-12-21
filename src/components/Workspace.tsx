@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   FileCheck2,
   Plus,
   Split,
+  GitBranch,
   FileSearch,
   ListChecks,
   MessageSquareText,
@@ -662,6 +664,35 @@ export function Workspace() {
             </div>
           ))}
 
+          <div className="mt-4">
+            {sidebarOpen && (
+              <p
+                className="px-2 py-1 text-[12px] font-normal uppercase leading-[18px] tracking-[0.4px]"
+                style={{ color: '#575757' }}
+              >
+                UNIVERSAL V2
+              </p>
+            )}
+            <Link
+              href="/freelancer"
+              title={!sidebarOpen ? 'Freelancer Studio V2' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
+              }`}
+              style={{ color: '#8ab4f8' }}
+            >
+              <span className="flex items-center gap-2">
+                <LayoutGrid className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {sidebarOpen && <span className="truncate">Freelancer Studio</span>}
+              </span>
+              {sidebarOpen && (
+                <span className="rounded-full px-1.5 font-mono text-[10px]" style={{ color: '#8ab4f8' }}>
+                  V2
+                </span>
+              )}
+            </Link>
+          </div>
+
           {/* Saved Briefs Section */}
           {sidebarOpen && (
             <div className="mt-4">
@@ -1272,6 +1303,14 @@ export function Workspace() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/briefs/${encodeURIComponent(activeBriefId ?? brief.request_id)}/decisions`}
+                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
+                      style={{ background: 'var(--color-primary-solid)' }}
+                    >
+                      <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                      Decision Gate
+                    </Link>
                     <SaveBriefPopover
                       brief={brief}
                       auditEvents={auditLog}

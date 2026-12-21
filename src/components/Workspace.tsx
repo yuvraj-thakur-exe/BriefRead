@@ -65,6 +65,7 @@ import { ChangeOrderView } from '@/components/ChangeOrderView';
 import { AgentPromptView } from '@/components/AgentPromptView';
 import { AnalyzingStudioView } from '@/components/AnalyzingStudioView';
 import { BriefSummary } from '@/components/BriefSummary';
+import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
 import { SourceViewer } from '@/components/SourceViewer';
 import { ValidationNotice } from '@/components/ValidationNotice';
 import {
@@ -788,13 +789,14 @@ export function Workspace() {
                   onClick={() =>
                     setAuthModalOpen(
                       true,
-                      'Sign in to browse saved workspace briefs and collaborate with your team.'
+                      'Sign in with Google to save briefs and collaborate with your team.'
                     )
                   }
-                  className="mx-1 mt-1 flex w-[calc(100%-8px)] items-center justify-center rounded-xl border border-dashed px-2.5 py-2 text-center text-[11px] transition-colors hover:bg-white/[0.04]"
-                  style={{ borderColor: '#333333', color: '#8c8c8c' }}
+                  className="mx-1 mt-1 flex w-[calc(100%-8px)] items-center justify-center gap-2 rounded-xl border px-2.5 py-2 text-center text-[11px] font-medium transition-colors hover:bg-white/[0.06]"
+                  style={{ borderColor: '#333333', background: '#1f1f1f', color: '#e5e7eb' }}
                 >
-                  Transient mode · Sign in to save
+                  <GoogleBrandIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>Sign in with Google</span>
                 </button>
               ) : isLoadingBriefs ? (
                 <p className="px-2 py-1 text-[11px]" style={{ color: '#787e87' }}>

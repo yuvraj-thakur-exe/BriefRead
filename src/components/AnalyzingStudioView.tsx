@@ -77,24 +77,51 @@ interface AnalyzingStudioViewProps {
 
 const TIPS_CAROUSEL = [
   {
-    id: 'threejs',
-    title: 'Three.js 3D scenes',
+    id: 'quote-verification',
+    category: 'Evidence Engine',
+    title: 'Zero-assumption quote checks',
     description:
-      'Render interactive 3D models and scenes using Three.js with studio PBR rendering, procedural assets, and zero-occlusion controls.',
-    iconType: 'sparkle' as const,
+      'Every confirmed item is deterministically verified against exact quotes from your client brief so unstated assumptions never slip into scope.',
+    iconType: 'shield' as const,
   },
   {
     id: 'deep-research',
+    category: 'Research',
     title: 'Run deep research',
     description:
-      'Give your app an autonomous research assistant that investigates complex questions across the web and compiles structured, cited...',
+      'Investigate competitors, stack trade-offs, and technical feasibility with PII automatically stripped before querying external sources.',
     iconType: 'sparkle' as const,
   },
   {
-    id: 'editable-layers',
-    title: 'Create editable layers',
+    id: 'decision-gate',
+    category: 'Governance',
+    title: 'Resolve conflicts in Decision Gate',
     description:
-      'Generate layered SVGs with live editable text and grouped elements using Nano Banana 3, ready to edit in-app or export to Figma...',
+      'Turn contradictions, missing payment or delivery choices, and vague adjectives into explicit human-approved decisions with full audit history.',
+    iconType: 'layers' as const,
+  },
+  {
+    id: 'prompt-blueprint',
+    category: 'Blueprint',
+    title: 'Compile 30-section blueprints',
+    description:
+      'Generate structured, validated implementation prompts and 11-file IDE packs tied strictly to approved requirements and source IDs.',
+    iconType: 'sparkle' as const,
+  },
+  {
+    id: 'change-order',
+    category: 'Scope Guard',
+    title: 'Lock baselines & catch scope creep',
+    description:
+      'Compare later client messages against your locked baseline to surface added deliverables and quantity deltas with zero invented pricing.',
+    iconType: 'shield' as const,
+  },
+  {
+    id: 'universal-modes',
+    category: 'Universal V2',
+    title: 'Scope multi-service packages',
+    description:
+      'Split mixed requests across video editing, YouTube thumbnails, graphic design, branding, and web development with tailored checklists.',
     iconType: 'layers' as const,
   },
 ];
@@ -165,6 +192,41 @@ function RainbowLayersSvg({ className = 'h-12 w-12' }: { className?: string }) {
       />
     </svg>
   );
+}
+
+function RainbowShieldSvg({ className = 'h-12 w-12' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="br-rainbow-shield" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#34d399" />
+          <stop offset="45%" stopColor="#3b82f6" />
+          <stop offset="100%" stopColor="#a855f7" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M32 8L50 15V31C50 43.2 42.3 51.8 32 56C21.7 51.8 14 43.2 14 31V15L32 8Z"
+        stroke="url(#br-rainbow-shield)"
+        strokeWidth="3"
+        strokeLinejoin="round"
+        fill="url(#br-rainbow-shield)"
+        fillOpacity="0.14"
+      />
+      <path
+        d="M24 32L29.5 37.5L41 26"
+        stroke="url(#br-rainbow-shield)"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TipCardIcon({ iconType, className }: { iconType: 'sparkle' | 'layers' | 'shield'; className?: string }) {
+  if (iconType === 'shield') return <RainbowShieldSvg className={className} />;
+  if (iconType === 'layers') return <RainbowLayersSvg className={className} />;
+  return <RainbowSparkleSvg className={className} />;
 }
 
 function HighlightedCode({ content, language }: { content: string; language: VirtualFile['language'] }) {
@@ -242,7 +304,6 @@ export function AnalyzingStudioView({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('preview');
   const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('desktop');
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showTipsOverlay, setShowTipsOverlay] = useState(false);
   const [refreshPulse, setRefreshPulse] = useState(false);
   const [settingsPopoverOpen, setSettingsPopoverOpen] = useState(false);
   const [copiedState, setCopiedState] = useState<'none' | 'share' | 'code'>('none');
@@ -371,13 +432,15 @@ export function AnalyzingStudioView({
     return () => window.clearInterval(t);
   }, [isAnalyzing]);
 
+  const isBusy = isAnalyzing || isFollowupThinking;
+
   useEffect(() => {
-    if (brief || !isAnalyzing) return;
+    if (!isBusy) return;
     const carousel = window.setInterval(() => {
       setActiveTipIndex((idx) => (idx + 1) % TIPS_CAROUSEL.length);
-    }, 5000);
+    }, 4500);
     return () => window.clearInterval(carousel);
-  }, [brief, isAnalyzing]);
+  }, [isBusy]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -397,7 +460,8 @@ export function AnalyzingStudioView({
   const centerTip = TIPS_CAROUSEL[activeTipIndex]!;
   const rightTip = TIPS_CAROUSEL[(activeTipIndex + 1) % TIPS_CAROUSEL.length]!;
 
-  const showCarousel = isAnalyzing || !brief || showTipsOverlay;
+  // Show the tips carousel ONLY while loading, building, analyzing, or applying changes.
+  const showCarousel = isBusy || !brief;
 
   const handleCopy = (kind: 'share' | 'code', text: string) => {
     void navigator.clipboard.writeText(text);
@@ -515,6 +579,7 @@ export function AnalyzingStudioView({
               name="studio_project_title"
               aria-label="Edit project title"
               autoFocus
+              onFocus={(e) => e.currentTarget.select()}
               value={projectTitle}
               onChange={(e) => setProjectTitle(e.target.value)}
               onBlur={() => setIsEditingTitle(false)}
@@ -627,20 +692,12 @@ export function AnalyzingStudioView({
                       {modelTier}
                     </span>
                   </div>
-                  <label className="flex cursor-pointer items-center justify-between pt-1">
-                    <span>Show tips carousel</span>
-                    <input
-                      id="studio-show-tips-toggle"
-                      name="studio_show_tips_toggle"
-                      type="checkbox"
-                      checked={showTipsOverlay}
-                      onChange={(e) => {
-                        setShowTipsOverlay(e.target.checked);
-                        setActiveTab('preview');
-                      }}
-                      className="accent-[#8ab4f8]"
-                    />
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <span>Status</span>
+                    <span className="font-mono" style={{ color: isBusy ? '#8ab4f8' : '#34d399' }}>
+                      {isBusy ? 'Building...' : brief ? 'Ready' : 'Idle'}
+                    </span>
+                  </div>
                   {onOpenSettings && (
                     <button
                       type="button"
@@ -1053,30 +1110,45 @@ export function AnalyzingStudioView({
               >
                 {showCarousel ? (
                   <div className="my-auto flex w-full max-w-5xl flex-col items-center">
-                    <p className="text-xs" style={{ color: '#9ca3af' }}>
-                      {isAnalyzing ? 'Waiting for content' : 'Preview tips'}
-                    </p>
+                    <div className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px]" style={{ borderColor: '#2a2a2a', background: '#1a1a1a', color: '#9ca3af' }}>
+                      <Loader2 className="h-3 w-3 animate-spin" style={{ color: '#8ab4f8' }} aria-hidden="true" />
+                      <span>
+                        {isFollowupThinking
+                          ? 'Applying changes to your brief...'
+                          : isAnalyzing
+                            ? `${PIPELINE_STAGES[activeStageIndex]} (${elapsedSeconds}s)`
+                            : 'Waiting for content'}
+                      </span>
+                    </div>
                     <h2
-                      className="mt-1.5 text-center text-xl font-semibold tracking-tight sm:text-2xl"
+                      className="mt-3 text-center text-xl font-semibold tracking-tight sm:text-2xl"
                       style={{ color: '#ffffff' }}
                     >
                       Enjoy these tips while you wait
                     </h2>
+                    <div className="mt-4 h-1 w-48 overflow-hidden rounded-full" style={{ background: '#242424' }}>
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(18, Math.round(((activeStageIndex + 1) / PIPELINE_STAGES.length) * 100))}%`,
+                          background: 'linear-gradient(90deg, #3b82f6, #8b5cf6, #34d399)',
+                        }}
+                      />
+                    </div>
 
-                    <div className="relative mt-10 flex w-full items-center justify-center">
+                    <div className="relative mt-9 flex w-full items-center justify-center">
                       {/* Left Blurred Card */}
                       <div
-                        className="hidden h-[290px] w-[240px] shrink-0 -mr-4 flex-col items-center justify-center rounded-2xl border p-6 text-center opacity-40 blur-[1px] transition-all duration-300 lg:flex"
+                        className="hidden h-[300px] w-[240px] shrink-0 -mr-4 flex-col items-center justify-center rounded-2xl border p-6 text-center opacity-40 blur-[1px] transition-all duration-300 lg:flex"
                         style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
                         aria-hidden="true"
                       >
-                        <div className="mb-5">
-                          {leftTip.iconType === 'sparkle' ? (
-                            <RainbowSparkleSvg className="h-12 w-12" />
-                          ) : (
-                            <RainbowLayersSvg className="h-12 w-12" />
-                          )}
+                        <div className="mb-4">
+                          <TipCardIcon iconType={leftTip.iconType} className="h-12 w-12" />
                         </div>
+                        <span className="mb-1.5 text-[10px] font-medium uppercase tracking-wider" style={{ color: '#9ca3af' }}>
+                          {leftTip.category}
+                        </span>
                         <p className="text-sm font-semibold" style={{ color: '#ffffff' }}>
                           {leftTip.title}
                         </p>
@@ -1098,16 +1170,15 @@ export function AnalyzingStudioView({
 
                       {/* Center Active Card */}
                       <div
-                        className="z-10 flex h-[310px] w-full max-w-[290px] shrink-0 flex-col items-center justify-center rounded-2xl border p-7 text-center shadow-2xl transition-all duration-300"
-                        style={{ borderColor: '#2f2f2f', background: '#242424' }}
+                        className="z-10 flex h-[320px] w-full max-w-[300px] shrink-0 flex-col items-center justify-center rounded-2xl border p-7 text-center shadow-2xl transition-all duration-300"
+                        style={{ borderColor: '#323232', background: '#242424' }}
                       >
-                        <div className="mb-6">
-                          {centerTip.iconType === 'sparkle' ? (
-                            <RainbowSparkleSvg className="h-14 w-14" />
-                          ) : (
-                            <RainbowLayersSvg className="h-14 w-14" />
-                          )}
+                        <div className="mb-5">
+                          <TipCardIcon iconType={centerTip.iconType} className="h-14 w-14" />
                         </div>
+                        <span className="mb-2 rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider" style={{ borderColor: '#3a3a3a', color: '#8ab4f8' }}>
+                          {centerTip.category}
+                        </span>
                         <h3 className="text-sm font-semibold" style={{ color: '#ffffff' }}>
                           {centerTip.title}
                         </h3>
@@ -1129,17 +1200,16 @@ export function AnalyzingStudioView({
 
                       {/* Right Blurred Card */}
                       <div
-                        className="hidden h-[290px] w-[240px] shrink-0 -ml-4 flex-col items-center justify-center rounded-2xl border p-6 text-center opacity-40 blur-[1px] transition-all duration-300 lg:flex"
+                        className="hidden h-[300px] w-[240px] shrink-0 -ml-4 flex-col items-center justify-center rounded-2xl border p-6 text-center opacity-40 blur-[1px] transition-all duration-300 lg:flex"
                         style={{ borderColor: '#2a2a2a', background: '#1a1a1a' }}
                         aria-hidden="true"
                       >
-                        <div className="mb-5">
-                          {rightTip.iconType === 'sparkle' ? (
-                            <RainbowSparkleSvg className="h-12 w-12" />
-                          ) : (
-                            <RainbowLayersSvg className="h-12 w-12" />
-                          )}
+                        <div className="mb-4">
+                          <TipCardIcon iconType={rightTip.iconType} className="h-12 w-12" />
                         </div>
+                        <span className="mb-1.5 text-[10px] font-medium uppercase tracking-wider" style={{ color: '#9ca3af' }}>
+                          {rightTip.category}
+                        </span>
                         <p className="text-sm font-semibold" style={{ color: '#ffffff' }}>
                           {rightTip.title}
                         </p>
@@ -1165,17 +1235,6 @@ export function AnalyzingStudioView({
                         />
                       ))}
                     </div>
-
-                    {brief && !isAnalyzing && (
-                      <button
-                        type="button"
-                        onClick={() => setShowTipsOverlay(false)}
-                        className="mt-6 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
-                        style={{ borderColor: '#2a2a2a', background: '#242424', color: '#ffffff' }}
-                      >
-                        Back to Brief Preview
-                      </button>
-                    )}
                   </div>
                 ) : (
                   /* Completed Brief Preview inside Desktop / Mobile viewport frame */
@@ -1198,14 +1257,6 @@ export function AnalyzingStudioView({
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowTipsOverlay(true)}
-                          className="rounded-full border px-3 py-1 text-xs hover:bg-white/10"
-                          style={{ borderColor: '#2a2a2a', color: '#9ca3af' }}
-                        >
-                          Show Tips Carousel
-                        </button>
                         {brief && (
                           <Link
                             href={`/briefs/${encodeURIComponent(brief.request_id)}/decisions`}

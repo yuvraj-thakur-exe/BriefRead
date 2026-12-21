@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { apiUrl } from '@/lib/api-client';
 import { AnalyzingStudioView } from '@/components/AnalyzingStudioView';
+import { VoiceMicButton } from '@/components/VoiceMicButton';
 import { BASE_SERVICE_CATEGORIES } from '@/lib/domain/service-registry';
 import type {
   CommunicationFormat,
@@ -82,6 +83,7 @@ export function UniversalWorkspace() {
   const [activeTab, setActiveTab] = useState<StudioTab>('overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   // Change order state
   const [followupText, setFollowupText] = useState(
@@ -431,19 +433,39 @@ export function UniversalWorkspace() {
             ))}
           </div>
 
-          <label htmlFor="universal-request-input" className="sr-only">
-            Client project request
-          </label>
-          <textarea
-            id="universal-request-input"
-            name="universal_request_input"
-            rows={4}
-            value={requestText}
-            onChange={(e) => setRequestText(e.target.value)}
-            placeholder="Paste any client request — YouTube thumbnails, video editing, posters, social media, branding, 3D, podcast, writing, AI automation, or web development..."
-            className="w-full rounded-xl border p-3.5 text-sm"
-            style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
-          />
+          <div className="relative">
+            <label htmlFor="universal-request-input" className="sr-only">
+              Client project request
+            </label>
+            <textarea
+              id="universal-request-input"
+              name="universal_request_input"
+              rows={4}
+              value={requestText}
+              onChange={(e) => setRequestText(e.target.value)}
+              placeholder="Paste any client request — YouTube thumbnails, video editing, posters, social media, branding, 3D, podcast, writing, AI automation, or web development..."
+              className="w-full rounded-xl border p-3.5 pr-12 text-sm"
+              style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
+            />
+            <VoiceMicButton
+              value={requestText}
+              onChange={setRequestText}
+              disabled={busy}
+              size="sm"
+              className="absolute bottom-3 right-3"
+              onStatusChange={(msg) => {
+                setVoiceNotice(msg);
+                if (msg && msg !== 'Listening... speak naturally. Sentences auto-correct when complete.') {
+                  window.setTimeout(() => setVoiceNotice(null), 2600);
+                }
+              }}
+            />
+          </div>
+          {voiceNotice && (
+            <p className="text-[11px]" style={{ color: 'var(--color-muted)' }} aria-live="polite">
+              {voiceNotice}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="md:col-span-6">

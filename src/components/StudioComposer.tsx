@@ -22,6 +22,7 @@ import {
   FileCheck2,
   ChevronDown,
 } from 'lucide-react';
+import { VoiceMicButton } from '@/components/VoiceMicButton';
 import { MAX_REQUEST_CHARS, type BriefResponse } from '@/lib/schemas/brief';
 import type { LocalPrecheckResult } from '@/lib/domain/precheck';
 import { SAMPLE_REQUESTS, type SampleRequest } from '@/lib/domain/samples';
@@ -94,6 +95,7 @@ export function StudioComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [galleryTab, setGalleryTab] = useState<'samples' | 'session'>('samples');
 
   const mergeFiles = (incoming: FileList | File[]) => {
@@ -221,6 +223,12 @@ export function StudioComposer({
           </p>
         )}
 
+        {voiceNotice && (
+          <p className="mt-2 px-2 text-[11px]" style={{ color: '#9ca3af' }} aria-live="polite">
+            {voiceNotice}
+          </p>
+        )}
+
         {/* Bottom Action Bar (18px gap below textarea) */}
         <div className="mt-[18px] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -312,6 +320,20 @@ export function StudioComposer({
               <Split className="h-4 w-4" aria-hidden="true" />
               Decision Gate
             </button>
+
+            {/* Google Web Speech Voice Typing (auto-corrects completed sentences) */}
+            <VoiceMicButton
+              value={value}
+              onChange={onChange}
+              disabled={isAnalyzing}
+              size="md"
+              onStatusChange={(msg) => {
+                setVoiceNotice(msg);
+                if (msg && msg !== 'Listening... speak naturally. Sentences auto-correct when complete.') {
+                  window.setTimeout(() => setVoiceNotice(null), 2600);
+                }
+              }}
+            />
 
             {/* Primary Submit Pill with visible accessible text label */}
             <button

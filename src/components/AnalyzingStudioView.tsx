@@ -24,7 +24,6 @@ import {
   History,
   Loader2,
   Maximize2,
-  Mic,
   Minimize2,
   Monitor,
   Pencil,
@@ -41,6 +40,7 @@ import {
   generateBriefMarkdown,
   generateClientQuestionsMessage,
 } from '@/lib/domain/export';
+import { VoiceMicButton } from '@/components/VoiceMicButton';
 import type { BriefResponse } from '@/lib/schemas/brief';
 
 type WorkspaceTab = 'preview' | 'analytics' | 'files' | 'code';
@@ -965,18 +965,17 @@ export function AnalyzingStudioView({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChatNotice('Voice dictation unavailable in this browser.');
-                      window.setTimeout(() => setChatNotice(null), 2000);
+                  <VoiceMicButton
+                    value={chatInput}
+                    onChange={setChatInput}
+                    size="sm"
+                    onStatusChange={(msg) => {
+                      setChatNotice(msg);
+                      if (msg && msg !== 'Listening... speak naturally. Sentences auto-correct when complete.') {
+                        window.setTimeout(() => setChatNotice(null), 2600);
+                      }
                     }}
-                    aria-label="Voice input"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-white/10"
-                    style={{ color: '#9ca3af' }}
-                  >
-                    <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  />
 
                   <button
                     type="button"

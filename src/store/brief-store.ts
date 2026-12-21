@@ -27,6 +27,8 @@ export type ActiveHighlight =
 export interface BriefStoreState {
   sourceDraft: string;
   brief: BriefResponse | null;
+  lockedBaseline: BriefResponse | null;
+  lockedBaselineAt: string | null;
   auditLog: AuditEvent[];
   sessionCache: Record<string, BriefResponse>;
   activeHighlight: ActiveHighlight;
@@ -44,6 +46,8 @@ export interface BriefStoreState {
   setError: (error: BriefStoreState['errorState']) => void;
   setActiveHighlight: (highlight: ActiveHighlight) => void;
   loadBriefResult: (brief: BriefResponse, cacheKey?: string, fromCache?: boolean) => void;
+  lockCurrentBaseline: () => void;
+  unlockBaseline: () => void;
   clearWorkspace: () => void;
 
   // Human edits — every mutation preserves original_request and logs to auditLog
@@ -74,6 +78,8 @@ export interface BriefStoreState {
 export const useBriefStore = create<BriefStoreState>((set, get) => ({
   sourceDraft: '',
   brief: null,
+  lockedBaseline: null,
+  lockedBaselineAt: null,
   auditLog: [],
   sessionCache: {},
   activeHighlight: null,
@@ -109,10 +115,52 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
       ],
     })),
 
+  lockCurrentBaseline: () =>
+    set((state) => {
+      if (!state.brief) return state;
+      const stamped = nowIso();
+      return {
+        lockedBaseline: structuredClone(state.brief),
+        lockedBaselineAt: stamped,
+        auditLog: [
+          {
+            id: createAuditId(),
+            timestamp: stamped,
+            actor: 'human',
+            action: 'add',
+            field: 'baseline_locked',
+            previous_value: state.lockedBaseline ? state.lockedBaseline.request_id : 'none',
+            new_value: `${state.brief.request_id} locked as immutable baseline at ${stamped.slice(11, 19)} UTC`,
+          },
+          ...state.auditLog,
+        ],
+      };
+    }),
+
+  unlockBaseline: () =>
+    set((state) => ({
+      lockedBaseline: null,
+      lockedBaselineAt: null,
+      auditLog: [
+        {
+          id: createAuditId(),
+          timestamp: nowIso(),
+          actor: 'human',
+          action: 'dismiss',
+          field: 'baseline_unlocked',
+          previous_value: state.lockedBaseline ? state.lockedBaseline.request_id : 'none',
+          new_value: 'unlocked',
+        },
+        ...state.auditLog,
+      ],
+    })),
+
   clearWorkspace: () =>
     set({
       sourceDraft: '',
       brief: null,
+      lockedBaseline: null,
+      lockedBaselineAt: null,
       auditLog: [],
       activeHighlight: null,
       errorState: null,

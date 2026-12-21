@@ -1,0 +1,32 @@
+# Firebase App Hosting runtime configuration for BriefReady (Next.js App Router).
+# Secrets are referenced by name from Google Cloud Secret Manager — NEVER put raw keys here.
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  minInstances: 0
+  maxInstances: 2
+  concurrency: 20
+
+env:
+  - variable: AI_PROVIDER
+    value: gemini
+  - variable: GEMINI_DECISION_MODEL
+    value: gemini-decision-2
+  - variable: GEMINI_EXTRACT_MODEL
+    value: gemini-3.5-flash-lite
+  - variable: OPENROUTER_MODEL
+    value: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+  - variable: OPENROUTER_APP_TITLE
+    value: BriefReady
+  - variable: ALLOW_CLOUD_FALLBACK
+    value: "false"
+  - variable: BRIEFREADY_ENABLE_STUDIO
+    value: "false"
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability:
+      - RUNTIME
+  - variable: OPENROUTER_API_KEY
+    secret: OPENROUTER_API_KEY
+    availability:
+      - RUNTIME

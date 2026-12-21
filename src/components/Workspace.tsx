@@ -21,6 +21,11 @@ import {
   LayoutGrid,
   X,
   ArrowLeft,
+  Globe,
+  Kanban,
+  GitCompare,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
@@ -35,6 +40,9 @@ import { useBriefStore } from '@/store/brief-store';
 import { ProviderStatus } from '@/components/ProviderStatus';
 import { StudioComposer } from '@/components/StudioComposer';
 import { DecisionGateView } from '@/components/DecisionGateView';
+import { ResearchView } from '@/components/ResearchView';
+import { TaskPlanView } from '@/components/TaskPlanView';
+import { ChangeOrderView } from '@/components/ChangeOrderView';
 import { BriefSummary } from '@/components/BriefSummary';
 import { SourceViewer } from '@/components/SourceViewer';
 import { ValidationNotice } from '@/components/ValidationNotice';
@@ -48,12 +56,24 @@ import { ClientQuestionsList } from '@/components/ClientQuestionsList';
 import { AuditTrail } from '@/components/AuditTrail';
 import { ExportMenu } from '@/components/ExportMenu';
 
-type NavView = 'home' | 'decisions' | 'brief' | 'dod' | 'questions' | 'history' | 'samples';
+type NavView =
+  | 'home'
+  | 'decisions'
+  | 'research'
+  | 'brief'
+  | 'plan'
+  | 'dod'
+  | 'questions'
+  | 'change_order'
+  | 'history'
+  | 'samples';
 
 export function Workspace() {
   const {
     sourceDraft,
     brief,
+    lockedBaseline,
+    lockedBaselineAt,
     auditLog,
     sessionCache,
     activeHighlight,
@@ -65,6 +85,8 @@ export function Workspace() {
     setError,
     setActiveHighlight,
     loadBriefResult,
+    lockCurrentBaseline,
+    unlockBaseline,
     clearWorkspace,
     updateConfirmedItem,
     toggleDismissConfirmed,
@@ -255,6 +277,7 @@ export function Workspace() {
       items: [
         { id: 'home', label: 'New brief', icon: Plus },
         { id: 'decisions', label: 'Decisions', icon: Split },
+        { id: 'research', label: 'Web Research', icon: Globe },
         { id: 'samples', label: 'Samples', icon: LayoutGrid },
       ],
     },
@@ -268,6 +291,11 @@ export function Workspace() {
           badge: brief ? String(brief.confirmed_items.length) : undefined,
         },
         {
+          id: 'plan',
+          label: 'Task Plan',
+          icon: Kanban,
+        },
+        {
           id: 'dod',
           label: 'Definition of Done',
           icon: ListChecks,
@@ -278,6 +306,12 @@ export function Workspace() {
           label: 'Client Questions',
           icon: MessageSquareText,
           badge: brief ? String(brief.client_questions.length) : undefined,
+        },
+        {
+          id: 'change_order',
+          label: 'Change Orders',
+          icon: GitCompare,
+          badge: lockedBaseline ? 'Locked' : undefined,
         },
         {
           id: 'history',
@@ -394,8 +428,8 @@ export function Workspace() {
           <ProviderStatus compact={!sidebarOpen} />
           <div className={`flex items-center ${sidebarOpen ? 'justify-between px-1' : 'justify-center'}`}>
             {sidebarOpen && (
-              <span className="text-[11px]" style={{ color: '#787e87' }}>
-                We Code Coders · Unity Code
+              <span className="truncate whitespace-nowrap text-[11px]" style={{ color: '#787e87' }}>
+                We Code Coders
               </span>
             )}
             <div className="flex items-center gap-1">
@@ -559,6 +593,21 @@ export function Workspace() {
             />
           )}
 
+          {/* VIEW 2B: Free DuckDuckGo Web Research */}
+          {activeView === 'research' && <ResearchView brief={brief} />}
+
+          {/* VIEW 2C: Baseline-Locked Change-Order Comparator */}
+          {activeView === 'change_order' && (
+            <ChangeOrderView
+              currentBrief={brief}
+              lockedBaseline={lockedBaseline}
+              lockedBaselineAt={lockedBaselineAt}
+              onLockBaseline={lockCurrentBaseline}
+              onUnlockBaseline={unlockBaseline}
+              selectedProvider={selectedProvider}
+            />
+          )}
+
           {/* VIEW 3: Sample Requests Gallery */}
           {activeView === 'samples' && (
             <div className="mx-auto max-w-5xl space-y-5 py-2">
@@ -606,14 +655,15 @@ export function Workspace() {
             </div>
           )}
 
-          {/* VIEWS 4-7: Extracted Brief, DoD, Questions, History */}
+          {/* VIEWS 4-8: Extracted Brief, Task Plan, DoD, Questions, History */}
           {(activeView === 'brief' ||
+            activeView === 'plan' ||
             activeView === 'dod' ||
             activeView === 'questions' ||
             activeView === 'history') &&
             (brief ? (
               <div className="space-y-5">
-                <div className="flex items-center justify-between no-print">
+                <div className="flex items-center justify-between gap-3 no-print">
                   <button
                     type="button"
                     onClick={() => setActiveView('home')}
@@ -623,7 +673,90 @@ export function Workspace() {
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     Back to composer
                   </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('research')}
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+                      style={{
+                        borderColor: 'var(--color-border-strong)',
+                        background: 'var(--color-surface)',
+                        color: 'var(--color-ink)',
+                      }}
+                    >
+                      <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                      DuckDuckGo Research
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('plan')}
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+                      style={{
+                        borderColor: 'var(--color-border-strong)',
+                        background: 'var(--color-surface)',
+                        color: 'var(--color-ink)',
+                      }}
+                    >
+                      <Kanban className="h-3.5 w-3.5" aria-hidden="true" />
+                      Task Plan
+                    </button>
+                    {lockedBaseline ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveView('change_order')}
+                        className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
+                        style={{
+                          borderColor: 'var(--color-confirmed-border)',
+                          background: 'var(--color-confirmed-soft)',
+                          color: 'var(--color-confirmed)',
+                        }}
+                      >
+                        <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Baseline Locked · Compare Changes
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={lockCurrentBaseline}
+                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[#141416] hover:brightness-95"
+                        style={{ background: '#f1f3f5' }}
+                      >
+                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Lock Baseline
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {/* Visual Scoping Pipeline Progress Strip (self-explaining for live demos) */}
+                <ol
+                  className="flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-[11px] font-medium no-print"
+                  style={{ borderColor: 'var(--color-border)', background: '#1f1f1f' }}
+                  aria-label="Project scoping workflow progress"
+                >
+                  {[
+                    { label: '1. Input', done: true },
+                    { label: '2. Decision 2', done: Boolean(brief.decision_2_signals) },
+                    { label: '3. Quote Verify', done: brief.confirmed_items.length > 0 },
+                    { label: '4. Review & Plan', done: brief.definition_of_done.length > 0 },
+                    { label: '5. Locked Baseline', done: Boolean(lockedBaseline) },
+                    { label: '6. Export / Prompt', done: true },
+                  ].map((step) => (
+                    <li
+                      key={step.label}
+                      className="flex items-center gap-1.5 whitespace-nowrap"
+                      style={{ color: step.done ? 'var(--color-confirmed)' : 'var(--color-muted)' }}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ background: step.done ? 'var(--color-confirmed)' : '#444444' }}
+                        aria-hidden="true"
+                      />
+                      {step.label}
+                    </li>
+                  ))}
+                </ol>
 
                 {activeView === 'brief' && (
                   <>
@@ -851,6 +984,16 @@ export function Workspace() {
                       <AuditTrail events={auditLog} />
                     </div>
                   </>
+                )}
+
+                {activeView === 'plan' && (
+                  <TaskPlanView
+                    brief={brief}
+                    onFocusConfirmed={(id) => {
+                      setActiveHighlight({ type: 'confirmed', id });
+                      setActiveView('brief');
+                    }}
+                  />
                 )}
 
                 {activeView === 'dod' && (

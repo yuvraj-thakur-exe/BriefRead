@@ -67,7 +67,17 @@ export class OpenRouterProvider implements AIProvider {
     input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      const payloadBase = {
+        model: this.model,
+        temperature: 0.1,
+        max_tokens: 4096,
+        messages: [
+          { role: 'system', content: input.systemPrompt },
+          { role: 'user', content: input.userPrompt },
+        ],
+      };
+
+      let response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
@@ -77,16 +87,25 @@ export class OpenRouterProvider implements AIProvider {
         },
         signal: controller.signal,
         body: JSON.stringify({
-          model: this.model,
-          temperature: 0.1,
-          max_tokens: 2048,
+          ...payloadBase,
           response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: input.systemPrompt },
-            { role: 'user', content: input.userPrompt },
-          ],
         }),
       });
+
+      // Some free OpenRouter models reject `response_format` with HTTP 400; retry cleanly once without it.
+      if (response.status === 400) {
+        response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            'HTTP-Referer': this.siteUrl,
+            'X-Title': this.appTitle,
+            'Content-Type': 'application/json',
+          },
+          signal: controller.signal,
+          body: JSON.stringify(payloadBase),
+        });
+      }
 
       if (!response.ok) {
         const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));

@@ -60,7 +60,7 @@ export class GroqProvider implements AIProvider {
         body: JSON.stringify({
           model: this.model,
           temperature: 0.1,
-          max_tokens: 2048,
+          max_tokens: 4096,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: input.systemPrompt },

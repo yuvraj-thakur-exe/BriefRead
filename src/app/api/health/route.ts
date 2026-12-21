@@ -14,8 +14,6 @@ export async function GET() {
   const openrouter = new OpenRouterProvider();
 
   const studioEnabled = (process.env.BRIEFREADY_ENABLE_STUDIO ?? 'false').toLowerCase() === 'true';
-  const changeOrderEnabled =
-    (process.env.BRIEFREADY_ENABLE_CHANGE_ORDER ?? 'false').toLowerCase() === 'true';
   const fallbackAllowed =
     (process.env.ALLOW_CLOUD_FALLBACK ?? 'false').toLowerCase() === 'true';
 
@@ -24,8 +22,9 @@ export async function GET() {
     features: {
       extract: true,
       decide: true,
+      research: true,
+      change_order: true,
       studio: studioEnabled,
-      change_order: changeOrderEnabled,
       fallback_allowed: fallbackAllowed,
     },
     configured_provider: resolveConfiguredProviderName(),

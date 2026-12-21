@@ -61,8 +61,9 @@ export class GeminiProvider implements AIProvider {
         config: {
           systemInstruction: input.systemPrompt,
           temperature: 0.1,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 8192,
           responseMimeType: 'application/json',
+          ...(input.jsonSchema ? { responseJsonSchema: input.jsonSchema } : {}),
           abortSignal: controller.signal,
         },
       });

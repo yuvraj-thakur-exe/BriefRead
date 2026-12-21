@@ -55,6 +55,7 @@ export function ClientQuestionsList({
   onAdd,
 }: ClientQuestionsListProps) {
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [messageFormat, setMessageFormat] = useState<'short' | 'standard' | 'detailed'>('short');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftQ, setDraftQ] = useState('');
   const [draftPriority, setDraftPriority] = useState<QuestionPriority>('high');
@@ -69,8 +70,38 @@ export function ClientQuestionsList({
     return rank[a.priority] - rank[b.priority];
   });
 
+  const buildFormattedMessage = () => {
+    const active = sorted.filter((q) => !q.dismissed);
+    if (active.length === 0) return '';
+    if (messageFormat === 'short') {
+      return generateClientQuestionsMessage(active);
+    }
+    if (messageFormat === 'standard') {
+      return [
+        'Project Discovery Questionnaire',
+        '',
+        ...active.map(
+          (q, idx) => `${idx + 1}. [${PRIORITY_STYLES[q.priority].label}] ${q.question}\n   Why it matters: ${q.reason}`
+        ),
+      ].join('\n\n');
+    }
+    return [
+      '# Client Discovery Intake Form',
+      '',
+      ...(['high', 'medium', 'low'] as const).flatMap((prio) => {
+        const group = active.filter((q) => q.priority === prio);
+        if (group.length === 0) return [];
+        return [
+          `## ${PRIORITY_STYLES[prio].label}`,
+          ...group.map((q) => `- **Question:** ${q.question}\n  - **Context:** ${q.reason}\n  - **Client Answer:** _To be confirmed_`),
+          '',
+        ];
+      }),
+    ].join('\n');
+  };
+
   const copyClientMessage = async () => {
-    const msg = generateClientQuestionsMessage(questions);
+    const msg = buildFormattedMessage();
     if (!msg) return;
     await navigator.clipboard.writeText(msg);
     setCopiedMessage(true);
@@ -99,6 +130,21 @@ export function ClientQuestionsList({
         </div>
 
         <div className="flex items-center gap-2 no-print">
+          <select
+            aria-label="Questionnaire copy format"
+            value={messageFormat}
+            onChange={(e) => setMessageFormat(e.target.value as 'short' | 'standard' | 'detailed')}
+            className="rounded-lg border px-2 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface-elevated)',
+              color: 'var(--color-ink)',
+            }}
+          >
+            <option value="short">Format: Short message</option>
+            <option value="standard">Format: Standard list</option>
+            <option value="detailed">Format: Detailed intake</option>
+          </select>
           <button
             type="button"
             onClick={() => setShowAdd((v) => !v)}

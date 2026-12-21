@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "security:scan": "node scripts/security-scan.mjs",
+    "check": "npm run security:scan && npm run lint && npm run typecheck && npm run test"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

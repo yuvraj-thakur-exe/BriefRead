@@ -1,12 +1,12 @@
 # Current State
 
-**Last updated:** 2026-12-21  
+**Last updated:** 2026-12-22  
 **Branch:** `feat/decision-gate-universal-v2.1`  
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
 **Live Firebase Spark URL:** `https://briefready-unitycode.web.app` (pre-V2.1 build)  
 **Server API Backend:** `https://briefread-api.vercel.app` (pre-V2.1 build)  
-**Vercel Preview (V2.1 at `74a9265`):** `https://briefread-l6fm5qh9x-yuvraj-e948.vercel.app` (Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
-**Status:** BriefReady V2.1 (Phase 6 Decision Gate + 30-Section Prompt Generator + Universal V2 + Permanent Object Storage Adapters + Unified LLM Analysis Pipeline + AI Studio Split-Screen `AnalyzingStudioView` + QA bug fixes) implemented and verified locally (`86/86` Vitest passing, `0` lint/TS errors, clean Next.js server & Firebase static builds, and real Chrome QA with `0` console errors / `0` warnings). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), and object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`) env provisioning.
+**Vercel Preview:** `https://briefread-kht2s68vi-yuvraj-e948.vercel.app` (at `db92363`; Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
+**Status:** BriefReady V2.1 + Full Interactive Split-Screen Studio (`AnalyzingStudioView` with loading-only tips carousel) + 17-File IDE Agent Blueprint Pack (`README.md`, `MEMORY.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `.env.example`, `docs/01`–`11`) + Senior Repo Standards (CI workflow, PR/issue templates, `scripts/security-scan.mjs`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `REFACTORING_ROADMAP.md`, ESM `vitest.config.mjs`) verified cleanly (`86/86` Vitest passing with `0` warnings, `0` lint/TS errors, secret scan clean). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`), and key rotation.
 
 ## Implemented & Verified
 

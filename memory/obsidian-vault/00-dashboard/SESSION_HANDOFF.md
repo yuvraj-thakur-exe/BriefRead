@@ -20,10 +20,9 @@
    - `memory/obsidian-vault/02-architecture/ARCHITECTURE_NOTES.md`
 3. Run the verification suite locally before and after edits:
    ```bash
-   npm run lint
-   npm run typecheck
-   npm run test       # 13 Vitest suites, 73 tests
+   npm run check      # security:scan + lint + typecheck + test (16 suites, 86 tests)
    npm run build
+   npm run build:firebase
    ```
 4. Follow team conventions:
    - Never commit `.env.local`, service-account JSONs, or real client messages.
@@ -38,6 +37,6 @@
 ## Next Recommended Action (Cloud Auth + DB Activation)
 
 1. Provision live credentials in `.env.local` and Vercel (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, and optional `UPSTASH_REDIS_REST_*`, `DECISION_API_KEYS`, `EXTRACTION_API_KEYS`, `PROMPT_GEN_API_KEYS`).
-2. Run `001_core.sql` -> `002_transfer_ownership.sql` -> `003_firebase_auth_bridge.sql` -> `004_decision_workflow.sql` in the Supabase SQL Editor, then run `npx tsx scripts/mongo/indexes.ts`.
+2. Run `001_core.sql` -> `002_transfer_ownership.sql` -> `003_firebase_auth_bridge.sql` -> `004_decision_workflow.sql` -> `005_universal_v21.sql` in the Supabase SQL Editor, then run `npx tsx scripts/mongo/indexes.ts`.
 3. Deploy the updated Vercel API (`npx vercel --prod --yes`) and Firebase Spark static UI (`NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && npx firebase deploy --only hosting`), then run live E2E authenticated save, team invite, change-order, and blueprint QA.
 4. Rotate the Gemini and OpenRouter API keys previously shared in chat before public demo or submission.

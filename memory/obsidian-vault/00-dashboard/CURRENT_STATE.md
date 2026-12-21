@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-22  
 **Branch:** `feat/decision-gate-universal-v2.1`  
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
-**Live Firebase Spark URL:** `https://briefready-unitycode.web.app` (pre-V2.1 build)  
+**Live Firebase Spark URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c`, pending CLI deploy via `yuvraj4thakur@gmail.com`; previous site `https://briefready-unitycode.web.app` live on `entrancearena`)  
 **Server API Backend:** `https://briefread-api.vercel.app` (pre-V2.1 build)  
 **Vercel Preview:** `https://briefread-kht2s68vi-yuvraj-e948.vercel.app` (at `db92363`; Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
 **Status:** BriefReady V2.1 + Full Interactive Split-Screen Studio (`AnalyzingStudioView` with loading-only tips carousel) + 17-File IDE Agent Blueprint Pack (`README.md`, `MEMORY.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `.env.example`, `docs/01`–`11`) + Senior Repo Standards (CI workflow, PR/issue templates, `scripts/security-scan.mjs`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `REFACTORING_ROADMAP.md`, ESM `vitest.config.mjs`) verified cleanly (`86/86` Vitest passing with `0` warnings, `0` lint/TS errors, secret scan clean). Pending live cloud DB (`SUPABASE_*`, `MONGODB_URI`), Redis (`UPSTASH_*`), object storage (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`), and key rotation.
@@ -36,6 +36,6 @@
 
 ## Deployment Notes
 
-- **Firebase Spark Hosting (`https://briefready-unitycode.web.app`):** Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero API keys exist in `out/`.
+- **Firebase Spark Hosting (`https://briefready-unitycodes.web.app`):** Target configured in `.firebaserc` (`briefready-6356c` → `briefready-unitycodes`). Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero server API keys exist in `out/`.
 - **Server-Side API (`https://briefread-api.vercel.app`):** Hosts `/api/health`, `/api/decide`, `/api/extract`, `/api/research`, `/api/change-order` with origin-locked CORS (`src/lib/http/cors.ts`) and encrypted server env vars.
 - **Security:** Rotate both the Gemini and OpenRouter API keys previously shared in chat before public demo/submission.

@@ -3,7 +3,7 @@
 ## Live Links & Repository
 
 - **GitHub Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main`)
-- **Live Firebase Spark Hosting URL:** `https://briefready-unitycode.web.app`
+- **Live Firebase Spark Hosting URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c`)
 - **Server-Side API Backend (Vercel):** `https://briefread-api.vercel.app`
 
 ## Teammate Quickstart (New Contributor Setup)
@@ -31,7 +31,7 @@
 
 ## Architecture Summary
 
-- Static UI exported cleanly from Next.js (`npm run build:firebase` -> `out/`) and hosted free on **Firebase Spark Hosting** (`entrancearena` project, site `briefready-unitycode`).
+- Static UI exported cleanly from Next.js (`npm run build:firebase` -> `out/`) and hosted free on **Firebase Spark Hosting** (`briefready-6356c` project, target site `briefready-unitycodes`).
 - Server-side API routes run on **Vercel** (`yuvraj-e948/briefread-api`) with encrypted server env vars, pure-ESM Firebase token verification (`jose` + Identity Toolkit REST), origin-locked CORS (`src/lib/http/cors.ts`), role-isolated Gemini key pools with automatic model fallback (`gemini-3.5-flash-lite` -> `gemini-flash-lite-latest` -> `gemini-3-flash-preview` -> `gemini-3.1-flash-lite`), Supabase Auth/RBAC (`supabase/migrations/001_core.sql` -> `002_transfer_ownership.sql` -> `003_firebase_auth_bridge.sql`), and MongoDB persistence (`scripts/mongo/indexes.ts`, `src/services/persistence.service.ts`). Zero secrets exist in `out/` or git history.
 
 ## Next Recommended Action (Cloud Auth + DB Activation)

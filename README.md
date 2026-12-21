@@ -5,7 +5,7 @@ Evidence-linked, zero-assumption project scoping & specification platform built 
 - **Team Members:** Yuvraj Thakur (Backend & API), Tanvi Neelam (Frontend), Tushar Pawar (AI & Validation), Devesh Dhamale (Templates, QA & Docs)
 - **Category:** Productivity & Workflow Tool
 - **Repository:** [`https://github.com/yuvraj-thakur-exe/BriefRead`](https://github.com/yuvraj-thakur-exe/BriefRead)
-- **Live Frontend (Firebase Spark):** [`https://briefready-unitycode.web.app`](https://briefready-unitycode.web.app)
+- **Live Frontend (Firebase Spark):** [`https://briefready-unitycodes.web.app`](https://briefready-unitycodes.web.app) (project `briefready-6356c`, default site `briefready-6356c.web.app`)
 - **Live Server API (Vercel):** [`https://briefread-api.vercel.app`](https://briefread-api.vercel.app)
 - **Docs:** [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Refactoring Roadmap](docs/02-technical/REFACTORING_ROADMAP.md)
 
@@ -54,7 +54,7 @@ GitHub Actions CI (`.github/workflows/ci.yml`) runs the same full verification p
 
 ## Deployment
 
-- **Firebase Spark Hosting (`https://briefready-unitycode.web.app`):** Static export built via `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && npx firebase deploy --only hosting`. Zero API keys ship in `out/`.
+- **Firebase Spark Hosting (`https://briefready-unitycodes.web.app`):** Static export built via `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && npx firebase deploy --only hosting`. Zero API keys ship in `out/`.
 - **Vercel API (`https://briefread-api.vercel.app`):** Hosts server-only routes and dynamic `/briefs/[briefId]/*` pages with origin-locked CORS (`src/lib/http/cors.ts`).
 
 ## Privacy & Limits

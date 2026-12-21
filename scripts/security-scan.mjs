@@ -16,11 +16,32 @@ const ALLOWLIST_PATHS = new Set([
   'scripts/security-scan.mjs',
 ]);
 
+function readPublicFirebaseBrowserKey() {
+  if (process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim()) {
+    return process.env.NEXT_PUBLIC_FIREBASE_API_KEY.trim();
+  }
+  const envLocal = path.resolve('.env.local');
+  if (fs.existsSync(envLocal)) {
+    const match = fs
+      .readFileSync(envLocal, 'utf8')
+      .match(/^NEXT_PUBLIC_FIREBASE_API_KEY=(.+)$/m);
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  return null;
+}
+
+const PUBLIC_FIREBASE_BROWSER_KEY = readPublicFirebaseBrowserKey();
+
 function scanText(relPath, content, findings) {
   if (ALLOWLIST_PATHS.has(relPath)) return;
+  const isStaticBundle = relPath.startsWith('out/') || relPath.startsWith('out\\');
   const lines = content.split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? '';
+    const rawLine = lines[i] ?? '';
+    const line =
+      isStaticBundle && PUBLIC_FIREBASE_BROWSER_KEY
+        ? rawLine.split(PUBLIC_FIREBASE_BROWSER_KEY).join('[PUBLIC_FIREBASE_CONFIG]')
+        : rawLine;
     for (const pattern of SECRET_PATTERNS) {
       if (pattern.regex.test(line)) {
         findings.push(`${relPath}:${i + 1} [${pattern.name}]`);

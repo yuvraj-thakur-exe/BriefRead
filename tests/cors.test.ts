@@ -17,6 +17,16 @@ describe('CORS allowlist for Firebase Spark static frontend', () => {
     expect(headers['Access-Control-Expose-Headers']).toContain('X-Request-Id');
     expect(headers.Vary).toBe('Origin');
 
+    const reqNewSite = new Request('https://api.example.com/api/extract', {
+      headers: { origin: 'https://briefready-unitycodes.web.app' },
+    });
+    expect(resolveAllowedOrigin(reqNewSite)).toBe('https://briefready-unitycodes.web.app');
+
+    const reqDefaultSite = new Request('https://api.example.com/api/extract', {
+      headers: { origin: 'https://briefready-6356c.web.app' },
+    });
+    expect(resolveAllowedOrigin(reqDefaultSite)).toBe('https://briefready-6356c.web.app');
+
     const reqLocal = new Request('http://127.0.0.1:3000/api/extract', {
       headers: { origin: 'http://127.0.0.1:3000' },
     });

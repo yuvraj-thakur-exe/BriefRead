@@ -6,7 +6,7 @@ const ALLOWED_LOCAL_ORIGINS = new Set([
 ]);
 
 const FIREBASE_HOSTING_ORIGIN_RE =
-  /^https:\/\/(?:briefready-unitycode|entrancearena|campusstay-3ee6c)(?:--[a-z0-9-]+)?\.(?:web\.app|firebaseapp\.com)$/i;
+  /^https:\/\/(?:briefready-unitycodes?|briefready-6356c|entrancearena|campusstay-3ee6c)(?:--[a-z0-9-]+)?\.(?:web\.app|firebaseapp\.com)$/i;
 
 export function resolveAllowedOrigin(request: Request): string | null {
   const origin = request.headers.get('origin');

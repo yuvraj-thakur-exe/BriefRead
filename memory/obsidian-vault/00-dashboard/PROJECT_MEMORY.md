@@ -5,7 +5,7 @@
 - **Competition:** Unity Code
 - **Category:** Productivity & Workflow Tool
 - **Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main`)
-- **Live Frontend (Firebase Spark):** `https://briefready-unitycode.web.app`
+- **Live Frontend (Firebase Spark):** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c`, account `yuvraj4thakur@gmail.com`)
 - **Live API Backend (Vercel):** `https://briefread-api.vercel.app`
 - **Team:** We Code Coders (4 members)
   - Yuvraj Thakur — Backend and API developer

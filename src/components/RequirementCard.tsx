@@ -52,15 +52,15 @@ export function ConfirmedItemCard({
 
   return (
     <article
-      className="rounded-[10px] border p-3.5 transition-colors"
+      className="rounded-xl border p-3.5 transition-colors"
       style={{
-        borderColor: isActive ? 'var(--color-primary)' : '#b6dfd2',
+        borderColor: isActive ? 'var(--color-primary)' : 'var(--color-confirmed-border)',
         background: item.dismissed
           ? 'var(--color-surface-subtle)'
           : isActive
-            ? '#f0f5ff'
-            : 'var(--color-surface)',
-        opacity: item.dismissed ? 0.65 : 1,
+            ? 'var(--color-primary-soft)'
+            : 'var(--color-canvas)',
+        opacity: item.dismissed ? 0.6 : 1,
       }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -68,21 +68,34 @@ export function ConfirmedItemCard({
           <button
             type="button"
             onClick={onSelect}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-[#16745b]"
-            style={{ background: 'var(--color-confirmed-soft)' }}
+            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
+            style={{
+              background: 'var(--color-confirmed-soft)',
+              borderColor: 'var(--color-confirmed-border)',
+              color: 'var(--color-confirmed)',
+            }}
             title="Highlight source quote"
           >
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             Confirmed
           </button>
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#526074]">
+          <span
+            className="rounded px-1.5 py-0.5 font-mono text-[11px] font-medium"
+            style={{ background: 'var(--color-surface-elevated)', color: 'var(--color-muted)' }}
+          >
             {item.id}
           </span>
-          <span className="rounded border px-1.5 py-0.5 text-[11px] font-medium text-[#172033]" style={{ borderColor: 'var(--color-border)' }}>
+          <span
+            className="rounded border px-1.5 py-0.5 text-[11px] font-medium"
+            style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
+          >
             {item.category}
           </span>
           {item.human_edited && (
-            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-[#2448b4]">
+            <span
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+              style={{ background: 'var(--color-primary-soft)', color: 'var(--color-primary)' }}
+            >
               Edited
             </span>
           )}
@@ -98,7 +111,8 @@ export function ConfirmedItemCard({
                   setDraftCategory(item.category);
                   setEditing(true);
                 }}
-                className="rounded p-1 text-[#526074] transition-colors hover:bg-slate-100 hover:text-[#172033]"
+                className="rounded p-1 transition-colors hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
                 aria-label={`Edit confirmed item ${item.id}`}
                 title="Edit"
               >
@@ -107,7 +121,8 @@ export function ConfirmedItemCard({
               <button
                 type="button"
                 onClick={onReclassify}
-                className="rounded p-1 text-[#526074] transition-colors hover:bg-amber-50 hover:text-[#8a5106]"
+                className="rounded p-1 transition-colors hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
                 aria-label={`Move ${item.id} to Unclear`}
                 title="Move to Unclear"
               >
@@ -118,7 +133,8 @@ export function ConfirmedItemCard({
           <button
             type="button"
             onClick={onToggleDismiss}
-            className="rounded p-1 text-[#526074] transition-colors hover:bg-slate-100 hover:text-[#172033]"
+            className="rounded p-1 transition-colors hover:bg-white/10"
+            style={{ color: 'var(--color-muted)' }}
             aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
             title={item.dismissed ? 'Restore' : 'Dismiss'}
           >
@@ -133,8 +149,12 @@ export function ConfirmedItemCard({
             value={draftCategory}
             onChange={(e) => setDraftCategory(e.target.value as ItemCategory)}
             aria-label="Requirement category"
-            className="rounded border px-2 py-1 text-xs"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="rounded-lg border px-2.5 py-1 text-xs"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface)',
+              color: 'var(--color-ink)',
+            }}
           >
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -147,29 +167,34 @@ export function ConfirmedItemCard({
             onChange={(e) => setDraftDetail(e.target.value)}
             rows={2}
             aria-label="Requirement detail"
-            className="w-full rounded border px-2.5 py-1.5 text-sm"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="w-full rounded-lg border px-2.5 py-1.5 text-sm"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface)',
+              color: 'var(--color-ink)',
+            }}
           />
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={save}
-              className="inline-flex items-center gap-1 rounded bg-[#315bd6] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2448b4]"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-white"
+              style={{ background: 'var(--color-primary-solid)' }}
             >
               <Check className="h-3.5 w-3.5" /> Save
             </button>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium"
-              style={{ borderColor: 'var(--color-border)' }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium"
+              style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
             >
               <X className="h-3.5 w-3.5" /> Cancel
             </button>
           </div>
         </div>
       ) : (
-        <p className={`text-sm leading-relaxed text-[#172033] ${item.dismissed ? 'line-through' : ''}`}>
+        <p className={`text-sm leading-relaxed ${item.dismissed ? 'line-through' : ''}`} style={{ color: 'var(--color-ink)' }}>
           {item.detail}
         </p>
       )}
@@ -177,17 +202,17 @@ export function ConfirmedItemCard({
       <button
         type="button"
         onClick={onSelect}
-        className="mt-2 block w-full rounded border px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:border-[#16745b]"
+        className="mt-2.5 block w-full rounded-lg border px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:border-[#81c995]"
         style={{
           borderColor: 'var(--color-border)',
-          background: 'var(--color-canvas)',
+          background: 'var(--color-surface)',
           color: 'var(--color-muted)',
         }}
         title="Click to highlight this quote in the source request"
       >
         &ldquo;{item.source_quote}&rdquo;
         {item.span ? (
-          <span className="ml-2 font-sans text-[11px] text-[#16745b]">
+          <span className="ml-2 font-sans text-[11px]" style={{ color: 'var(--color-confirmed)' }}>
             ({item.span.match_type} match)
           </span>
         ) : null}
@@ -228,15 +253,15 @@ export function UnclearItemCard({
 
   return (
     <article
-      className="rounded-[10px] border p-3.5 transition-colors"
+      className="rounded-xl border p-3.5 transition-colors"
       style={{
-        borderColor: isActive ? 'var(--color-primary)' : '#e6cfa3',
+        borderColor: isActive ? 'var(--color-primary)' : 'var(--color-unclear-border)',
         background: item.dismissed
           ? 'var(--color-surface-subtle)'
           : isActive
-            ? '#f0f5ff'
-            : 'var(--color-surface)',
-        opacity: item.dismissed ? 0.65 : 1,
+            ? 'var(--color-primary-soft)'
+            : 'var(--color-canvas)',
+        opacity: item.dismissed ? 0.6 : 1,
       }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -244,25 +269,39 @@ export function UnclearItemCard({
           <button
             type="button"
             onClick={onSelect}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-[#8a5106]"
-            style={{ background: 'var(--color-unclear-soft)' }}
+            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
+            style={{
+              background: 'var(--color-unclear-soft)',
+              borderColor: 'var(--color-unclear-border)',
+              color: 'var(--color-unclear)',
+            }}
           >
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             Unclear
           </button>
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#526074]">
+          <span
+            className="rounded px-1.5 py-0.5 font-mono text-[11px] font-medium"
+            style={{ background: 'var(--color-surface-elevated)', color: 'var(--color-muted)' }}
+          >
             {item.id}
           </span>
           {item.downgraded_from_confirmed && (
             <span
-              className="rounded px-1.5 py-0.5 text-[11px] font-medium"
-              style={{ background: 'var(--color-danger-soft)', color: 'var(--color-danger)' }}
+              className="rounded border px-1.5 py-0.5 text-[11px] font-medium"
+              style={{
+                background: 'var(--color-danger-soft)',
+                borderColor: 'var(--color-danger-border)',
+                color: 'var(--color-danger)',
+              }}
             >
               Downgraded
             </span>
           )}
           {item.human_edited && (
-            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-[#2448b4]">
+            <span
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+              style={{ background: 'var(--color-primary-soft)', color: 'var(--color-primary)' }}
+            >
               Edited
             </span>
           )}
@@ -278,7 +317,8 @@ export function UnclearItemCard({
                   setDraftReason(item.reason);
                   setEditing(true);
                 }}
-                className="rounded p-1 text-[#526074] transition-colors hover:bg-slate-100 hover:text-[#172033]"
+                className="rounded p-1 transition-colors hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
                 aria-label={`Edit unclear item ${item.id}`}
                 title="Edit"
               >
@@ -288,7 +328,8 @@ export function UnclearItemCard({
                 <button
                   type="button"
                   onClick={onPromote}
-                  className="rounded p-1 text-[#526074] transition-colors hover:bg-emerald-50 hover:text-[#16745b]"
+                  className="rounded p-1 transition-colors hover:bg-white/10"
+                  style={{ color: 'var(--color-muted)' }}
                   aria-label={`Promote ${item.id} to Confirmed`}
                   title="Promote to Confirmed (requires verified quote)"
                 >
@@ -300,7 +341,8 @@ export function UnclearItemCard({
           <button
             type="button"
             onClick={onToggleDismiss}
-            className="rounded p-1 text-[#526074] transition-colors hover:bg-slate-100 hover:text-[#172033]"
+            className="rounded p-1 transition-colors hover:bg-white/10"
+            style={{ color: 'var(--color-muted)' }}
             aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
             title={item.dismissed ? 'Restore' : 'Dismiss'}
           >
@@ -316,30 +358,39 @@ export function UnclearItemCard({
             value={draftTerm}
             onChange={(e) => setDraftTerm(e.target.value)}
             aria-label="Unclear term"
-            className="w-full rounded border px-2.5 py-1.5 text-sm font-medium"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="w-full rounded-lg border px-2.5 py-1.5 text-sm font-medium"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface)',
+              color: 'var(--color-ink)',
+            }}
           />
           <textarea
             value={draftReason}
             onChange={(e) => setDraftReason(e.target.value)}
             rows={2}
             aria-label="Clarification reason"
-            className="w-full rounded border px-2.5 py-1.5 text-xs"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface)',
+              color: 'var(--color-ink)',
+            }}
           />
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={save}
-              className="inline-flex items-center gap-1 rounded bg-[#315bd6] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2448b4]"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-white"
+              style={{ background: 'var(--color-primary-solid)' }}
             >
               <Check className="h-3.5 w-3.5" /> Save
             </button>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium"
-              style={{ borderColor: 'var(--color-border)' }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium"
+              style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
             >
               <X className="h-3.5 w-3.5" /> Cancel
             </button>
@@ -347,10 +398,12 @@ export function UnclearItemCard({
         </div>
       ) : (
         <>
-          <p className={`text-sm font-semibold text-[#172033] ${item.dismissed ? 'line-through' : ''}`}>
+          <p className={`text-sm font-semibold ${item.dismissed ? 'line-through' : ''}`} style={{ color: 'var(--color-ink)' }}>
             &ldquo;{item.term}&rdquo;
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-[#526074]">{item.reason}</p>
+          <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--color-muted)' }}>
+            {item.reason}
+          </p>
         </>
       )}
 
@@ -358,17 +411,19 @@ export function UnclearItemCard({
         <button
           type="button"
           onClick={onSelect}
-          className="mt-2 block w-full rounded border px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:border-[#8a5106]"
+          className="mt-2.5 block w-full rounded-lg border px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:border-[#fdd663]"
           style={{
             borderColor: 'var(--color-border)',
-            background: 'var(--color-canvas)',
+            background: 'var(--color-surface)',
             color: 'var(--color-muted)',
           }}
         >
           &ldquo;{item.source_quote}&rdquo;
         </button>
       ) : (
-        <p className="mt-2 text-[11px] italic text-[#526074]">No verbatim source span linked.</p>
+        <p className="mt-2 text-[11px] italic" style={{ color: 'var(--color-muted)' }}>
+          No verbatim source span linked.
+        </p>
       )}
     </article>
   );
@@ -391,30 +446,36 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
 
   return (
     <article
-      className="rounded-[10px] border p-3.5"
+      className="rounded-xl border p-3.5"
       style={{
         borderColor: 'var(--color-border)',
-        background: item.dismissed ? 'var(--color-surface-subtle)' : 'var(--color-surface)',
-        opacity: item.dismissed ? 0.65 : 1,
+        background: item.dismissed ? 'var(--color-surface-subtle)' : 'var(--color-canvas)',
+        opacity: item.dismissed ? 0.6 : 1,
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold"
+            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
             style={{
               background: item.resolved_value?.trim()
                 ? 'var(--color-primary-soft)'
-                : 'var(--color-surface-subtle)',
+                : 'var(--color-surface-elevated)',
+              borderColor: item.resolved_value?.trim()
+                ? '#36548a'
+                : 'var(--color-border-strong)',
               color: item.resolved_value?.trim()
-                ? 'var(--color-primary-strong)'
+                ? 'var(--color-primary)'
                 : 'var(--color-muted)',
             }}
           >
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             {item.resolved_value?.trim() ? 'Human note added' : 'To be confirmed'}
           </span>
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#526074]">
+          <span
+            className="rounded px-1.5 py-0.5 font-mono text-[11px] font-medium"
+            style={{ background: 'var(--color-surface-elevated)', color: 'var(--color-muted)' }}
+          >
             {item.id}
           </span>
         </div>
@@ -427,7 +488,8 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
                 setDraftValue(item.resolved_value ?? '');
                 setEditing(true);
               }}
-              className="rounded p-1 text-[#526074] transition-colors hover:bg-slate-100 hover:text-[#172033]"
+              className="rounded p-1 transition-colors hover:bg-white/10"
+              style={{ color: 'var(--color-muted)' }}
               aria-label={`Enter decision for ${item.field}`}
               title="Enter confirmed decision"
             >
@@ -437,7 +499,8 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
           <button
             type="button"
             onClick={onToggleDismiss}
-            className="rounded p-1 text-[#526074] transition-colors hover:bg-slate-100 hover:text-[#172033]"
+            className="rounded p-1 transition-colors hover:bg-white/10"
+            style={{ color: 'var(--color-muted)' }}
             aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
           >
             {item.dismissed ? <RotateCcw className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
@@ -445,11 +508,13 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
         </div>
       </div>
 
-      <p className={`mt-2 text-sm font-medium text-[#172033] ${item.dismissed ? 'line-through' : ''}`}>
+      <p className={`mt-2 text-sm font-medium ${item.dismissed ? 'line-through' : ''}`} style={{ color: 'var(--color-ink)' }}>
         {item.field}
       </p>
       {item.why_it_matters && (
-        <p className="mt-0.5 text-xs text-[#526074]">{item.why_it_matters}</p>
+        <p className="mt-0.5 text-xs" style={{ color: 'var(--color-muted)' }}>
+          {item.why_it_matters}
+        </p>
       )}
 
       {editing ? (
@@ -460,22 +525,27 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
             onChange={(e) => setDraftValue(e.target.value)}
             placeholder="Enter confirmed value after checking with the client..."
             aria-label={`Confirmed value for ${item.field}`}
-            className="w-full rounded border px-2.5 py-1.5 text-xs"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface)',
+              color: 'var(--color-ink)',
+            }}
           />
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={save}
-              className="inline-flex items-center gap-1 rounded bg-[#315bd6] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2448b4]"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-white"
+              style={{ background: 'var(--color-primary-solid)' }}
             >
               <Check className="h-3.5 w-3.5" /> Save
             </button>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium"
-              style={{ borderColor: 'var(--color-border)' }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium"
+              style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
             >
               <X className="h-3.5 w-3.5" /> Cancel
             </button>
@@ -483,7 +553,14 @@ export function MissingDecisionCard({ item, onEdit, onToggleDismiss }: MissingCa
         </div>
       ) : (
         item.resolved_value?.trim() && (
-          <p className="mt-2 rounded border px-2.5 py-1 text-xs font-medium text-[#2448b4]" style={{ borderColor: '#c7d5f7', background: 'var(--color-primary-soft)' }}>
+          <p
+            className="mt-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
+            style={{
+              borderColor: '#36548a',
+              background: 'var(--color-primary-soft)',
+              color: 'var(--color-primary)',
+            }}
+          >
             {item.resolved_value}
           </p>
         )

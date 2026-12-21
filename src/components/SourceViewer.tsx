@@ -50,7 +50,6 @@ export function SourceViewer({
       }
     }
 
-    // Prioritize active highlight, then shorter/specific unclear spans or confirmed spans
     const activeMarker = activeHighlight
       ? markers.find((m) => m.kind === activeHighlight.type && m.itemId === activeHighlight.id)
       : undefined;
@@ -97,27 +96,30 @@ export function SourceViewer({
 
   return (
     <section className="br-card p-5" aria-labelledby="source-viewer-heading">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
+      <div
+        className="mb-3 flex items-center justify-between gap-2 border-b pb-3"
+        style={{ borderColor: 'var(--color-border)' }}
+      >
         <div className="flex items-center gap-2">
-          <FileSearch className="h-4 w-4 text-[#315bd6]" aria-hidden="true" />
-          <h2 id="source-viewer-heading" className="text-sm font-semibold">
+          <FileSearch className="h-4 w-4" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+          <h2 id="source-viewer-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
             Immutable Source Request
           </h2>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: 'var(--color-muted)' }}>
+        <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--color-muted)' }}>
           <span className="inline-flex items-center gap-1">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#16745b]" aria-hidden="true" />
-            Confirmed span
+            <CheckCircle2 className="h-3.5 w-3.5" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
+            Confirmed
           </span>
           <span className="inline-flex items-center gap-1">
-            <AlertTriangle className="h-3.5 w-3.5 text-[#8a5106]" aria-hidden="true" />
-            Unclear span
+            <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--color-unclear)' }} aria-hidden="true" />
+            Unclear
           </span>
         </div>
       </div>
 
       <div
-        className="whitespace-pre-wrap break-words rounded-[9px] border p-4 text-sm leading-7"
+        className="max-h-[540px] overflow-y-auto whitespace-pre-wrap break-words rounded-xl border p-4 text-sm leading-7"
         style={{
           borderColor: 'var(--color-border)',
           background: 'var(--color-canvas)',
@@ -139,21 +141,25 @@ export function SourceViewer({
               type="button"
               onClick={() =>
                 onSelectHighlight(
-                  isActive || !seg.itemId ? null : { type: seg.kind as 'confirmed' | 'unclear', id: seg.itemId }
+                  isActive || !seg.itemId
+                    ? null
+                    : { type: seg.kind as 'confirmed' | 'unclear', id: seg.itemId }
                 )
               }
-              className="inline rounded px-0.5 text-left transition-colors"
+              className="inline rounded px-1 py-0.5 text-left transition-colors"
               style={{
                 background: isConfirmed
                   ? isActive
-                    ? '#b7e6d6'
-                    : '#dcf3ea'
+                    ? '#1f4a33'
+                    : 'var(--color-confirmed-soft)'
                   : isActive
-                    ? '#f9dfa8'
-                    : '#fcefd3',
-                borderBottom: isConfirmed ? '2px solid #16745b' : '2px solid #8a5106',
-                color: 'var(--color-ink)',
-                boxShadow: isActive ? '0 0 0 2px rgba(49, 91, 214, 0.35)' : undefined,
+                    ? '#4d3b14'
+                    : 'var(--color-unclear-soft)',
+                borderBottom: isConfirmed
+                  ? '2px solid var(--color-confirmed)'
+                  : '2px solid var(--color-unclear)',
+                color: isConfirmed ? '#b8f0c8' : '#ffe599',
+                boxShadow: isActive ? '0 0 0 2px rgba(138, 180, 248, 0.55)' : undefined,
               }}
               title={`Linked to ${seg.kind} item ${seg.itemId}`}
             >
@@ -164,7 +170,7 @@ export function SourceViewer({
       </div>
 
       <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--color-muted)' }}>
-        Evidence note: Highlighting proves the cited words appear verbatim in the request. Always review whether each extracted statement stays narrow and faithful to those words.
+        Evidence note: Highlighting proves the cited words appear verbatim in the source. Always review whether each extracted statement stays narrow and faithful to those words.
       </p>
     </section>
   );

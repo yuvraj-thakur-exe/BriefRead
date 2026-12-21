@@ -54,24 +54,27 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
   };
 
   return (
-    <section className="br-card p-5 no-print" aria-labelledby="export-heading">
+    <section className="br-card p-4 no-print" aria-labelledby="export-heading">
       <div className="flex items-center justify-between gap-4">
         <div className="shrink-0">
-          <h2 id="export-heading" className="text-sm font-semibold text-[#172033]">
+          <h2 id="export-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
             Export Brief &amp; Prompt
           </h2>
-          <p className="text-xs text-[#526074]">
+          <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
             Retains evidence and all <span className="font-mono">To be confirmed</span> gaps.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="mr-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-[#526074]">
+          <label
+            className="mr-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs"
+            style={{ color: 'var(--color-muted)' }}
+          >
             <input
               type="checkbox"
               checked={includeOriginal}
               onChange={(e) => setIncludeOriginal(e.target.checked)}
-              className="h-3.5 w-3.5 rounded accent-[#315bd6]"
+              className="h-3.5 w-3.5 rounded accent-[#8ab4f8]"
             />
             Include original request
           </label>
@@ -79,7 +82,8 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
           <button
             type="button"
             onClick={() => void handleCopyPrompt()}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] bg-[#315bd6] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2448b4]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-colors hover:brightness-110"
+            style={{ background: 'var(--color-primary-solid)' }}
           >
             {copied === 'prompt' ? (
               <>
@@ -97,12 +101,16 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
           <button
             type="button"
             onClick={() => void handleCopyMd()}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] border bg-white px-3 py-1.5 text-xs font-medium text-[#172033] transition-colors hover:bg-slate-50"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface-elevated)',
+              color: 'var(--color-ink)',
+            }}
           >
             {copied === 'md' ? (
               <>
-                <Check className="h-3.5 w-3.5 text-[#16745b]" aria-hidden="true" />
+                <Check className="h-3.5 w-3.5" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
                 Copied Markdown
               </>
             ) : (
@@ -116,8 +124,12 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] border bg-white px-3 py-1.5 text-xs font-medium text-[#172033] transition-colors hover:bg-slate-50"
-            style={{ borderColor: 'var(--color-border-strong)' }}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+            style={{
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface-elevated)',
+              color: 'var(--color-ink)',
+            }}
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Download .md
@@ -126,7 +138,8 @@ export function ExportMenu({ brief, hasHumanEdits }: ExportMenuProps) {
           <button
             type="button"
             onClick={handlePrint}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] bg-[#172033] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2a3854]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors hover:brightness-95"
+            style={{ background: '#e8eaed', color: '#131314' }}
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
             Print / Save PDF

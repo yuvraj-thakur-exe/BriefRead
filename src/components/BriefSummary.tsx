@@ -35,17 +35,17 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
       aria-labelledby="brief-summary-heading"
       aria-live="polite"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-[#315bd6]" aria-hidden="true" />
-          <h2 id="brief-summary-heading" className="text-sm font-semibold">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Layers className="h-4 w-4" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+          <h2 id="brief-summary-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
             Analysis Summary
           </h2>
           <span
             className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
             style={{
-              borderColor: 'var(--color-border)',
-              background: 'var(--color-surface-subtle)',
+              borderColor: 'var(--color-border-strong)',
+              background: 'var(--color-surface-elevated)',
               color: 'var(--color-ink)',
             }}
           >
@@ -55,9 +55,9 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
             <span
               className="rounded-full border px-2 py-0.5 text-xs font-medium"
               style={{
-                borderColor: '#c7d5f7',
+                borderColor: '#36548a',
                 background: 'var(--color-primary-soft)',
-                color: 'var(--color-primary-strong)',
+                color: 'var(--color-primary)',
               }}
             >
               Session cache hit
@@ -65,11 +65,11 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex items-center gap-3 text-xs">
           <span
             className="rounded-full border px-2.5 py-0.5 font-medium"
             style={{
-              borderColor: severity >= 4 ? '#e6cfa3' : '#b6dfd2',
+              borderColor: severity >= 4 ? 'var(--color-unclear-border)' : 'var(--color-confirmed-border)',
               background: severity >= 4 ? 'var(--color-unclear-soft)' : 'var(--color-confirmed-soft)',
               color: severity >= 4 ? 'var(--color-unclear)' : 'var(--color-confirmed)',
             }}
@@ -85,51 +85,51 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-4 gap-3">
         <div
-          className="rounded-[10px] border p-3"
-          style={{ borderColor: '#b6dfd2', background: 'var(--color-confirmed-soft)' }}
+          className="rounded-xl border p-3.5"
+          style={{ borderColor: 'var(--color-confirmed-border)', background: 'var(--color-confirmed-soft)' }}
         >
-          <div className="flex items-center gap-1.5 text-xs font-medium text-[#16745b]">
+          <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--color-confirmed)' }}>
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             Confirmed
           </div>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#172033]">
+          <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: 'var(--color-ink)' }}>
             {confirmedCount}
           </p>
         </div>
 
         <div
-          className="rounded-[10px] border p-3"
-          style={{ borderColor: '#e6cfa3', background: 'var(--color-unclear-soft)' }}
+          className="rounded-xl border p-3.5"
+          style={{ borderColor: 'var(--color-unclear-border)', background: 'var(--color-unclear-soft)' }}
         >
-          <div className="flex items-center gap-1.5 text-xs font-medium text-[#8a5106]">
+          <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--color-unclear)' }}>
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             Unclear
           </div>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#172033]">
+          <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: 'var(--color-ink)' }}>
             {unclearCount}
           </p>
         </div>
 
         <div
-          className="rounded-[10px] border p-3"
-          style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-subtle)' }}
+          className="rounded-xl border p-3.5"
+          style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-surface-elevated)' }}
         >
           <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--color-muted)' }}>
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             To be confirmed
           </div>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#172033]">
+          <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: 'var(--color-ink)' }}>
             {missingCount}
           </p>
         </div>
 
         <div
-          className="rounded-[10px] border p-3"
+          className="rounded-xl border p-3.5"
           style={{
-            borderColor: warningCount > 0 ? '#f0c4bf' : 'var(--color-border)',
-            background: warningCount > 0 ? 'var(--color-danger-soft)' : 'var(--color-surface-subtle)',
+            borderColor: warningCount > 0 ? 'var(--color-danger-border)' : 'var(--color-border-strong)',
+            background: warningCount > 0 ? 'var(--color-danger-soft)' : 'var(--color-surface-elevated)',
           }}
         >
           <div
@@ -139,7 +139,7 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
             <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
             Quote alerts
           </div>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[#172033]">
+          <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: 'var(--color-ink)' }}>
             {warningCount}
           </p>
         </div>
@@ -147,23 +147,23 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
 
       {brief.decision_2_signals && (
         <div
-          className="mt-4 rounded-[10px] border p-3"
+          className="mt-4 rounded-xl border p-3.5"
           style={{
             borderColor: 'var(--color-border)',
-            background: 'var(--color-canvas)',
+            background: 'var(--color-surface-subtle)',
           }}
         >
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold uppercase tracking-wider text-[#526074]">
+          <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold uppercase tracking-wider" style={{ color: 'var(--color-muted)' }}>
               Decision Gate · {brief.decision_2_signals.model}
             </span>
-            <span className="font-mono text-[#526074]">
+            <span className="font-mono" style={{ color: 'var(--color-muted)' }}>
               choice: {brief.decision_2_signals.project_type} (
               {Math.round(brief.decision_2_signals.project_type_confidence * 100)}%) ·{' '}
               {brief.decision_2_signals.duration_ms}ms
             </span>
           </div>
-          <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+          <div className="flex flex-wrap gap-2 text-[11px] font-mono">
             {[
               { label: 'P(budget)', value: brief.decision_2_signals.p_clear_budget, goodHigh: true },
               { label: 'P(deadline)', value: brief.decision_2_signals.p_hard_deadline, goodHigh: true },
@@ -179,7 +179,7 @@ export function BriefSummary({ brief, cacheHitNotice = false }: BriefSummaryProp
                   key={sig.label}
                   className="rounded-md border px-2 py-0.5 tabular-nums"
                   style={{
-                    borderColor: alert ? '#e6cfa3' : '#b6dfd2',
+                    borderColor: alert ? 'var(--color-unclear-border)' : 'var(--color-confirmed-border)',
                     background: alert ? 'var(--color-unclear-soft)' : 'var(--color-confirmed-soft)',
                     color: alert ? 'var(--color-unclear)' : 'var(--color-confirmed)',
                   }}

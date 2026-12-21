@@ -36,10 +36,13 @@ export function DefinitionOfDoneList({
 
   return (
     <section className="br-card p-5" aria-labelledby="dod-heading">
-      <div className="mb-3 flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
+      <div
+        className="mb-3 flex items-center justify-between gap-2 border-b pb-3"
+        style={{ borderColor: 'var(--color-border)' }}
+      >
         <div className="flex items-center gap-2">
-          <ListChecks className="h-4 w-4 text-[#16745b]" aria-hidden="true" />
-          <h2 id="dod-heading" className="text-sm font-semibold">
+          <ListChecks className="h-4 w-4" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
+          <h2 id="dod-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
             Definition of Done ({items.filter((i) => !i.dismissed).length})
           </h2>
         </div>
@@ -49,7 +52,10 @@ export function DefinitionOfDoneList({
       </div>
 
       {items.length === 0 ? (
-        <p className="rounded-[9px] border border-dashed p-4 text-xs text-[#526074]" style={{ borderColor: 'var(--color-border-strong)' }}>
+        <p
+          className="rounded-xl border border-dashed p-4 text-xs"
+          style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-muted)' }}
+        >
           No substantive Definition of Done items are generated until at least one Confirmed requirement passes source-quote verification.
         </p>
       ) : (
@@ -57,11 +63,11 @@ export function DefinitionOfDoneList({
           {items.map((item) => (
             <li
               key={item.id}
-              className="rounded-[10px] border p-3"
+              className="rounded-xl border p-3.5"
               style={{
                 borderColor: 'var(--color-border)',
-                background: item.dismissed ? 'var(--color-surface-subtle)' : 'var(--color-surface)',
-                opacity: item.dismissed ? 0.65 : 1,
+                background: item.dismissed ? 'var(--color-surface-subtle)' : 'var(--color-canvas)',
+                opacity: item.dismissed ? 0.6 : 1,
               }}
             >
               <div className="flex items-start gap-2.5">
@@ -71,7 +77,7 @@ export function DefinitionOfDoneList({
                   checked={Boolean(item.checked)}
                   disabled={Boolean(item.dismissed)}
                   onChange={() => onToggleChecked(item.id)}
-                  className="mt-1 h-4 w-4 rounded accent-[#16745b]"
+                  className="mt-1 h-4 w-4 rounded accent-[#81c995]"
                 />
                 <div className="min-w-0 flex-1">
                   {editingId === item.id ? (
@@ -81,22 +87,27 @@ export function DefinitionOfDoneList({
                         onChange={(e) => setDraft(e.target.value)}
                         rows={2}
                         aria-label={`Edit DoD ${item.id}`}
-                        className="w-full rounded border px-2 py-1 text-sm"
-                        style={{ borderColor: 'var(--color-border-strong)' }}
+                        className="w-full rounded-lg border px-2.5 py-1.5 text-sm"
+                        style={{
+                          borderColor: 'var(--color-border-strong)',
+                          background: 'var(--color-surface)',
+                          color: 'var(--color-ink)',
+                        }}
                       />
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => commit(item.id)}
-                          className="inline-flex items-center gap-1 rounded bg-[#315bd6] px-2 py-1 text-xs font-medium text-white"
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-white"
+                          style={{ background: 'var(--color-primary-solid)' }}
                         >
                           <Check className="h-3.5 w-3.5" /> Save
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
-                          style={{ borderColor: 'var(--color-border)' }}
+                          className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
+                          style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
                         >
                           <X className="h-3.5 w-3.5" /> Cancel
                         </button>
@@ -106,23 +117,30 @@ export function DefinitionOfDoneList({
                     <label
                       htmlFor={`dod-${item.id}`}
                       className={`block cursor-pointer text-sm leading-relaxed ${
-                        item.checked || item.dismissed ? 'line-through text-[#526074]' : 'text-[#172033]'
+                        item.checked || item.dismissed ? 'line-through' : ''
                       }`}
+                      style={{
+                        color: item.checked || item.dismissed ? 'var(--color-muted)' : 'var(--color-ink)',
+                      }}
                     >
                       {item.text}
                     </label>
                   )}
 
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="font-mono text-[#526074]">{item.id}</span>
-                    <span className="text-[#526074]">· derived from:</span>
+                    <span className="font-mono" style={{ color: 'var(--color-muted)' }}>{item.id}</span>
+                    <span style={{ color: 'var(--color-muted)' }}>· derived from:</span>
                     {item.derived_from_item_ids.map((ref) => (
                       <button
                         key={ref}
                         type="button"
                         onClick={() => onFocusConfirmed(ref)}
-                        className="rounded px-1.5 py-0.5 font-mono font-medium text-[#16745b] transition-colors hover:underline"
-                        style={{ background: 'var(--color-confirmed-soft)' }}
+                        className="rounded border px-1.5 py-0.5 font-mono font-medium transition-colors hover:underline"
+                        style={{
+                          background: 'var(--color-confirmed-soft)',
+                          borderColor: 'var(--color-confirmed-border)',
+                          color: 'var(--color-confirmed)',
+                        }}
                       >
                         {ref}
                       </button>
@@ -135,7 +153,8 @@ export function DefinitionOfDoneList({
                     <button
                       type="button"
                       onClick={() => startEdit(item)}
-                      className="rounded p-1 text-[#526074] hover:bg-slate-100"
+                      className="rounded p-1 hover:bg-white/10"
+                      style={{ color: 'var(--color-muted)' }}
                       aria-label={`Edit DoD item ${item.id}`}
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -144,7 +163,8 @@ export function DefinitionOfDoneList({
                   <button
                     type="button"
                     onClick={() => onToggleDismiss(item.id)}
-                    className="rounded p-1 text-[#526074] hover:bg-slate-100"
+                    className="rounded p-1 hover:bg-white/10"
+                    style={{ color: 'var(--color-muted)' }}
                     aria-label={item.dismissed ? `Restore ${item.id}` : `Dismiss ${item.id}`}
                   >
                     {item.dismissed ? (

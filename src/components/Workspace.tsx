@@ -3,15 +3,24 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   FileCheck2,
-  Play,
-  Square,
+  Plus,
+  Split,
+  FileSearch,
+  ListChecks,
+  MessageSquareText,
+  History,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
   AlertCircle,
   CheckCircle2,
   AlertTriangle,
   HelpCircle,
-  Plus,
   ShieldCheck,
+  LayoutGrid,
+  X,
+  ArrowLeft,
 } from 'lucide-react';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
@@ -21,10 +30,11 @@ import {
   type ApiErrorResponse,
   type BriefResponse,
 } from '@/lib/schemas/brief';
-import type { SampleRequest } from '@/lib/domain/samples';
+import { SAMPLE_REQUESTS, type SampleRequest } from '@/lib/domain/samples';
 import { useBriefStore } from '@/store/brief-store';
 import { ProviderStatus } from '@/components/ProviderStatus';
-import { RequestInput } from '@/components/RequestInput';
+import { StudioComposer } from '@/components/StudioComposer';
+import { DecisionGateView } from '@/components/DecisionGateView';
 import { BriefSummary } from '@/components/BriefSummary';
 import { SourceViewer } from '@/components/SourceViewer';
 import { ValidationNotice } from '@/components/ValidationNotice';
@@ -37,6 +47,8 @@ import { DefinitionOfDoneList } from '@/components/DefinitionOfDoneList';
 import { ClientQuestionsList } from '@/components/ClientQuestionsList';
 import { AuditTrail } from '@/components/AuditTrail';
 import { ExportMenu } from '@/components/ExportMenu';
+
+type NavView = 'home' | 'decisions' | 'brief' | 'dod' | 'questions' | 'history' | 'samples';
 
 export function Workspace() {
   const {
@@ -72,12 +84,17 @@ export function Workspace() {
   } = useBriefStore();
 
   const abortRef = useRef<AbortController | null>(null);
+  const [activeView, setActiveView] = useState<NavView>('home');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
-  const [selectedProvider, setSelectedProvider] = useState<'default' | 'gemini' | 'openrouter' | 'groq'>('default');
+  const [selectedProvider, setSelectedProvider] = useState<
+    'default' | 'gemini' | 'openrouter' | 'groq'
+  >('default');
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
   const [newMissingWhy, setNewMissingWhy] = useState('');
-  const [attachments, setAttachments] = useState<File[]>([]);
 
   const precheck = useMemo(() => runLocalPrecheck(sourceDraft), [sourceDraft]);
   const hasHumanEdits = useMemo(
@@ -85,10 +102,16 @@ export function Workspace() {
     [auditLog]
   );
 
+  const sessionHistory = useMemo(
+    () => Object.values(sessionCache).reverse(),
+    [sessionCache]
+  );
+
   const handleSelectSample = (sample: SampleRequest) => {
     setSourceDraft(sample.text);
     setError(null);
-    setInlineNotice(`Loaded sample: ${sample.label}. Click Analyze Request to extract.`);
+    setActiveView('home');
+    setInlineNotice(`Loaded sample: ${sample.label}. Click Analyze or press Ctrl+Enter.`);
   };
 
   const handleAnalyze = async () => {
@@ -127,7 +150,8 @@ export function Workspace() {
       const cached = sessionCache[cacheKey];
       if (cached) {
         loadBriefResult(cached, cacheKey, true);
-        setInlineNotice('Loaded identical request from session cache (no model call used).');
+        setActiveView('brief');
+        setInlineNotice('Loaded identical request from session cache.');
         return;
       }
     }
@@ -172,18 +196,20 @@ export function Workspace() {
       const payload = (await response.json()) as BriefResponse | ApiErrorResponse;
 
       if (!response.ok || 'error' in payload) {
-        const err = 'error' in payload
-          ? payload.error
-          : {
-              code: 'INTERNAL_ERROR',
-              message: 'Analysis failed unexpectedly. Your original request is preserved.',
-              retryable: true,
-            };
+        const err =
+          'error' in payload
+            ? payload.error
+            : {
+                code: 'INTERNAL_ERROR',
+                message: 'Analysis failed unexpectedly. Your original request is preserved.',
+                retryable: true,
+              };
         setError(err);
         return;
       }
 
       loadBriefResult(payload, cacheKey, false);
+      setActiveView('brief');
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
         setInlineNotice('Analysis canceled. Your original request is preserved.');
@@ -191,17 +217,12 @@ export function Workspace() {
       }
       setError({
         code: 'AI_PROVIDER_UNAVAILABLE',
-        message:
-          'Could not reach the analysis endpoint. Your original request and local pre-check remain available.',
+        message: 'Could not reach the analysis endpoint. Your original request remains preserved.',
         retryable: true,
       });
     } finally {
       setAnalyzing(false);
     }
-  };
-
-  const handleCancel = () => {
-    abortRef.current?.abort();
   };
 
   const handleReset = () => {
@@ -214,6 +235,7 @@ export function Workspace() {
     clearWorkspace();
     setAttachments([]);
     setInlineNotice(null);
+    setActiveView('home');
   };
 
   const handleAddMissing = () => {
@@ -224,412 +246,741 @@ export function Workspace() {
     setShowAddMissing(false);
   };
 
-  return (
-    <div className="min-h-screen">
-      {/* Top Header */}
-      <header
-        className="sticky top-0 z-20 border-b bg-white/95 backdrop-blur no-print"
-        style={{ borderColor: 'var(--color-border)' }}
-      >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[#315bd6] text-white">
-              <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold tracking-tight text-[#172033]">
-                  BriefReady
-                </h1>
-                <span
-                  className="hidden rounded border px-1.5 py-0.5 text-[11px] font-medium sm:inline-block"
-                  style={{
-                    borderColor: 'var(--color-border)',
-                    color: 'var(--color-muted)',
-                  }}
-                >
-                  Zero-Assumption Scoping
-                </span>
-              </div>
-              <p className="hidden text-[11px] text-[#526074] sm:block">
-                Evidence-linked project briefs · Team We Code Coders (Unity Code)
-              </p>
-            </div>
-          </div>
+  const navItems: Array<{
+    group: 'EXPLORE' | 'WORKSPACE';
+    items: Array<{ id: NavView; label: string; icon: typeof Plus; badge?: string }>;
+  }> = [
+    {
+      group: 'EXPLORE',
+      items: [
+        { id: 'home', label: 'New brief', icon: Plus },
+        { id: 'decisions', label: 'Decisions', icon: Split },
+        { id: 'samples', label: 'Samples', icon: LayoutGrid },
+      ],
+    },
+    {
+      group: 'WORKSPACE',
+      items: [
+        {
+          id: 'brief',
+          label: 'Evidence Brief',
+          icon: FileSearch,
+          badge: brief ? String(brief.confirmed_items.length) : undefined,
+        },
+        {
+          id: 'dod',
+          label: 'Definition of Done',
+          icon: ListChecks,
+          badge: brief ? String(brief.definition_of_done.length) : undefined,
+        },
+        {
+          id: 'questions',
+          label: 'Client Questions',
+          icon: MessageSquareText,
+          badge: brief ? String(brief.client_questions.length) : undefined,
+        },
+        {
+          id: 'history',
+          label: 'History',
+          icon: History,
+          badge: auditLog.length > 0 ? String(auditLog.length) : undefined,
+        },
+      ],
+    },
+  ];
 
-          <div className="flex flex-wrap items-center gap-2">
-            <ProviderStatus />
+  return (
+    <div className="flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
+      {/* Exact Google AI Studio Seamless Left Sidebar (220px, #191919, 1px #262626) */}
+      <aside
+        className="sticky top-0 flex h-screen shrink-0 flex-col border-r transition-all duration-150 no-print"
+        style={{
+          width: sidebarOpen ? 220 : 60,
+          background: 'var(--color-sidebar)',
+          borderColor: 'var(--color-sidebar-border)',
+        }}
+        aria-label="BriefReady navigation"
+      >
+        {/* Sidebar Brand Row */}
+        <div className="flex h-14 items-center justify-between px-3">
+          {sidebarOpen && (
             <button
               type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-xs font-medium text-[#526074] transition-colors hover:bg-slate-50 hover:text-[#172033]"
-              style={{ borderColor: 'var(--color-border)' }}
+              onClick={() => setActiveView('home')}
+              className="flex items-center gap-2 px-0.5 text-left"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset
+              <span
+                className="flex h-6 w-6 items-center justify-center rounded-[7px]"
+                style={{ background: 'linear-gradient(135deg, #2b4c7e 0%, #1c5f50 100%)' }}
+              >
+                <FileCheck2 className="h-3.5 w-3.5 text-[#fcfcfc]" aria-hidden="true" />
+              </span>
+              <span className="text-[14px] font-semibold tracking-tight" style={{ color: '#fcfcfc' }}>
+                BriefReady
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors hover:bg-white/5"
+            style={{ color: '#8c8c8c' }}
+            aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+            title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          >
+            {sidebarOpen ? (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {/* Navigation Groups (exact 8px padding, 16px group gap, 32px item height, 12px radius) */}
+        <nav className="flex-1 overflow-y-auto px-2 py-1">
+          {navItems.map((section, groupIdx) => (
+            <div key={section.group} className={groupIdx > 0 ? 'mt-4' : ''}>
+              {sidebarOpen && (
+                <p
+                  className="px-2 py-1 text-[12px] font-normal uppercase leading-[18px] tracking-[0.4px]"
+                  style={{ color: '#575757' }}
+                >
+                  {section.group}
+                </p>
+              )}
+              <div className="space-y-[2px]">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeView === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveView(item.id)}
+                      title={!sidebarOpen ? item.label : undefined}
+                      className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors ${
+                        sidebarOpen ? 'justify-between' : 'justify-center'
+                      } ${active ? '' : 'hover:bg-white/[0.04]'}`}
+                      style={{
+                        background: active ? '#2a2a2a' : 'transparent',
+                        color: active ? '#d4d4d4' : '#8c8c8c',
+                      }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                        {sidebarOpen && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {sidebarOpen && item.badge && (
+                        <span
+                          className="rounded-full px-1.5 font-mono text-[10px]"
+                          style={{ color: '#8c8c8c' }}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom Pinned Provider Status + Utility Controls */}
+        <div
+          className="space-y-2.5 border-t p-3"
+          style={{ borderColor: 'var(--color-border)' }}
+        >
+          <ProviderStatus compact={!sidebarOpen} />
+          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-1' : 'justify-center'}`}>
+            {sidebarOpen && (
+              <span className="text-[11px]" style={{ color: '#787e87' }}>
+                We Code Coders · Unity Code
+              </span>
+            )}
+            <div className="flex items-center gap-1">
+              {sidebarOpen && (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="rounded-md p-1.5 transition-colors hover:bg-white/10"
+                  style={{ color: 'var(--color-muted)' }}
+                  title="Reset workspace"
+                  aria-label="Reset workspace"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="rounded-md p-1.5 transition-colors hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
+                title="Provider & privacy settings"
+                aria-label="Open settings"
+              >
+                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Studio Content Surface */}
+      <div className="min-w-0 flex-1">
+        {/* Minimal Floating Top-Right Gear (exact AI Studio aesthetic) */}
+        <div className="pointer-events-none sticky top-0 z-10 flex justify-end px-5 py-3 no-print">
+          <div className="pointer-events-auto flex items-center gap-2">
+            {isAnalyzing && (
+              <span
+                className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium"
+                style={{
+                  borderColor: '#36548a',
+                  background: 'var(--color-primary-soft)',
+                  color: 'var(--color-primary)',
+                }}
+              >
+                Analyzing with {selectedProvider === 'default' ? 'Gemini' : selectedProvider}...
+                <button
+                  type="button"
+                  onClick={() => abortRef.current?.abort()}
+                  className="underline"
+                >
+                  Cancel
+                </button>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-[12px] border transition-colors hover:bg-[#3a3a3a]"
+              style={{
+                borderColor: '#333333',
+                background: '#323232',
+                color: '#fcfcfc',
+              }}
+              aria-label="Workspace settings"
+              title="Provider & privacy settings"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
-      </header>
 
-      {/* Print-only Document Header */}
-      <div className="print-only px-2 pb-4 pt-2 border-b border-slate-300 mb-4">
-        <h1 className="text-2xl font-bold text-slate-900">BriefReady — Project Scoping Brief</h1>
-        <p className="text-xs text-slate-600 mt-1">
-          Scoping aid generated under Zero-Assumption rules. Unstated items remain To be confirmed.
-        </p>
-      </div>
+        {/* Print-only Document Header */}
+        <div className="print-only mb-4 border-b border-slate-300 px-2 pb-4 pt-2">
+          <h1 className="text-2xl font-bold text-slate-900">BriefReady — Project Scoping Brief</h1>
+          <p className="mt-1 text-xs text-slate-600">
+            Scoping aid generated under Zero-Assumption rules. Unstated items remain To be confirmed.
+          </p>
+        </div>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
-        {/* Request Input & Deterministic Local Pre-Check */}
-        <div className="no-print space-y-3">
-          <RequestInput
-            value={sourceDraft}
-            onChange={setSourceDraft}
-            attachments={attachments}
-            onAttachmentsChange={setAttachments}
-            precheck={precheck}
-            disabled={isAnalyzing}
-            onSelectSample={handleSelectSample}
-          />
-
-          {/* Desktop Analysis Action Bar */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => void handleAnalyze()}
-                disabled={isAnalyzing || precheck.is_too_long}
-                className="inline-flex items-center gap-2 rounded-[9px] bg-[#315bd6] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2448b4] disabled:opacity-60"
-              >
-                <Play className="h-4 w-4" aria-hidden="true" />
-                {isAnalyzing ? 'Analyzing request...' : 'Analyze Request'}
-              </button>
-
-              <label className="sr-only" htmlFor="provider-select">
-                AI provider
-              </label>
-              <select
-                id="provider-select"
-                value={selectedProvider}
-                disabled={isAnalyzing}
-                onChange={(e) =>
-                  setSelectedProvider(
-                    e.target.value as 'default' | 'gemini' | 'openrouter' | 'groq'
-                  )
-                }
-                className="rounded-[9px] border bg-white px-2.5 py-2 text-xs font-medium text-[#172033]"
-                style={{ borderColor: 'var(--color-border-strong)' }}
-              >
-                <option value="default">Provider: Default (Gemini)</option>
-                <option value="gemini">Provider: Gemini 3.5 Flash-Lite</option>
-                <option value="openrouter">Provider: OpenRouter</option>
-                <option value="groq">Provider: Groq</option>
-              </select>
-
-              {isAnalyzing && (
-                <button
-                  type="button"
-                  onClick={handleCancel}
-                  className="inline-flex items-center gap-1.5 rounded-[9px] border bg-white px-3 py-2 text-sm font-medium text-[#172033] hover:bg-slate-50"
-                  style={{ borderColor: 'var(--color-border-strong)' }}
-                >
-                  <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                  Cancel
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 text-xs text-[#526074]">
-              <ShieldCheck className="h-4 w-4 text-[#16745b]" aria-hidden="true" />
-              Server-side routing · Cross-provider fallback disabled by default
-            </div>
-          </div>
-
-          {/* Truthful Loading Stage Notice */}
-          {isAnalyzing && (
-            <div
-              className="rounded-[10px] border px-4 py-3 text-xs text-[#2448b4]"
-              style={{ borderColor: '#c7d5f7', background: 'var(--color-primary-soft)' }}
-              aria-live="polite"
-            >
-              Running server-side structured extraction, Zod schema validation, and deterministic source-quote verification. Your pasted text stays preserved if the provider fails.
-            </div>
-          )}
-
-          {/* Inline Notice */}
-          {inlineNotice && !errorState && (
-            <div
-              className="rounded-[10px] border px-4 py-2.5 text-xs text-[#172033]"
-              style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}
-              aria-live="polite"
-            >
-              {inlineNotice}
-            </div>
-          )}
-
-          {/* Recoverable Error Alert */}
+        <main className="mx-auto max-w-[1320px] px-8 pb-12">
+          {/* Global Recoverable Error Banner */}
           {errorState && (
             <div
-              className="flex flex-col gap-2 rounded-[12px] border p-4 sm:flex-row sm:items-start sm:justify-between"
-              style={{ borderColor: '#f0c4bf', background: 'var(--color-danger-soft)' }}
+              className="mx-auto mb-5 flex max-w-4xl items-start justify-between gap-4 rounded-xl border p-4 no-print"
+              style={{
+                borderColor: 'var(--color-danger-border)',
+                background: 'var(--color-danger-soft)',
+              }}
               role="alert"
             >
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b42318]" aria-hidden="true" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-danger)' }} aria-hidden="true" />
                 <div className="space-y-1 text-xs">
-                  <p className="font-semibold text-[#b42318]">
+                  <p className="font-semibold" style={{ color: 'var(--color-danger)' }}>
                     {errorState.code}
                     {errorState.request_id ? ` · ${errorState.request_id}` : ''}
                   </p>
-                  <p className="text-[#7f1d1d]">{errorState.message}</p>
-                  <p className="text-[#7f1d1d]">
-                    Your original request above is preserved, and the local pre-check hints remain active.
-                  </p>
+                  <p style={{ color: 'var(--color-ink)' }}>{errorState.message}</p>
                 </div>
               </div>
               {errorState.retryable && (
                 <button
                   type="button"
                   onClick={() => void handleAnalyze()}
-                  className="shrink-0 rounded-[8px] border border-[#b42318] bg-white px-3 py-1.5 text-xs font-semibold text-[#b42318] hover:bg-red-50"
+                  className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+                  style={{
+                    borderColor: 'var(--color-danger-border)',
+                    color: 'var(--color-danger)',
+                  }}
                 >
                   Retry
                 </button>
               )}
             </div>
           )}
-        </div>
 
-        {/* Brief Review Workspace */}
-        {brief ? (
-          <div className="space-y-5">
-            <BriefSummary brief={brief} cacheHitNotice={cacheHitNotice} />
+          {inlineNotice && !errorState && activeView === 'home' && (
+            <div
+              className="mx-auto mb-3 max-w-3xl rounded-full border px-4 py-1.5 text-center text-xs no-print"
+              style={{
+                borderColor: 'var(--color-border)',
+                background: 'var(--color-surface)',
+                color: 'var(--color-muted)',
+              }}
+            >
+              {inlineNotice}
+            </div>
+          )}
 
-            <ValidationNotice
-              warnings={brief.validation_warnings}
-              riskAlerts={brief.risk_alerts}
-              conflicts={brief.conflicts}
+          {/* VIEW 1: Centered AI Studio Landing Composer */}
+          {activeView === 'home' && (
+            <StudioComposer
+              value={sourceDraft}
+              onChange={setSourceDraft}
+              attachments={attachments}
+              onAttachmentsChange={setAttachments}
+              precheck={precheck}
+              selectedProvider={selectedProvider}
+              onProviderChange={setSelectedProvider}
+              isAnalyzing={isAnalyzing}
+              onAnalyze={() => void handleAnalyze()}
+              onOpenDecisionGate={() => setActiveView('decisions')}
+              onOpenSamples={() => setActiveView('samples')}
+              onSelectSample={handleSelectSample}
+              sessionHistory={sessionHistory}
+              onLoadHistoryItem={(item) => {
+                loadBriefResult(item, undefined, true);
+                setActiveView('brief');
+              }}
             />
+          )}
 
-            <ExportMenu brief={brief} hasHumanEdits={hasHumanEdits} />
+          {/* VIEW 2: Standalone Decision Gate (gemini-decision-2) */}
+          {activeView === 'decisions' && (
+            <DecisionGateView
+              initialText={sourceDraft}
+              onUseForBrief={(t) => {
+                setSourceDraft(t);
+                setActiveView('home');
+              }}
+            />
+          )}
 
-            {/* Desktop Dual-Pane Workspace */}
-            <div className="grid grid-cols-12 gap-5 print-full-width">
-              {/* Left Pane: Immutable Source Request */}
-              <div className="col-span-5 print-full-width">
-                <div className="sticky top-[76px]">
-                  <SourceViewer
-                    brief={brief}
-                    activeHighlight={activeHighlight}
-                    onSelectHighlight={setActiveHighlight}
-                  />
-                </div>
+          {/* VIEW 3: Sample Requests Gallery */}
+          {activeView === 'samples' && (
+            <div className="mx-auto max-w-5xl space-y-5 py-2">
+              <div>
+                <h1 className="text-xl font-semibold" style={{ color: 'var(--color-ink)' }}>
+                  Synthetic Sample Requests
+                </h1>
+                <p className="mt-1 text-sm" style={{ color: 'var(--color-muted)' }}>
+                  Test Zero-Assumption extraction, quote verification, and adversarial prompt-injection defenses safely.
+                </p>
               </div>
-
-              {/* Right Pane: Editable Structured Brief */}
-              <div className="col-span-7 space-y-4 print-full-width">
-                {/* Confirmed Items */}
-                <section className="br-card p-5" aria-labelledby="confirmed-heading">
-                  <div className="mb-3 flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
-                    <CheckCircle2 className="h-4 w-4 text-[#16745b]" aria-hidden="true" />
-                    <h2 id="confirmed-heading" className="text-sm font-semibold">
-                      Confirmed Requirements ({brief.confirmed_items.filter((i) => !i.dismissed).length})
+              <div className="grid grid-cols-2 gap-4">
+                {SAMPLE_REQUESTS.map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => handleSelectSample(sample)}
+                    className="br-card flex flex-col items-start p-5 text-left transition-colors hover:border-[#4b5059]"
+                  >
+                    <span
+                      className="mb-2 rounded-full border px-2 py-0.5 font-mono text-[10px]"
+                      style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-muted)' }}
+                    >
+                      {sample.category}
+                    </span>
+                    <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
+                      {sample.label}
                     </h2>
-                  </div>
-                  {brief.confirmed_items.length === 0 ? (
-                    <p className="text-xs text-[#526074]">
-                      No items passed deterministic source-quote verification.
+                    <p className="mt-1 text-xs" style={{ color: 'var(--color-muted)' }}>
+                      {sample.description}
                     </p>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {brief.confirmed_items.map((item) => (
-                        <ConfirmedItemCard
-                          key={item.id}
-                          item={item}
-                          isActive={
-                            activeHighlight?.type === 'confirmed' && activeHighlight.id === item.id
-                          }
-                          onSelect={() =>
-                            setActiveHighlight(
-                              activeHighlight?.type === 'confirmed' && activeHighlight.id === item.id
-                                ? null
-                                : { type: 'confirmed', id: item.id }
-                            )
-                          }
-                          onEdit={(patch) => updateConfirmedItem(item.id, patch)}
-                          onReclassify={() => reclassifyConfirmedToUnclear(item.id)}
-                          onToggleDismiss={() => toggleDismissConfirmed(item.id)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {/* Unclear Terms */}
-                <section className="br-card p-5" aria-labelledby="unclear-heading">
-                  <div className="mb-3 flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
-                    <AlertTriangle className="h-4 w-4 text-[#8a5106]" aria-hidden="true" />
-                    <h2 id="unclear-heading" className="text-sm font-semibold">
-                      Unclear Terms ({brief.unclear_items.filter((i) => !i.dismissed).length})
-                    </h2>
-                  </div>
-                  {brief.unclear_items.length === 0 ? (
-                    <p className="text-xs text-[#526074]">No ambiguous phrases flagged.</p>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {brief.unclear_items.map((item) => (
-                        <UnclearItemCard
-                          key={item.id}
-                          item={item}
-                          isActive={
-                            activeHighlight?.type === 'unclear' && activeHighlight.id === item.id
-                          }
-                          onSelect={() =>
-                            item.source_quote
-                              ? setActiveHighlight(
-                                  activeHighlight?.type === 'unclear' && activeHighlight.id === item.id
-                                    ? null
-                                    : { type: 'unclear', id: item.id }
-                                )
-                              : undefined
-                          }
-                          onEdit={(patch) => updateUnclearItem(item.id, patch)}
-                          onPromote={() => {
-                            const ok = reclassifyUnclearToConfirmed(item.id);
-                            if (!ok) {
-                              setInlineNotice(
-                                'Cannot promote an unclear item without a verified source quote.'
-                              );
-                            }
-                          }}
-                          onToggleDismiss={() => toggleDismissUnclear(item.id)}
-                          canPromote={Boolean(item.source_quote)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {/* Missing Decisions */}
-                <section className="br-card p-5" aria-labelledby="missing-heading">
-                  <div className="mb-3 flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
-                    <div className="flex items-center gap-2">
-                      <HelpCircle className="h-4 w-4 text-[#526074]" aria-hidden="true" />
-                      <h2 id="missing-heading" className="text-sm font-semibold">
-                        Missing Decisions ({brief.missing_decisions.filter((i) => !i.dismissed).length})
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddMissing((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium no-print hover:bg-slate-50"
-                      style={{ borderColor: 'var(--color-border)' }}
+                    <p
+                      className="mt-3 w-full rounded-lg border p-2.5 font-mono text-[11px] leading-relaxed"
+                      style={{
+                        borderColor: 'var(--color-border)',
+                        background: 'var(--color-canvas)',
+                        color: 'var(--color-muted)',
+                      }}
                     >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add gap
-                    </button>
-                  </div>
+                      {sample.text}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-                  {showAddMissing && (
-                    <div
-                      className="mb-3 space-y-2 rounded-[9px] border p-3 no-print"
-                      style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
-                    >
-                      <input
-                        type="text"
-                        value={newMissingField}
-                        onChange={(e) => setNewMissingField(e.target.value)}
-                        placeholder="Missing topic (e.g., Hosting & domain ownership)"
-                        aria-label="New missing decision topic"
-                        className="w-full rounded border bg-white px-2.5 py-1.5 text-xs"
-                        style={{ borderColor: 'var(--color-border-strong)' }}
-                      />
-                      <input
-                        type="text"
-                        value={newMissingWhy}
-                        onChange={(e) => setNewMissingWhy(e.target.value)}
-                        placeholder="Why it matters (optional)"
-                        aria-label="Why this missing decision matters"
-                        className="w-full rounded border bg-white px-2.5 py-1.5 text-xs"
-                        style={{ borderColor: 'var(--color-border-strong)' }}
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handleAddMissing}
-                          className="rounded bg-[#315bd6] px-2.5 py-1 text-xs font-medium text-white"
-                        >
-                          Add
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddMissing(false)}
-                          className="rounded border bg-white px-2.5 py-1 text-xs"
-                          style={{ borderColor: 'var(--color-border)' }}
-                        >
-                          Cancel
-                        </button>
+          {/* VIEWS 4-7: Extracted Brief, DoD, Questions, History */}
+          {(activeView === 'brief' ||
+            activeView === 'dod' ||
+            activeView === 'questions' ||
+            activeView === 'history') &&
+            (brief ? (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between no-print">
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('home')}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium transition-colors hover:underline"
+                    style={{ color: 'var(--color-muted)' }}
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back to composer
+                  </button>
+                </div>
+
+                {activeView === 'brief' && (
+                  <>
+                    <BriefSummary brief={brief} cacheHitNotice={cacheHitNotice} />
+                    <ValidationNotice
+                      warnings={brief.validation_warnings}
+                      riskAlerts={brief.risk_alerts}
+                      conflicts={brief.conflicts}
+                    />
+                    <ExportMenu brief={brief} hasHumanEdits={hasHumanEdits} />
+
+                    <div className="grid grid-cols-12 gap-5 print-full-width">
+                      <div className="col-span-5 print-full-width">
+                        <div className="sticky top-6">
+                          <SourceViewer
+                            brief={brief}
+                            activeHighlight={activeHighlight}
+                            onSelectHighlight={setActiveHighlight}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="col-span-7 space-y-4 print-full-width">
+                        <section className="br-card p-5" aria-labelledby="confirmed-heading">
+                          <div
+                            className="mb-3 flex items-center gap-2 border-b pb-3"
+                            style={{ borderColor: 'var(--color-border)' }}
+                          >
+                            <CheckCircle2 className="h-4 w-4" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
+                            <h2 id="confirmed-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
+                              Confirmed Requirements ({brief.confirmed_items.filter((i) => !i.dismissed).length})
+                            </h2>
+                          </div>
+                          {brief.confirmed_items.length === 0 ? (
+                            <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
+                              No items passed deterministic source-quote verification.
+                            </p>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {brief.confirmed_items.map((item) => (
+                                <ConfirmedItemCard
+                                  key={item.id}
+                                  item={item}
+                                  isActive={
+                                    activeHighlight?.type === 'confirmed' && activeHighlight.id === item.id
+                                  }
+                                  onSelect={() =>
+                                    setActiveHighlight(
+                                      activeHighlight?.type === 'confirmed' && activeHighlight.id === item.id
+                                        ? null
+                                        : { type: 'confirmed', id: item.id }
+                                    )
+                                  }
+                                  onEdit={(patch) => updateConfirmedItem(item.id, patch)}
+                                  onReclassify={() => reclassifyConfirmedToUnclear(item.id)}
+                                  onToggleDismiss={() => toggleDismissConfirmed(item.id)}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </section>
+
+                        <section className="br-card p-5" aria-labelledby="unclear-heading">
+                          <div
+                            className="mb-3 flex items-center gap-2 border-b pb-3"
+                            style={{ borderColor: 'var(--color-border)' }}
+                          >
+                            <AlertTriangle className="h-4 w-4" style={{ color: 'var(--color-unclear)' }} aria-hidden="true" />
+                            <h2 id="unclear-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
+                              Unclear Terms ({brief.unclear_items.filter((i) => !i.dismissed).length})
+                            </h2>
+                          </div>
+                          {brief.unclear_items.length === 0 ? (
+                            <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
+                              No ambiguous phrases flagged.
+                            </p>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {brief.unclear_items.map((item) => (
+                                <UnclearItemCard
+                                  key={item.id}
+                                  item={item}
+                                  isActive={
+                                    activeHighlight?.type === 'unclear' && activeHighlight.id === item.id
+                                  }
+                                  onSelect={() =>
+                                    item.source_quote
+                                      ? setActiveHighlight(
+                                          activeHighlight?.type === 'unclear' && activeHighlight.id === item.id
+                                            ? null
+                                            : { type: 'unclear', id: item.id }
+                                        )
+                                      : undefined
+                                  }
+                                  onEdit={(patch) => updateUnclearItem(item.id, patch)}
+                                  onPromote={() => {
+                                    const ok = reclassifyUnclearToConfirmed(item.id);
+                                    if (!ok) {
+                                      setInlineNotice(
+                                        'Cannot promote an unclear item without a verified source quote.'
+                                      );
+                                    }
+                                  }}
+                                  onToggleDismiss={() => toggleDismissUnclear(item.id)}
+                                  canPromote={Boolean(item.source_quote)}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </section>
+
+                        <section className="br-card p-5" aria-labelledby="missing-heading">
+                          <div
+                            className="mb-3 flex items-center justify-between gap-2 border-b pb-3"
+                            style={{ borderColor: 'var(--color-border)' }}
+                          >
+                            <div className="flex items-center gap-2">
+                              <HelpCircle className="h-4 w-4" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />
+                              <h2 id="missing-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
+                                Missing Decisions ({brief.missing_decisions.filter((i) => !i.dismissed).length})
+                              </h2>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowAddMissing((v) => !v)}
+                              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium no-print hover:bg-white/5"
+                              style={{
+                                borderColor: 'var(--color-border-strong)',
+                                color: 'var(--color-ink)',
+                              }}
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              Add gap
+                            </button>
+                          </div>
+
+                          {showAddMissing && (
+                            <div
+                              className="mb-3 space-y-2 rounded-xl border p-3 no-print"
+                              style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
+                            >
+                              <input
+                                type="text"
+                                value={newMissingField}
+                                onChange={(e) => setNewMissingField(e.target.value)}
+                                placeholder="Missing topic (e.g., Hosting & domain ownership)"
+                                aria-label="New missing decision topic"
+                                className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
+                                style={{
+                                  borderColor: 'var(--color-border-strong)',
+                                  background: 'var(--color-surface)',
+                                  color: 'var(--color-ink)',
+                                }}
+                              />
+                              <input
+                                type="text"
+                                value={newMissingWhy}
+                                onChange={(e) => setNewMissingWhy(e.target.value)}
+                                placeholder="Why it matters (optional)"
+                                aria-label="Why this missing decision matters"
+                                className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
+                                style={{
+                                  borderColor: 'var(--color-border-strong)',
+                                  background: 'var(--color-surface)',
+                                  color: 'var(--color-ink)',
+                                }}
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={handleAddMissing}
+                                  className="rounded-lg px-2.5 py-1 text-xs font-medium text-white"
+                                  style={{ background: 'var(--color-primary-solid)' }}
+                                >
+                                  Add
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAddMissing(false)}
+                                  className="rounded-lg border px-2.5 py-1 text-xs"
+                                  style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {brief.missing_decisions.length === 0 ? (
+                            <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
+                              No missing decisions flagged.
+                            </p>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {brief.missing_decisions.map((item) => (
+                                <MissingDecisionCard
+                                  key={item.id}
+                                  item={item}
+                                  onEdit={(patch) => updateMissingDecision(item.id, patch)}
+                                  onToggleDismiss={() => toggleDismissMissing(item.id)}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </section>
                       </div>
                     </div>
-                  )}
 
-                  {brief.missing_decisions.length === 0 ? (
-                    <p className="text-xs text-[#526074]">No missing decisions flagged.</p>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {brief.missing_decisions.map((item) => (
-                        <MissingDecisionCard
-                          key={item.id}
-                          item={item}
-                          onEdit={(patch) => updateMissingDecision(item.id, patch)}
-                          onToggleDismiss={() => toggleDismissMissing(item.id)}
-                        />
-                      ))}
+                    <DefinitionOfDoneList
+                      items={brief.definition_of_done}
+                      onToggleChecked={toggleDodChecked}
+                      onUpdateText={updateDodText}
+                      onToggleDismiss={toggleDismissDod}
+                      onFocusConfirmed={(id) => setActiveHighlight({ type: 'confirmed', id })}
+                    />
+
+                    <ClientQuestionsList
+                      questions={brief.client_questions}
+                      onUpdate={updateQuestion}
+                      onToggleDismiss={toggleDismissQuestion}
+                      onAdd={addClientQuestion}
+                    />
+
+                    <div className="no-print">
+                      <AuditTrail events={auditLog} />
                     </div>
-                  )}
-                </section>
+                  </>
+                )}
+
+                {activeView === 'dod' && (
+                  <DefinitionOfDoneList
+                    items={brief.definition_of_done}
+                    onToggleChecked={toggleDodChecked}
+                    onUpdateText={updateDodText}
+                    onToggleDismiss={toggleDismissDod}
+                    onFocusConfirmed={(id) => {
+                      setActiveHighlight({ type: 'confirmed', id });
+                      setActiveView('brief');
+                    }}
+                  />
+                )}
+
+                {activeView === 'questions' && (
+                  <ClientQuestionsList
+                    questions={brief.client_questions}
+                    onUpdate={updateQuestion}
+                    onToggleDismiss={toggleDismissQuestion}
+                    onAdd={addClientQuestion}
+                  />
+                )}
+
+                {activeView === 'history' && <AuditTrail events={auditLog} />}
+              </div>
+            ) : (
+              <section className="br-card mx-auto mt-12 max-w-xl p-8 text-center">
+                <h2 className="text-base font-semibold" style={{ color: 'var(--color-ink)' }}>
+                  No brief analyzed yet
+                </h2>
+                <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--color-muted)' }}>
+                  Start from the composer to paste a client message or attach a PDF, DOCX, text, image, or audio file.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('home')}
+                  className="mt-4 rounded-full px-4 py-2 text-xs font-semibold text-white"
+                  style={{ background: 'var(--color-primary-solid)' }}
+                >
+                  Open Composer
+                </button>
+              </section>
+            ))}
+        </main>
+      </div>
+
+      {/* Settings Modal (provider selection & privacy rules — never exposes secrets) */}
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="settings-title"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            className="br-card w-full max-w-md p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h2 id="settings-title" className="text-base font-semibold" style={{ color: 'var(--color-ink)' }}>
+                Workspace Settings
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="rounded-lg p-1 hover:bg-white/10"
+                style={{ color: 'var(--color-muted)' }}
+                aria-label="Close settings"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div>
+                <label
+                  htmlFor="settings-provider"
+                  className="mb-1.5 block font-medium"
+                  style={{ color: 'var(--color-ink)' }}
+                >
+                  Default extraction provider
+                </label>
+                <select
+                  id="settings-provider"
+                  value={selectedProvider}
+                  onChange={(e) =>
+                    setSelectedProvider(
+                      e.target.value as 'default' | 'gemini' | 'openrouter' | 'groq'
+                    )
+                  }
+                  className="w-full rounded-lg border px-3 py-2 text-xs"
+                  style={{
+                    borderColor: 'var(--color-border-strong)',
+                    background: 'var(--color-canvas)',
+                    color: 'var(--color-ink)',
+                  }}
+                >
+                  <option value="default">Default (Gemini 3.5 Flash-Lite + Decision 2)</option>
+                  <option value="gemini">Gemini 3.5 Flash-Lite (multimodal)</option>
+                  <option value="openrouter">OpenRouter (text documents only)</option>
+                  <option value="groq">Groq (text documents only)</option>
+                </select>
+              </div>
+
+              <div
+                className="space-y-1.5 rounded-xl border p-3.5"
+                style={{
+                  borderColor: 'var(--color-border)',
+                  background: 'var(--color-canvas)',
+                  color: 'var(--color-muted)',
+                }}
+              >
+                <p className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--color-ink)' }}>
+                  <ShieldCheck className="h-4 w-4" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
+                  Privacy &amp; Zero-Assumption Guarantees
+                </p>
+                <p>
+                  • API keys stay strictly on the server in{' '}
+                  <code className="font-mono text-[#d4d4d4]">.env.local</code>.
+                </p>
+                <p>• Client requests and uploaded files remain transient in memory.</p>
+                <p>• Cross-provider fallback is disabled unless explicitly enabled.</p>
+                <p>• BriefReady never sends messages to clients automatically.</p>
               </div>
             </div>
-
-            {/* Lower Sections: DoD, Questions, Audit Trail */}
-            <div className="print-full-width">
-              <DefinitionOfDoneList
-                items={brief.definition_of_done}
-                onToggleChecked={toggleDodChecked}
-                onUpdateText={updateDodText}
-                onToggleDismiss={toggleDismissDod}
-                onFocusConfirmed={(id) => {
-                  setActiveHighlight({ type: 'confirmed', id });
-                }}
-              />
-            </div>
-
-            <div className="print-full-width">
-              <ClientQuestionsList
-                questions={brief.client_questions}
-                onUpdate={updateQuestion}
-                onToggleDismiss={toggleDismissQuestion}
-                onAdd={addClientQuestion}
-              />
-            </div>
-
-            <div className="no-print">
-              <AuditTrail events={auditLog} />
-            </div>
           </div>
-        ) : (
-          /* Calm Empty State */
-          <section className="br-card-flat p-6 text-center no-print">
-            <h2 className="text-sm font-semibold text-[#172033]">
-              Ready for evidence-first scoping
-            </h2>
-            <p className="mx-auto mt-1.5 max-w-xl text-xs leading-relaxed text-[#526074]">
-              Paste any informal client message above or choose a sample request. BriefReady runs instant local vague-term checks offline, then extracts verified Confirmed facts, Unclear terms, Missing decisions marked <span className="font-mono">To be confirmed</span>, traceable Definition of Done items, and prioritized client questions.
-            </p>
-          </section>
-        )}
-      </main>
+        </div>
+      )}
     </div>
   );
 }

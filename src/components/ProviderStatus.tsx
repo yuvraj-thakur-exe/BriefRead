@@ -18,7 +18,11 @@ interface HealthSnapshot {
   };
 }
 
-export function ProviderStatus() {
+interface ProviderStatusProps {
+  compact?: boolean;
+}
+
+export function ProviderStatus({ compact = false }: ProviderStatusProps) {
   const [health, setHealth] = useState<HealthSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -68,7 +72,7 @@ export function ProviderStatus() {
         }}
       >
         <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-        Checking provider
+        {!compact && <span>Checking</span>}
       </span>
     );
   }
@@ -78,16 +82,16 @@ export function ProviderStatus() {
       <button
         type="button"
         onClick={() => void loadHealth()}
-        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-slate-50"
+        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
         style={{
-          borderColor: 'var(--color-danger)',
+          borderColor: 'var(--color-danger-border)',
           color: 'var(--color-danger)',
           background: 'var(--color-danger-soft)',
         }}
         title="Click to re-check provider status"
       >
-        <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-        Status unavailable
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {!compact && <span>Offline</span>}
       </button>
     );
   }
@@ -101,32 +105,42 @@ export function ProviderStatus() {
         ? 'OpenRouter'
         : 'Groq';
 
+  const statusText = info.configured
+    ? `${label}${
+        provider === 'gemini' && health.providers.gemini.decision_model
+          ? ' + Decision 2'
+          : ''
+      }`
+    : `${label}: key not set`;
+
+  const fullTitle = info.configured
+    ? `${label}: ${info.model}${
+        provider === 'gemini' && health.providers.gemini.decision_model
+          ? ` + ${health.providers.gemini.decision_model}`
+          : ''
+      } — Click to refresh status`
+    : `${statusText} — Click to refresh status`;
+
   return (
     <button
       type="button"
       onClick={() => void loadHealth()}
-      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+      className={`inline-flex items-center gap-1.5 rounded-full border text-xs font-medium transition-colors hover:brightness-110 ${
+        compact ? 'justify-center p-2' : 'w-full px-3 py-1.5'
+      }`}
       style={{
-        borderColor: info.configured ? '#b6dfd2' : '#e6cfa3',
+        borderColor: info.configured ? 'var(--color-confirmed-border)' : 'var(--color-unclear-border)',
         color: info.configured ? 'var(--color-confirmed)' : 'var(--color-unclear)',
         background: info.configured ? 'var(--color-confirmed-soft)' : 'var(--color-unclear-soft)',
       }}
-      title="Click to refresh provider status"
+      title={fullTitle}
     >
       {info.configured ? (
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       ) : (
         <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       )}
-      <span className="whitespace-nowrap">
-        {info.configured
-          ? `${label}: ${info.model}${
-              provider === 'gemini' && health.providers.gemini.decision_model
-                ? ' + decision-2'
-                : ''
-            }`
-          : `${label}: API key not set`}
-      </span>
+      {!compact && <span className="truncate text-left">{statusText}</span>}
     </button>
   );
 }

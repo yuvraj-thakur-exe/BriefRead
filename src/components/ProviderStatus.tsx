@@ -5,7 +5,7 @@ import { CheckCircle2, KeyRound, AlertCircle, RefreshCw } from 'lucide-react';
 
 interface HealthSnapshot {
   status: string;
-  configured_provider: 'gemini' | 'groq';
+  configured_provider: 'gemini' | 'groq' | 'openrouter';
   features: {
     extract: boolean;
     studio: boolean;
@@ -13,6 +13,7 @@ interface HealthSnapshot {
   };
   providers: {
     gemini: { configured: boolean; model: string | null; decision_model?: string | null };
+    openrouter: { configured: boolean; model: string | null };
     groq: { configured: boolean; model: string | null };
   };
 }
@@ -93,13 +94,18 @@ export function ProviderStatus() {
 
   const provider = health.configured_provider;
   const info = health.providers[provider];
-  const label = provider === 'gemini' ? 'Gemini' : 'Groq';
+  const label =
+    provider === 'gemini'
+      ? 'Gemini'
+      : provider === 'openrouter'
+        ? 'OpenRouter'
+        : 'Groq';
 
   return (
     <button
       type="button"
       onClick={() => void loadHealth()}
-      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
       style={{
         borderColor: info.configured ? '#b6dfd2' : '#e6cfa3',
         color: info.configured ? 'var(--color-confirmed)' : 'var(--color-unclear)',
@@ -112,7 +118,7 @@ export function ProviderStatus() {
       ) : (
         <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       )}
-      <span className="max-w-[260px] truncate">
+      <span className="whitespace-nowrap">
         {info.configured
           ? `${label}: ${info.model}${
               provider === 'gemini' && health.providers.gemini.decision_model

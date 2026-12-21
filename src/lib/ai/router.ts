@@ -6,10 +6,11 @@ import {
 } from '@/lib/ai/types';
 import { GeminiProvider } from '@/lib/ai/providers/gemini';
 import { GroqProvider } from '@/lib/ai/providers/groq';
+import { OpenRouterProvider } from '@/lib/ai/providers/openrouter';
 import type { ProviderId } from '@/lib/schemas/brief';
 
 export interface RouterOptions {
-  preferredProvider?: Exclude<ProviderId, 'openrouter' | 'fake'>;
+  preferredProvider?: Exclude<ProviderId, 'fake'>;
   allowCloudFallback?: boolean;
   maxRetries?: number;
   baseDelayMs?: number;
@@ -52,15 +53,18 @@ function envFallbackAllowed(): boolean {
   return (process.env.ALLOW_CLOUD_FALLBACK ?? 'false').toLowerCase() === 'true';
 }
 
-export function resolveConfiguredProviderName(): 'gemini' | 'groq' {
+export function resolveConfiguredProviderName(): 'gemini' | 'groq' | 'openrouter' {
   const configured = (process.env.AI_PROVIDER ?? 'gemini').trim().toLowerCase();
-  return configured === 'groq' ? 'groq' : 'gemini';
+  if (configured === 'groq') return 'groq';
+  if (configured === 'openrouter') return 'openrouter';
+  return 'gemini';
 }
 
 export function getProviderRegistry(overrides?: RouterOptions['providers']): Record<string, AIProvider> {
   return {
     gemini: overrides?.gemini ?? new GeminiProvider(),
     groq: overrides?.groq ?? new GroqProvider(),
+    openrouter: overrides?.openrouter ?? new OpenRouterProvider(),
     ...(overrides?.fake ? { fake: overrides.fake } : {}),
   };
 }
@@ -72,8 +76,8 @@ export interface RoutedResult extends ProviderGenerationOutput {
 /**
  * Executes a single structured extraction via server-side providers only:
  * - Gemini (`gemini-3.5-flash-lite`) is the default provider.
- * - Cross-provider fallback NEVER runs unless BOTH ALLOW_CLOUD_FALLBACK=true
- *   AND the caller explicitly opted in (`allowCloudFallback: true`).
+ * - Cross-provider fallback (Groq / OpenRouter) NEVER runs unless BOTH
+ *   ALLOW_CLOUD_FALLBACK=true AND the caller explicitly opted in.
  * - Transient failures (429 / 502 / 503 / 504 / timeout) are retried bounded times.
  * - Non-transient errors (400 / 401 / 403 / rejected / invalid JSON) fail fast.
  */
@@ -91,9 +95,10 @@ export async function routeStructuredGeneration(
   const candidateIds: string[] = [primaryId];
 
   if (allowFallback && primaryId !== 'fake') {
-    const secondaryId = primaryId === 'gemini' ? 'groq' : 'gemini';
-    if (registry[secondaryId]?.isConfigured()) {
-      candidateIds.push(secondaryId);
+    for (const candidate of ['gemini', 'openrouter', 'groq']) {
+      if (candidate !== primaryId && registry[candidate]?.isConfigured()) {
+        candidateIds.push(candidate);
+      }
     }
   }
 

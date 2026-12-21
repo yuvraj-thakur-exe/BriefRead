@@ -11,6 +11,7 @@
 | 2026-12-21 | Live `POST /api/extract` (prompt injection) | PASS | `P(injection)=0.992`; flagged high-severity risk alert; zero fabricated budget/testimonials (`2449ms`). |
 | 2026-12-21 | Live `POST /api/extract` (3-page PDF multipart upload) | PASS | `HTTP 200` in `3028ms` (`gemini-decision-2`: `360ms`); verified exact/normalized spans against extracted PDF text, `0` validation warnings. |
 | 2026-12-21 | Live Browser QA (`1440x900` + `390x844`) | PASS | **0 console errors/warnings**, green `Gemini: gemini-3.5-flash-lite + decision-2` badge, full dual-pane brief + Decision 2 pills + interactive overlapping highlight check + zero horizontal overflow at `390px` + zero key leak in DOM/network. |
+| 2026-12-21 | OpenRouter + Desktop-only UI (`npm run test`, secret scan, Browser QA `1440x900`) | PASS | `33/33` tests passing (added `tests/openrouter.test.ts`), `0` lint/TS errors, zero `AQ.`/`sk-or-v1-` leaks. Desktop `1440x900`: mobile tab switcher removed, 5/7 dual pane side-by-side, single-row `Export Brief & Prompt` toolbar (`centerY: 1071`), provider selector verified, **0 console errors/warnings**, all requests `200`. |
 
 ## Open risks
 

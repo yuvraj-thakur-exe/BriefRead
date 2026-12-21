@@ -81,7 +81,9 @@ export async function POST(request: Request) {
       attachments = prepared.mediaAttachments;
       const preferredRaw = formData.get('preferred_provider');
       const preferredProvider =
-        preferredRaw === 'gemini' || preferredRaw === 'groq' ? preferredRaw : undefined;
+        preferredRaw === 'gemini' || preferredRaw === 'groq' || preferredRaw === 'openrouter'
+          ? preferredRaw
+          : undefined;
       const projectContextRaw = formData.get('project_context');
 
       body = {

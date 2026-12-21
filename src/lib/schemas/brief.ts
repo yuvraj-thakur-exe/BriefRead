@@ -264,7 +264,7 @@ export const ExtractRequestSchema = z.object({
       project_context: z.string().max(1000).nullable().optional(),
       baseline_brief_id: z.string().max(120).nullable().optional(),
       allow_cloud_fallback: z.boolean().optional(),
-      preferred_provider: z.enum(['gemini', 'groq']).optional(),
+      preferred_provider: z.enum(['gemini', 'groq', 'openrouter']).optional(),
     })
     .optional(),
 });

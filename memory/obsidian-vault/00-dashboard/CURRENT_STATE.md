@@ -10,6 +10,8 @@
 - Built Next.js 16.5.3 App Router + React 19.3.1 + strict TypeScript + Tailwind v4 + Zod 4.6.7 + Zustand 5.1.0 + Lucide React 1.94.0 + Vitest 5.1.2 + `@google/genai@3.12.0`.
 - Removed Ollama from the BriefReady runtime app per user instruction.
 - Integrated live **`gemini-decision-2`** (`ai.decisions.create` on `v1beta`) alongside **`gemini-3.5-flash-lite`** via `@google/genai` SDK (`GEMINI_API_KEY` stored ONLY in gitignored `.env.local`).
+- Added **`OpenRouterProvider`** (`https://openrouter.ai/api/v1/chat/completions` with `HTTP-Referer` and `X-Title: BriefReady`; `OPENROUTER_API_KEY` stored ONLY in gitignored `.env.local`, configured with `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) plus a desktop provider selector dropdown (`Default (Gemini)`, `Gemini 3.5 Flash-Lite`, `OpenRouter`, `Groq`).
+- Focused the UI on **desktop web** per user request: removed mobile tab switcher and overrides, kept always-visible 5/7 dual-pane layout, and locked all 5 controls in `Export Brief & Prompt` onto a single crisp horizontal row.
 - Added transient multipart file attachments (`PDF` via `unpdf` + multimodal scanned-PDF fallback, `DOCX` via `mammoth`, `TXT/MD/CSV/JSON`, `PNG/JPG/WEBP`, `MP3/WAV/M4A/OGG/WEBM` up to 5 files / 10 MB each / 20 MB total) and **`Copy Brief Prompt`** export.
 - Verified live end-to-end:
   - `GET /api/health` -> `configured: true`, `gemini-3.5-flash-lite`, `decision_model: gemini-decision-2` (no key exposed).

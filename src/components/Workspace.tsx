@@ -38,8 +38,6 @@ import { ClientQuestionsList } from '@/components/ClientQuestionsList';
 import { AuditTrail } from '@/components/AuditTrail';
 import { ExportMenu } from '@/components/ExportMenu';
 
-type MobileSection = 'source' | 'brief' | 'dod' | 'questions' | 'audit';
-
 export function Workspace() {
   const {
     sourceDraft,
@@ -75,7 +73,7 @@ export function Workspace() {
 
   const abortRef = useRef<AbortController | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
-  const [mobileTab, setMobileTab] = useState<MobileSection>('brief');
+  const [selectedProvider, setSelectedProvider] = useState<'default' | 'gemini' | 'openrouter' | 'groq'>('default');
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
   const [newMissingWhy, setNewMissingWhy] = useState('');
@@ -120,8 +118,8 @@ export function Workspace() {
           originalRequest: sourceDraft,
           schemaVersion: SCHEMA_VERSION,
           promptVersion: PROMPT_VERSION,
-          provider: 'default',
-          model: 'default',
+          provider: selectedProvider,
+          model: selectedProvider,
         })
       : undefined;
 
@@ -146,6 +144,9 @@ export function Workspace() {
       if (attachments.length > 0) {
         const formData = new FormData();
         formData.append('original_request', sourceDraft);
+        if (selectedProvider !== 'default') {
+          formData.append('preferred_provider', selectedProvider);
+        }
         for (const file of attachments) {
           formData.append('files', file);
         }
@@ -161,6 +162,9 @@ export function Workspace() {
           signal: controller.signal,
           body: JSON.stringify({
             original_request: sourceDraft,
+            ...(selectedProvider !== 'default'
+              ? { options: { preferred_provider: selectedProvider } }
+              : {}),
           }),
         });
       }
@@ -180,7 +184,6 @@ export function Workspace() {
       }
 
       loadBriefResult(payload, cacheKey, false);
-      setMobileTab('brief');
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
         setInlineNotice('Analysis canceled. Your original request is preserved.');
@@ -290,9 +293,9 @@ export function Workspace() {
             onSelectSample={handleSelectSample}
           />
 
-          {/* Analysis Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Desktop Analysis Action Bar */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => void handleAnalyze()}
@@ -302,6 +305,27 @@ export function Workspace() {
                 <Play className="h-4 w-4" aria-hidden="true" />
                 {isAnalyzing ? 'Analyzing request...' : 'Analyze Request'}
               </button>
+
+              <label className="sr-only" htmlFor="provider-select">
+                AI provider
+              </label>
+              <select
+                id="provider-select"
+                value={selectedProvider}
+                disabled={isAnalyzing}
+                onChange={(e) =>
+                  setSelectedProvider(
+                    e.target.value as 'default' | 'gemini' | 'openrouter' | 'groq'
+                  )
+                }
+                className="rounded-[9px] border bg-white px-2.5 py-2 text-xs font-medium text-[#172033]"
+                style={{ borderColor: 'var(--color-border-strong)' }}
+              >
+                <option value="default">Provider: Default (Gemini)</option>
+                <option value="gemini">Provider: Gemini 3.5 Flash-Lite</option>
+                <option value="openrouter">Provider: OpenRouter</option>
+                <option value="groq">Provider: Groq</option>
+              </select>
 
               {isAnalyzing && (
                 <button
@@ -390,45 +414,11 @@ export function Workspace() {
 
             <ExportMenu brief={brief} hasHumanEdits={hasHumanEdits} />
 
-            {/* Mobile Section Switcher */}
-            <nav
-              className="sticky top-[57px] z-10 flex gap-1 overflow-x-auto rounded-[10px] border bg-white p-1 lg:hidden no-print"
-              style={{ borderColor: 'var(--color-border)' }}
-              aria-label="Mobile workspace sections"
-            >
-              {(
-                [
-                  { id: 'brief', label: 'Brief' },
-                  { id: 'source', label: 'Source' },
-                  { id: 'dod', label: 'DoD' },
-                  { id: 'questions', label: 'Questions' },
-                  { id: 'audit', label: 'Audit' },
-                ] as Array<{ id: MobileSection; label: string }>
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setMobileTab(tab.id)}
-                  className="flex-1 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-xs font-semibold transition-colors"
-                  style={{
-                    background: mobileTab === tab.id ? 'var(--color-primary)' : 'transparent',
-                    color: mobileTab === tab.id ? '#ffffff' : 'var(--color-muted)',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </nav>
-
-            {/* Dual-Pane Desktop / Tabbed Mobile Layout */}
-            <div className="grid gap-5 lg:grid-cols-12 print-full-width">
+            {/* Desktop Dual-Pane Workspace */}
+            <div className="grid grid-cols-12 gap-5 print-full-width">
               {/* Left Pane: Immutable Source Request */}
-              <div
-                className={`lg:col-span-5 ${
-                  mobileTab === 'source' ? 'block' : 'hidden'
-                } lg:block print-full-width`}
-              >
-                <div className="lg:sticky lg:top-[76px]">
+              <div className="col-span-5 print-full-width">
+                <div className="sticky top-[76px]">
                   <SourceViewer
                     brief={brief}
                     activeHighlight={activeHighlight}
@@ -438,11 +428,7 @@ export function Workspace() {
               </div>
 
               {/* Right Pane: Editable Structured Brief */}
-              <div
-                className={`space-y-4 lg:col-span-7 ${
-                  mobileTab === 'brief' ? 'block' : 'hidden'
-                } lg:block print-full-width`}
-              >
+              <div className="col-span-7 space-y-4 print-full-width">
                 {/* Confirmed Items */}
                 <section className="br-card p-5" aria-labelledby="confirmed-heading">
                   <div className="mb-3 flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
@@ -607,7 +593,7 @@ export function Workspace() {
             </div>
 
             {/* Lower Sections: DoD, Questions, Audit Trail */}
-            <div className={`${mobileTab === 'dod' ? 'block' : 'hidden'} lg:block print-full-width`}>
+            <div className="print-full-width">
               <DefinitionOfDoneList
                 items={brief.definition_of_done}
                 onToggleChecked={toggleDodChecked}
@@ -615,12 +601,11 @@ export function Workspace() {
                 onToggleDismiss={toggleDismissDod}
                 onFocusConfirmed={(id) => {
                   setActiveHighlight({ type: 'confirmed', id });
-                  setMobileTab('source');
                 }}
               />
             </div>
 
-            <div className={`${mobileTab === 'questions' ? 'block' : 'hidden'} lg:block print-full-width`}>
+            <div className="print-full-width">
               <ClientQuestionsList
                 questions={brief.client_questions}
                 onUpdate={updateQuestion}
@@ -629,7 +614,7 @@ export function Workspace() {
               />
             </div>
 
-            <div className={`${mobileTab === 'audit' ? 'block' : 'hidden'} lg:block no-print`}>
+            <div className="no-print">
               <AuditTrail events={auditLog} />
             </div>
           </div>

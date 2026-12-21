@@ -223,11 +223,11 @@ export async function reportKeyFailure(
 
   const poolSize = resolvePoolKeys(lease.pool).length;
   const scheduleIndex = Math.min(st.failureCount - 1, BACKOFF_SCHEDULE_MS.length - 1);
-  // In single-key pools, avoid locking out every user for 30s on one transient blip;
-  // rely on circuit-breaker threshold for sustained outages while preserving multi-key backoff.
+  // In single-key pools, use a minimal cooldown (300ms) so router retries don't trip
+  // a false lockout while the circuit breaker still trips on sustained outages.
   const cooldownMs =
     poolSize <= 1
-      ? 1_500
+      ? 300
       : computeJitteredMs(BACKOFF_SCHEDULE_MS[scheduleIndex] ?? 30_000);
   st.status = 'cooling_down';
   st.cooldownUntilMs = nowMs + cooldownMs;

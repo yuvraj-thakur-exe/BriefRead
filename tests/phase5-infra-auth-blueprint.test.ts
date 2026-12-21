@@ -339,7 +339,7 @@ describe('Phase 5 ROT-001: Role-isolated key rotation, cooldowns, and circuit br
     expect(extLease).not.toBeNull();
     await reportKeyFailure(extLease!, 'unavailable', 10_000);
     const extAfter = getKeyPoolsSummary(10_000).find((p) => p.pool === 'extraction');
-    expect(extAfter?.fingerprints[0]?.cooldown_remaining_ms).toBe(1_500);
+    expect(extAfter?.fingerprints[0]?.cooldown_remaining_ms).toBe(300);
   });
 
   it('GET /api/health returns 200 with CORS, X-Request-Id, and key pools without ESM loader errors', async () => {

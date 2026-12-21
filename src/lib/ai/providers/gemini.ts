@@ -12,20 +12,44 @@ import {
   type ProviderGenerationOutput,
 } from '@/lib/ai/types';
 
+import { logStructured } from '@/lib/logger';
+
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+] as const;
+
 export class GeminiProvider implements AIProvider {
   public readonly id = 'gemini' as const;
   public readonly model: string;
   private readonly pinnedApiKey?: string;
+  private readonly pinnedModel: boolean;
   private readonly pool: KeyPoolName;
 
   constructor(options?: { apiKey?: string; model?: string; pool?: KeyPoolName }) {
     this.pinnedApiKey = options?.apiKey?.trim() || undefined;
+    this.pinnedModel = Boolean(options?.model?.trim());
     this.pool = options?.pool ?? 'extraction';
     const envModel =
       this.pool === 'prompt_gen'
         ? process.env.PROMPT_GEN_MODEL ?? process.env.GEMINI_STUDIO_MODEL ?? process.env.GEMINI_EXTRACT_MODEL
         : process.env.EXTRACTION_MODEL ?? process.env.GEMINI_EXTRACT_MODEL;
     this.model = (options?.model ?? envModel ?? 'gemini-3.5-flash-lite').trim();
+  }
+
+  private getCandidateModels(): string[] {
+    if (this.pinnedModel) return [this.model];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const candidate of [this.model, ...GEMINI_FALLBACK_MODELS]) {
+      if (candidate && !seen.has(candidate)) {
+        seen.add(candidate);
+        out.push(candidate);
+      }
+    }
+    return out;
   }
 
   public isConfigured(): boolean {
@@ -45,6 +69,8 @@ export class GeminiProvider implements AIProvider {
     const onExternalAbort = () => controller.abort();
     input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
+    const candidateModels = this.getCandidateModels();
+
     try {
       const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
       const parts: Part[] = [{ text: input.userPrompt }];
@@ -60,35 +86,66 @@ export class GeminiProvider implements AIProvider {
         }
       }
 
-      const response = await ai.models.generateContent({
-        model: this.model,
-        contents: [{ role: 'user', parts }],
-        config: {
-          systemInstruction: input.systemPrompt,
-          temperature: 0.1,
-          maxOutputTokens: this.pool === 'prompt_gen' ? 12_288 : 8_192,
-          responseMimeType: 'application/json',
-          ...(input.jsonSchema ? { responseJsonSchema: input.jsonSchema } : {}),
-          abortSignal: controller.signal,
-        },
-      });
+      let lastError: unknown = null;
 
-      const text = response.text;
-      if (typeof text !== 'string' || text.trim().length === 0) {
-        throw new BriefReadyError({
-          code: 'MODEL_OUTPUT_INVALID',
-          message: 'Gemini returned an empty response. Your original request is preserved.',
-          status: 422,
-          retryable: false,
-        });
+      for (let i = 0; i < candidateModels.length; i += 1) {
+        const candidateModel = candidateModels[i]!;
+        const hasNext = i < candidateModels.length - 1;
+
+        try {
+          const response = await ai.models.generateContent({
+            model: candidateModel,
+            contents: [{ role: 'user', parts }],
+            config: {
+              systemInstruction: input.systemPrompt,
+              temperature: 0.1,
+              maxOutputTokens: this.pool === 'prompt_gen' ? 12_288 : 8_192,
+              responseMimeType: 'application/json',
+              ...(input.jsonSchema ? { responseJsonSchema: input.jsonSchema } : {}),
+              abortSignal: controller.signal,
+            },
+          });
+
+          const text = response.text;
+          if (typeof text !== 'string' || text.trim().length === 0) {
+            throw new BriefReadyError({
+              code: 'MODEL_OUTPUT_INVALID',
+              message: 'Gemini returned an empty response. Your original request is preserved.',
+              status: 422,
+              retryable: false,
+            });
+          }
+
+          return {
+            rawText: text,
+            provider: this.id,
+            model: candidateModel,
+            durationMs: Date.now() - start,
+          };
+        } catch (err) {
+          if (err instanceof BriefReadyError) throw err;
+          if (err instanceof Error && err.name === 'AbortError') throw err;
+
+          const errStatus =
+            typeof (err as { status?: unknown })?.status === 'number'
+              ? (err as { status: number }).status
+              : 503;
+
+          lastError = err;
+          if (hasNext && (errStatus === 404 || errStatus === 429 || errStatus >= 500)) {
+            logStructured('warn', 'gemini_model_fallback', {
+              pool: this.pool,
+              from_model: candidateModel,
+              to_model: candidateModels[i + 1],
+              status: errStatus,
+            });
+            continue;
+          }
+          throw err;
+        }
       }
 
-      return {
-        rawText: text,
-        provider: this.id,
-        model: this.model,
-        durationMs: Date.now() - start,
-      };
+      throw lastError ?? new Error('All candidate Gemini models failed.');
     } catch (error) {
       if (error instanceof BriefReadyError) throw error;
       if (error instanceof Error && error.name === 'AbortError') {

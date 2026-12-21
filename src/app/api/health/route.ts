@@ -22,60 +22,71 @@ export async function OPTIONS(request: Request) {
 
 export async function GET(request: Request) {
   const requestId = resolveRequestId(request);
-  const gemini = new GeminiProvider({ pool: 'extraction' });
-  const promptGenGemini = new GeminiProvider({ pool: 'prompt_gen' });
-  const groq = new GroqProvider();
-  const openrouter = new OpenRouterProvider();
+  try {
+    const gemini = new GeminiProvider({ pool: 'extraction' });
+    const promptGenGemini = new GeminiProvider({ pool: 'prompt_gen' });
+    const groq = new GroqProvider();
+    const openrouter = new OpenRouterProvider();
 
-  const studioEnabled = (process.env.BRIEFREADY_ENABLE_STUDIO ?? 'false').toLowerCase() === 'true';
-  const fallbackAllowed =
-    (process.env.ALLOW_CLOUD_FALLBACK ?? 'false').toLowerCase() === 'true';
+    const studioEnabled = (process.env.BRIEFREADY_ENABLE_STUDIO ?? 'false').toLowerCase() === 'true';
+    const fallbackAllowed =
+      (process.env.ALLOW_CLOUD_FALLBACK ?? 'false').toLowerCase() === 'true';
 
-  const response = NextResponse.json({
-    status: 'ok',
-    request_id: requestId,
-    features: {
-      extract: true,
-      decide: true,
-      decision_api: true,
-      prompt_generator: true,
-      research: true,
-      change_order: true,
-      studio: studioEnabled,
-      fallback_allowed: fallbackAllowed,
-      ollama_fallback_configured: isOllamaFallbackConfigured(),
-    },
-    auth: {
-      firebase_configured: isFirebaseAdminConfigured(),
-      supabase_configured: isSupabaseServerConfigured(),
-    },
-    persistence: {
-      supabase_configured: isSupabaseServerConfigured(),
-      mongodb_configured: isMongoConfigured(),
-    },
-    rate_limiter: {
-      backend: getUpstashRedisClient() ? 'upstash_redis' : 'memory_fallback',
-    },
-    ai_key_pools: getKeyPoolsSummary(),
-    circuits: getAllCircuitSnapshots(),
-    configured_provider: resolveConfiguredProviderName(),
-    providers: {
-      gemini: {
-        configured: gemini.isConfigured(),
-        model: gemini.isConfigured() ? gemini.model : null,
-        decision_model: isDecision2Configured() ? resolveDecisionModel() : null,
-        prompt_gen_model: promptGenGemini.isConfigured() ? promptGenGemini.model : null,
+    const response = NextResponse.json({
+      status: 'ok',
+      request_id: requestId,
+      features: {
+        extract: true,
+        decide: true,
+        decision_api: true,
+        prompt_generator: true,
+        research: true,
+        change_order: true,
+        studio: studioEnabled,
+        fallback_allowed: fallbackAllowed,
+        ollama_fallback_configured: isOllamaFallbackConfigured(),
       },
-      openrouter: {
-        configured: openrouter.isConfigured(),
-        model: openrouter.isConfigured() ? openrouter.model : null,
+      auth: {
+        firebase_configured: isFirebaseAdminConfigured(),
+        supabase_configured: isSupabaseServerConfigured(),
       },
-      groq: {
-        configured: groq.isConfigured(),
-        model: groq.isConfigured() ? groq.model : null,
+      persistence: {
+        supabase_configured: isSupabaseServerConfigured(),
+        mongodb_configured: isMongoConfigured(),
       },
-    },
-  });
+      rate_limiter: {
+        backend: getUpstashRedisClient() ? 'upstash_redis' : 'memory_fallback',
+      },
+      ai_key_pools: getKeyPoolsSummary(),
+      circuits: getAllCircuitSnapshots(),
+      configured_provider: resolveConfiguredProviderName(),
+      providers: {
+        gemini: {
+          configured: gemini.isConfigured(),
+          model: gemini.isConfigured() ? gemini.model : null,
+          decision_model: isDecision2Configured() ? resolveDecisionModel() : null,
+          prompt_gen_model: promptGenGemini.isConfigured() ? promptGenGemini.model : null,
+        },
+        openrouter: {
+          configured: openrouter.isConfigured(),
+          model: openrouter.isConfigured() ? openrouter.model : null,
+        },
+        groq: {
+          configured: groq.isConfigured(),
+          model: groq.isConfigured() ? groq.model : null,
+        },
+      },
+    });
 
-  return applyStandardSecurityAndTraceHeaders(request, response, requestId);
+    return applyStandardSecurityAndTraceHeaders(request, response, requestId);
+  } catch {
+    const response = NextResponse.json(
+      {
+        status: 'degraded',
+        request_id: requestId,
+      },
+      { status: 500 }
+    );
+    return applyStandardSecurityAndTraceHeaders(request, response, requestId);
+  }
 }

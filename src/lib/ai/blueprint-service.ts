@@ -418,12 +418,9 @@ export async function generateBlueprintPromptPack(input: {
         modelName = aiRes.model;
         durationMs = aiRes.durationMs;
       }
-    } catch (error) {
-      // If upstream key/circuit explicitly failed with rate limit, preserve structured error?
-      // Otherwise cleanly fall back to transparent deterministic compiler so export remains functional.
-      if (error instanceof BriefReadyError && error.code === 'RATE_LIMITED') {
-        throw error;
-      }
+    } catch {
+      // Upstream AI rate limit/unavailable falls back cleanly to transparent deterministic compiler
+      // so the 11-section Blueprint Pack remains available (route guard handles 429 per client).
       durationMs = Math.max(1, Date.now() - start);
     }
   }

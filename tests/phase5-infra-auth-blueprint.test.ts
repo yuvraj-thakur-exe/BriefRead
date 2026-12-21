@@ -333,6 +333,30 @@ describe('Phase 5 ROT-001: Role-isolated key rotation, cooldowns, and circuit br
     const pgAfter = getKeyPoolsSummary().find((p) => p.pool === 'prompt_gen');
     expect(pgAfter?.degraded_count).toBe(1);
     expect(pgAfter?.healthy_count).toBe(0);
+
+    vi.stubEnv('EXTRACTION_API_KEYS', 'ext_single_dddd4444');
+    const extLease = await acquireHealthyKey('extraction');
+    expect(extLease).not.toBeNull();
+    await reportKeyFailure(extLease!, 'unavailable', 10_000);
+    const extAfter = getKeyPoolsSummary(10_000).find((p) => p.pool === 'extraction');
+    expect(extAfter?.fingerprints[0]?.cooldown_remaining_ms).toBe(1_500);
+  });
+
+  it('GET /api/health returns 200 with CORS, X-Request-Id, and key pools without ESM loader errors', async () => {
+    const mod = await import('@/app/api/health/route');
+    const req = new Request('http://127.0.0.1:3000/api/health', {
+      method: 'GET',
+      headers: { origin: 'https://briefready-unitycode.web.app' },
+    });
+    const res = await mod.GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe(
+      'https://briefready-unitycode.web.app'
+    );
+    expect(res.headers.get('x-request-id')).toBeTruthy();
+    const json = (await res.json()) as { status: string; ai_key_pools: unknown[] };
+    expect(json.status).toBe('ok');
+    expect(json.ai_key_pools).toHaveLength(3);
   });
 
   it('opens circuit breaker after threshold failures', () => {

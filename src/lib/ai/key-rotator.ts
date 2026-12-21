@@ -221,11 +221,19 @@ export async function reportKeyFailure(
     return;
   }
 
+  const poolSize = resolvePoolKeys(lease.pool).length;
   const scheduleIndex = Math.min(st.failureCount - 1, BACKOFF_SCHEDULE_MS.length - 1);
-  const cooldownMs = computeJitteredMs(BACKOFF_SCHEDULE_MS[scheduleIndex] ?? 30_000);
+  // In single-key pools, avoid locking out every user for 30s on one transient blip;
+  // rely on circuit-breaker threshold for sustained outages while preserving multi-key backoff.
+  const cooldownMs =
+    poolSize <= 1
+      ? 1_500
+      : computeJitteredMs(BACKOFF_SCHEDULE_MS[scheduleIndex] ?? 30_000);
   st.status = 'cooling_down';
   st.cooldownUntilMs = nowMs + cooldownMs;
-  await setRedisKeyCooldown(lease.pool, lease.fingerprint, cooldownMs / 1000);
+  if (poolSize > 1) {
+    await setRedisKeyCooldown(lease.pool, lease.fingerprint, cooldownMs / 1000);
+  }
   recordCircuitFailure(lease.pool, { nowMs });
 
   logStructured('warn', 'ai_key_cooling_down', {
@@ -233,6 +241,7 @@ export async function reportKeyFailure(
     fingerprint: lease.fingerprint,
     reason,
     cooldown_ms: cooldownMs,
+    pool_size: poolSize,
   });
 }
 

@@ -430,6 +430,26 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
       if (!res.ok || !payload.profile) {
         if (res.status === 503 || payload.error?.code === 'PERSISTENCE_UNAVAILABLE') {
+          if (emailFallback) {
+            set({
+              sessionStatus: 'authenticated',
+              user: {
+                id: `google_${emailFallback.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 24)}`,
+                email: emailFallback,
+                display_name: _displayName ?? emailFallback.split('@')[0] ?? 'Google User',
+              },
+              accessToken: token,
+              workspaces: [],
+              activeWorkspaceId: null,
+              storageMode: 'transient',
+              authError: null,
+              authModalOpen: false,
+              authModalReason: null,
+              persistenceNotice:
+                'Signed in with Google. Cloud workspace database is not configured yet — drafts stay transient in memory.',
+            });
+            return true;
+          }
           set({
             sessionStatus: 'guest',
             persistenceNotice:

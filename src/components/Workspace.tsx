@@ -883,47 +883,102 @@ export function Workspace() {
           )}
         </nav>
 
-        {/* Bottom Pinned Profile Chip + Provider Status + Utility Controls */}
+        {/* Bottom AI Studio Utility Icon Row + Account Pill */}
         <div
-          className="space-y-2.5 border-t p-3"
+          className="space-y-2.5 border-t px-3 pb-3 pt-2.5"
           style={{ borderColor: 'var(--color-border)' }}
         >
-          {/* Profile Chip */}
+          <ProviderStatus compact={!sidebarOpen} />
+
+          {/* Compact Utility Icon Row (matches Google AI Studio bottom sidebar) */}
+          <div
+            className={`flex items-center ${
+              sidebarOpen ? 'justify-between px-1' : 'flex-col justify-center gap-1'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+              title="Provider & privacy settings"
+              aria-label="Open settings"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link
+              href="/signin"
+              className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+              title="Account & Sign In"
+              aria-label="Open sign in page"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            {sidebarOpen && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (brief) setActiveView('brief');
+                    else setActiveView('home');
+                  }}
+                  className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+                  title="Jump to active brief"
+                  aria-label="Jump to active brief"
+                >
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+                  title="Reset workspace"
+                  aria-label="Reset workspace"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Google AI Studio-Style Account Pill */}
           {sessionStatus === 'authenticated' && user ? (
             <div
-              className={`flex items-center gap-2 rounded-xl border p-2 ${
+              className={`flex items-center gap-2 rounded-full border px-2 py-1.5 ${
                 sidebarOpen ? 'justify-between' : 'justify-center'
               }`}
-              style={{ borderColor: '#2a2a2a', background: '#1f1f1f' }}
+              style={{ borderColor: '#2c2c2c', background: '#1f1f1f' }}
             >
               <button
                 type="button"
                 onClick={() => setTeamModalOpen(true)}
-                className="flex min-w-0 items-center gap-2 text-left"
-                title="Account & workspace settings"
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                title={user.email || 'Google Account'}
               >
                 <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-                  style={{ background: '#2b4c7e', color: '#fcfcfc' }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                  style={{ background: '#166534', color: '#ffffff' }}
                 >
-                  {userInitials}
+                  {userInitials.charAt(0).toUpperCase()}
                 </span>
                 {sidebarOpen && (
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-medium" style={{ color: '#fcfcfc' }}>
-                      {user.display_name || user.email.split('@')[0]}
+                  <>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium" style={{ color: '#e5e7eb' }}>
+                      {user.email || user.display_name}
                     </span>
-                    <span className="block text-[10px] uppercase tracking-wide" style={{ color: '#8c8c8c' }}>
-                      {activeRole}
+                    <span
+                      className="shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide"
+                      style={{ borderColor: '#3a3a3a', background: '#262626', color: '#9ca3af' }}
+                    >
+                      {workspaces.length > 0 ? activeRole : 'GOOGLE'}
                     </span>
-                  </span>
+                  </>
                 )}
               </button>
               {sidebarOpen && (
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  className="rounded-lg p-1 text-[#8c8c8c] transition-colors hover:bg-white/10 hover:text-[#fcfcfc]"
+                  className="shrink-0 rounded-full p-1 text-[#8c8c8c] transition-colors hover:bg-white/10 hover:text-[#fcfcfc]"
                   title="Sign out"
                   aria-label="Sign out"
                 >
@@ -935,49 +990,33 @@ export function Workspace() {
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
-              className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors hover:bg-white/[0.04] ${
-                sidebarOpen ? 'justify-center' : 'justify-center p-2'
+              className={`flex w-full items-center gap-2 rounded-full border px-2 py-1.5 text-xs font-medium transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
               }`}
-              style={{ borderColor: '#333333', background: '#1f1f1f', color: '#d4d4d4' }}
-              title="Guest Mode · Sign In"
+              style={{ borderColor: '#2e2e2e', background: '#1f1f1f', color: '#e5e7eb' }}
+              title="Sign in with Google"
             >
-              <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {sidebarOpen && <span className="truncate">Guest Mode · Sign In</span>}
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                  style={{ background: '#2a2a2a', color: '#e5e7eb' }}
+                >
+                  G
+                </span>
+                {sidebarOpen && (
+                  <span className="truncate text-xs">Sign in</span>
+                )}
+              </span>
+              {sidebarOpen && (
+                <span
+                  className="shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide"
+                  style={{ borderColor: '#3a3a3a', background: '#262626', color: '#9ca3af' }}
+                >
+                  GUEST
+                </span>
+              )}
             </button>
           )}
-
-          <ProviderStatus compact={!sidebarOpen} />
-          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-1' : 'justify-center'}`}>
-            {sidebarOpen && (
-              <span className="truncate whitespace-nowrap text-[11px]" style={{ color: '#787e87' }}>
-                We Code Coders
-              </span>
-            )}
-            <div className="flex items-center gap-1">
-              {sidebarOpen && (
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="rounded-md p-1.5 transition-colors hover:bg-white/10"
-                  style={{ color: 'var(--color-muted)' }}
-                  title="Reset workspace"
-                  aria-label="Reset workspace"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="rounded-md p-1.5 transition-colors hover:bg-white/10"
-                style={{ color: 'var(--color-muted)' }}
-                title="Provider & privacy settings"
-                aria-label="Open settings"
-              >
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
         </div>
       </aside>
 

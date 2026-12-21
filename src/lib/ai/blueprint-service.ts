@@ -20,6 +20,18 @@ const SECTION_CATALOG: Record<
   BlueprintSectionFilename,
   { title: string; focus: string }
 > = {
+  'README.md': {
+    title: 'Project README & Quickstart Guide',
+    focus: 'Repository overview, stack summary, setup commands, doc map, and IDE handoff guide.',
+  },
+  'MEMORY.md': {
+    title: 'Persistent Project Memory & Handoff Log',
+    focus: 'Durable verified facts, gate state, open decisions, risks, and session handoff checklist.',
+  },
+  'AGENTS.md': {
+    title: 'IDE Agent Instructions & Repo Rules',
+    focus: 'Repository-wide rules for coding agents, zero-assumption boundaries, and completion report format.',
+  },
   '01-AGENT-CONTRACT.md': {
     title: 'Agent Operating Contract & Zero-Assumption Rules',
     focus: 'Strict scope boundaries, non-invention rules, and open-decision handling.',
@@ -63,6 +75,18 @@ const SECTION_CATALOG: Record<
   '11-LOGGING-SECURITY-PLAN.md': {
     title: 'Logging, Observability, Security & Phased Build Plan',
     focus: 'Metadata-only logging, threat mitigations, regression matrix, and phased rollout.',
+  },
+  'DECISIONS.md': {
+    title: 'Decision Log (Resolved & Open)',
+    focus: 'Traceable log of human-resolved choices, pending decisions, conflicts, and unclear terms.',
+  },
+  'TASKS.md': {
+    title: 'Phased Implementation Task Checklist',
+    focus: 'Atomic build tasks derived strictly from confirmed requirements and Definition of Done IDs.',
+  },
+  'TESTING.md': {
+    title: 'Testing Strategy & Acceptance Matrix',
+    focus: 'Traceable acceptance tests, negative/security checks, edge cases, and release verification.',
   },
 };
 
@@ -157,7 +181,122 @@ function buildDeterministicSections(input: {
           .join('\n')
       : '- None outstanding.';
 
+  const conflicts = input.brief.conflicts ?? [];
+  const riskAlerts = input.brief.risk_alerts ?? [];
+  const generatedDate = new Date().toISOString().slice(0, 10);
+
   const contents: Record<BlueprintSectionFilename, string> = {
+    'README.md': [
+      `# ${input.projectTitle}`,
+      ``,
+      `> Compiled by **BriefReady** on \`${generatedDate}\` · Gate Verdict: **${input.gateVerdict.toUpperCase()}** · Baseline Locked: **${input.lockedBaseline ? 'Yes' : 'No'}**`,
+      ``,
+      `## Project Overview`,
+      `- **Project Type:** ${input.brief.decision_gate.project_type}`,
+      `- **Verified Requirements:** ${confirmed.filter((c) => c.verified).length}`,
+      `- **Open Decisions Remaining:** ${input.openDecisions.length}`,
+      `- **Source Request ID:** \`${input.brief.request_id}\``,
+      ``,
+      `## Selected Technology Stack`,
+      stackLine('Frontend', input.stack.frontend),
+      stackLine('Backend API', input.stack.backend),
+      stackLine('Database', input.stack.database),
+      stackLine('Authentication', input.stack.auth),
+      stackLine('Hosting / Deployment', input.stack.hosting),
+      ``,
+      `## Repository Documentation Map`,
+      `| File | Purpose |`,
+      `|---|---|`,
+      `| \`README.md\` | Project overview, setup guide, and handoff instructions |`,
+      `| \`MEMORY.md\` | Persistent verified facts, current state, and session handoff log |`,
+      `| \`AGENTS.md\` | Mandatory coding-agent rules and zero-assumption guardrails |`,
+      `| \`DECISIONS.md\` | Resolved choices, open decisions, conflicts, and unclear terms |`,
+      `| \`TASKS.md\` | Phased implementation checklist linked to confirmed scope |`,
+      `| \`TESTING.md\` | Acceptance criteria, security tests, and release verification |`,
+      `| \`docs/01..11\` | Detailed PRD, architecture, UX, workflows, API, DB, infra, deployment & security specs |`,
+      `| \`MASTER_IDE_PROMPT.md\` | Combined single-file master prompt for coding agents |`,
+      ``,
+      `## Quickstart (Confirm Stack First)`,
+      `\`\`\`bash`,
+      `# 1. Copy placeholder env vars and populate real secrets locally (never commit .env.local)`,
+      `cp .env.example .env.local`,
+      ``,
+      `# 2. Resolve all ${OPEN_DECISION_TAG} items in DECISIONS.md before implementing unconfirmed features`,
+      ``,
+      `# 3. Install dependencies, run tests, typecheck, and build (replace with your chosen stack commands)`,
+      `# npm install && npm run typecheck && npm run test && npm run build`,
+      `\`\`\``,
+      ``,
+      `## Handing This Pack to an IDE Coding Agent`,
+      `1. Place \`README.md\`, \`MEMORY.md\`, \`AGENTS.md\`, \`DECISIONS.md\`, \`TASKS.md\`, \`TESTING.md\`, and \`docs/\` in the repository root.`,
+      `2. Instruct your agent: *"Read README.md, MEMORY.md, AGENTS.md, and DECISIONS.md first. Implement ONLY confirmed requirements and stop to ask on every ${OPEN_DECISION_TAG} item."*`,
+      `3. Update \`MEMORY.md\`, \`DECISIONS.md\`, and \`TASKS.md\` after every verified milestone.`,
+    ].join('\n'),
+
+    'MEMORY.md': [
+      `# Project Memory — ${input.projectTitle}`,
+      ``,
+      `**Last updated:** ${generatedDate}`,
+      `**Source Request ID:** \`${input.brief.request_id}\``,
+      `**Gate Verdict:** \`${input.gateVerdict.toUpperCase()}\``,
+      `**Baseline Locked:** ${input.lockedBaseline ? `Yes (\`${input.lockedBaseline.request_id}\`)` : 'No (Draft)'}`,
+      ``,
+      `> Record verified facts only. Never invent past milestones, benchmarks, or test passes.`,
+      ``,
+      `## Current State`,
+      `- Verified confirmed requirements: **${confirmed.filter((c) => c.verified).length}**`,
+      `- Unclear terms pending clarification: **${unclear.length}**`,
+      `- Unresolved missing decisions: **${input.openDecisions.length}**`,
+      `- Detected conflicts: **${conflicts.length}**`,
+      `- Risk alerts: **${riskAlerts.length}**`,
+      ``,
+      `## Confirmed Facts (Source-Quoted)`,
+      confirmedMd,
+      ``,
+      `## Known Blockers & Open Decisions`,
+      input.openDecisions.length > 0
+        ? input.openDecisions.map((d, idx) => `${idx + 1}. ${d}`).join('\n')
+        : '- None outstanding.',
+      ``,
+      `## Active Risks`,
+      riskAlerts.length > 0
+        ? riskAlerts.map((r) => `- **[${r.severity.toUpperCase()}] ${r.title}:** ${r.reason}`).join('\n')
+        : '- No risk alerts flagged during extraction.',
+      ``,
+      `## Session Handoff Checklist`,
+      `- [ ] Read \`AGENTS.md\`, \`DECISIONS.md\`, and \`TASKS.md\` before editing code.`,
+      `- [ ] Confirm all \`${OPEN_DECISION_TAG}\` items relevant to the current task.`,
+      `- [ ] Update this file with files changed, exact commands run, test results, and next milestone.`,
+    ].join('\n'),
+
+    'AGENTS.md': [
+      `# Repository Agent Instructions — ${input.projectTitle}`,
+      ``,
+      `## First Action on Every New Session`,
+      `Read these files before making changes:`,
+      `1. \`README.md\``,
+      `2. \`MEMORY.md\``,
+      `3. \`DECISIONS.md\``,
+      `4. \`TASKS.md\``,
+      `5. Relevant specification files in \`docs/01-AGENT-CONTRACT.md\` through \`docs/11-LOGGING-SECURITY-PLAN.md\``,
+      ``,
+      `## Non-Negotiable Product & Engineering Rules`,
+      `- **Zero-assumption:** Never invent unstated budgets, deadlines, pricing, features, auth rules, or schemas. Keep unconfirmed items marked \`${OPEN_DECISION_TAG}\`.`,
+      `- **Evidence traceability:** Implement only confirmed requirements traced to source IDs. Keep Definition of Done items linked to confirmed IDs.`,
+      `- **Runtime validation:** Validate every external input and AI/API response with runtime schemas (e.g., Zod).`,
+      `- **Security & privacy:** Keep API keys server-side only. Never log raw client requests, tokens, or credentials.`,
+      `- **Human control:** Never auto-send client emails/messages or publish externally without explicit user confirmation.`,
+      `- **Truthful verification:** Never claim a command, migration, test, build, or deploy passed unless it actually ran and exited 0.`,
+      ``,
+      `## Completion Report Format`,
+      `1. What changed.`,
+      `2. Files created / modified.`,
+      `3. Tests, lint, typecheck, and build commands actually run (with exact results).`,
+      `4. Known limitations, open decisions, and risks.`,
+      `5. Updates made to \`MEMORY.md\`, \`DECISIONS.md\`, and \`TASKS.md\`.`,
+      `6. Exact next milestone.`,
+    ].join('\n'),
+
     '01-AGENT-CONTRACT.md': [
       `# 01 — Agent Operating Contract & Zero-Assumption Rules`,
       ``,
@@ -274,6 +413,97 @@ function buildDeterministicSections(input: {
       `- Log structured JSON operational metadata only; recursively redact tokens, API keys, passwords, and raw client text.`,
       `- Phase rollout: 1) Contracts & Schemas -> 2) Database & Auth Guards -> 3) Backend Pipelines & Rate Limits -> 4) Frontend & Export UX -> 5) Regression & Security Suite.`,
     ].join('\n'),
+
+    'DECISIONS.md': [
+      `# Decision Log — ${input.projectTitle}`,
+      ``,
+      `**Last updated:** ${generatedDate}`,
+      `**Decision Gate Verdict:** **${input.gateVerdict.toUpperCase()}**`,
+      ``,
+      `## Resolved Decisions (Human-Confirmed)`,
+      missing.filter((m) => m.resolved_value?.trim()).length > 0
+        ? missing
+            .filter((m) => m.resolved_value?.trim())
+            .map((m) => `- **[${m.id}] ${m.field}:** ${m.resolved_value!.trim()} *(human-confirmed)*`)
+            .join('\n')
+        : '- No missing decisions resolved yet.',
+      ``,
+      `## Pending Missing Decisions (${missing.filter((m) => !m.resolved_value?.trim()).length})`,
+      missing.filter((m) => !m.resolved_value?.trim()).length > 0
+        ? missing
+            .filter((m) => !m.resolved_value?.trim())
+            .map(
+              (m) =>
+                `- **[${m.id}] ${m.field}:** ${OPEN_DECISION_TAG}${m.why_it_matters ? ` — ${m.why_it_matters}` : ''}`
+            )
+            .join('\n')
+        : '- None remaining.',
+      ``,
+      `## Unclear Terms Requiring Clarification (${unclear.length})`,
+      unclearMd,
+      ``,
+      `## Detected Conflicts (${conflicts.length})`,
+      conflicts.length > 0
+        ? conflicts
+            .map(
+              (c) =>
+                `- **[${c.id}] ${c.summary}**\n  - Statements: ${c.source_quotes.map((q) => `"${q}"`).join(' vs ')}\n  - Resolution: ${OPEN_DECISION_TAG}`
+            )
+            .join('\n')
+        : '- No contradictions detected.',
+    ].join('\n'),
+
+    'TASKS.md': [
+      `# Phased Implementation Tasks — ${input.projectTitle}`,
+      ``,
+      `> Tasks are derived strictly from confirmed scope. No dates, durations, or estimates are invented.`,
+      ``,
+      `## Phase 0 — Open Decision Clearance`,
+      ...(input.openDecisions.length > 0
+        ? input.openDecisions.map((d) => `- [ ] Resolve: ${d}`)
+        : ['- [x] All tracked decisions resolved.']),
+      ``,
+      `## Phase 1 — Contracts, Schemas & Environment`,
+      `- [ ] Confirm stack choices in \`docs/03-ARCHITECTURE.md\` and populate \`.env.local\` from \`.env.example\`.`,
+      `- [ ] Define strict runtime schemas (Zod) for all request/response and persistence payloads.`,
+      ``,
+      `## Phase 2 — Backend, Database & Security Guards`,
+      `- [ ] Implement database schema/migrations and ownership checks (\`docs/07-DATABASE.md\`).`,
+      `- [ ] Implement validated API routes, rate limiting, CORS, and redacted logging (\`docs/06-API-CONTRACTS.md\`, \`docs/08-BACKEND-INFRA-LB.md\`).`,
+      ``,
+      `## Phase 3 — Confirmed Feature Implementation`,
+      ...(confirmed.length > 0
+        ? confirmed.map((c) => `- [ ] **[${c.id}] (${c.category})** ${c.detail}`)
+        : [`- [ ] Pending confirmed deliverables (${OPEN_DECISION_TAG}).`]),
+      ``,
+      `## Phase 4 — Acceptance Verification & Release`,
+      ...(dod.length > 0
+        ? dod.map((d) => `- [ ] Verify [${d.id}]: ${d.text} *(refs: ${d.derived_from_item_ids.join(', ')})*`)
+        : [`- [ ] Pending Definition of Done items (${OPEN_DECISION_TAG}).`]),
+      `- [ ] Run lint, typecheck, automated tests, production build, and smoke checks before deploying.`,
+    ].join('\n'),
+
+    'TESTING.md': [
+      `# Testing Strategy & Acceptance Matrix — ${input.projectTitle}`,
+      ``,
+      `## 1. Traceable Acceptance Criteria`,
+      dodMd,
+      ``,
+      `## 2. Negative, Security & Edge-Case Tests`,
+      `- [ ] **Input validation:** Reject empty, oversized, or malformed JSON payloads with structured \`400\`/\`422\` responses.`,
+      `- [ ] **Authorization:** Verify unauthenticated or cross-tenant reads/writes are blocked (\`401\`/\`403\`).`,
+      `- [ ] **Rate limiting:** Confirm excessive requests return \`429\` with \`Retry-After\`.`,
+      `- [ ] **Prompt-injection / untrusted input:** Confirm injected instructions inside user requests cannot override rules or alter verified scope.`,
+      `- [ ] **Secret redaction:** Confirm logs and client bundles contain zero API keys, tokens, or raw private user payloads.`,
+      `- [ ] **Persistence & reload:** Confirm saved decisions/state survive full page reloads and concurrent edit conflicts return \`409\`.`,
+      ``,
+      `## 3. Release Verification Gate`,
+      `- [ ] Lint clean (\`0\` errors)`,
+      `- [ ] TypeScript strict check clean (\`0\` errors)`,
+      `- [ ] Automated unit/integration tests passing`,
+      `- [ ] Production build succeeds cleanly`,
+      `- [ ] Browser QA pass: \`0\` console errors, \`0\` warnings, desktop & mobile layout verified`,
+    ].join('\n'),
   };
 
   return BLUEPRINT_SECTION_FILENAMES.map((filename) => ({
@@ -323,13 +553,13 @@ const AiBlueprintOutputSchema = z.object({
 });
 
 const BLUEPRINT_SYSTEM_PROMPT = `You are a Principal Systems Architect compiling an IDE-Agent Pre-Requirement Blueprint for BriefReady.
-Convert the verified <brief_context> and <stack_overrides> into 11 structured Markdown specification files.
+Convert the verified <brief_context> and <stack_overrides> into 17 structured Markdown specification & repository starter files.
 Rules:
 1. ZERO ASSUMPTIONS: Never invent deliverables, budgets, deadlines, pages, pricing, or tables that are not explicitly in confirmed_items or resolved missing_decisions.
 2. For any unstated stack choice, unresolved missing decision, or unclear term, explicitly include the exact tag: "${OPEN_DECISION_TAG}".
-3. Include practical architecture, navigation, API contracts, database schemas/indexes, rate limiting/key rotation/load balancer specs, frontend components, cloud deployment, logging, and phased implementation steps grounded ONLY in the confirmed requirements + user stack choices.
-4. Output JSON with property "sections": an array containing ALL 11 exact filenames:
-   01-AGENT-CONTRACT.md, 02-PRD.md, 03-ARCHITECTURE.md, 04-DESIGN-NAVIGATION.md, 05-WORKFLOWS.md, 06-API-CONTRACTS.md, 07-DATABASE.md, 08-BACKEND-INFRA-LB.md, 09-FRONTEND.md, 10-CLOUD-DEPLOYMENT.md, 11-LOGGING-SECURITY-PLAN.md.`;
+3. Include practical architecture, navigation, API contracts, database schemas/indexes, rate limiting/key rotation/load balancer specs, frontend components, cloud deployment, logging, project README, MEMORY, AGENTS rules, DECISIONS log, TASKS checklist, and TESTING matrix grounded ONLY in the confirmed requirements + user stack choices.
+4. Output JSON with property "sections": an array containing ALL 17 exact filenames:
+   README.md, MEMORY.md, AGENTS.md, 01-AGENT-CONTRACT.md, 02-PRD.md, 03-ARCHITECTURE.md, 04-DESIGN-NAVIGATION.md, 05-WORKFLOWS.md, 06-API-CONTRACTS.md, 07-DATABASE.md, 08-BACKEND-INFRA-LB.md, 09-FRONTEND.md, 10-CLOUD-DEPLOYMENT.md, 11-LOGGING-SECURITY-PLAN.md, DECISIONS.md, TASKS.md, TESTING.md.`;
 
 export async function generateBlueprintPromptPack(input: {
   requestId: string;

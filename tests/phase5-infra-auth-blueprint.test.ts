@@ -381,7 +381,7 @@ describe('Phase 5 AI-001 & EXP-001 & SEC-LOG-001: Blueprint Compiler, Decision A
     vi.unstubAllEnvs();
   });
 
-  it('compiles all 11 blueprint files, honors Strict Gate blocking, tags open decisions, and produces valid ZIP', async () => {
+  it('compiles all 17 blueprint starter files (including README.md, MEMORY.md, AGENTS.md, DECISIONS.md, TASKS.md, TESTING.md), honors Strict Gate blocking, and tags open decisions', async () => {
     await expect(
       generateBlueprintPromptPack({
         requestId: 'req_strict_block',
@@ -406,6 +406,12 @@ describe('Phase 5 AI-001 & EXP-001 & SEC-LOG-001: Blueprint Compiler, Decision A
     });
 
     expect(pack.sections.map((s) => s.filename)).toEqual([...BLUEPRINT_SECTION_FILENAMES]);
+    expect(pack.sections.map((s) => s.filename)).toContain('README.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('MEMORY.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('AGENTS.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('DECISIONS.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('TASKS.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('TESTING.md');
     expect(pack.master_prompt_markdown).toContain(OPEN_DECISION_TAG);
     expect(pack.generation_mode).toBe('deterministic');
     expect(pack.verified_requirement_count).toBe(1);
@@ -418,7 +424,7 @@ describe('Phase 5 AI-001 & EXP-001 & SEC-LOG-001: Blueprint Compiler, Decision A
     }
     const zipped = zipSync(files, { level: 0 });
     const unzipped = unzipSync(zipped);
-    expect(Object.keys(unzipped)).toHaveLength(12);
+    expect(Object.keys(unzipped)).toHaveLength(18);
     expect(strFromU8(unzipped['docs/01-AGENT-CONTRACT.md']!)).toContain('SaaS Portal');
   });
 

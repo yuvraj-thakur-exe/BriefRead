@@ -8,6 +8,9 @@ import {
 import { UUIDSchema } from '@/lib/schemas/persistence';
 
 export const BLUEPRINT_SECTION_FILENAMES = [
+  'README.md',
+  'MEMORY.md',
+  'AGENTS.md',
   '01-AGENT-CONTRACT.md',
   '02-PRD.md',
   '03-ARCHITECTURE.md',
@@ -19,6 +22,9 @@ export const BLUEPRINT_SECTION_FILENAMES = [
   '09-FRONTEND.md',
   '10-CLOUD-DEPLOYMENT.md',
   '11-LOGGING-SECURITY-PLAN.md',
+  'DECISIONS.md',
+  'TASKS.md',
+  'TESTING.md',
 ] as const;
 
 export type BlueprintSectionFilename = (typeof BLUEPRINT_SECTION_FILENAMES)[number];
@@ -81,7 +87,7 @@ export const BlueprintPromptPackSchema = z.object({
     model: z.string().min(1),
     duration_ms: z.number().int().min(0),
   }),
-  sections: z.array(BlueprintSectionSchema).length(11),
+  sections: z.array(BlueprintSectionSchema).length(BLUEPRINT_SECTION_FILENAMES.length),
   master_prompt_markdown: z.string().min(1),
 });
 export type BlueprintPromptPack = z.infer<typeof BlueprintPromptPackSchema>;

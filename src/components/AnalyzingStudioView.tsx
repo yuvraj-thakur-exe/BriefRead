@@ -105,7 +105,7 @@ const TIPS_CAROUSEL = [
     category: 'Blueprint',
     title: 'Compile 30-section blueprints',
     description:
-      'Generate structured, validated implementation prompts and 11-file IDE packs tied strictly to approved requirements and source IDs.',
+      'Generate structured, validated implementation prompts and 17-file IDE starter packs (README, MEMORY, AGENTS, DECISIONS, TASKS, TESTING) tied strictly to approved requirements.',
     iconType: 'sparkle' as const,
   },
   {

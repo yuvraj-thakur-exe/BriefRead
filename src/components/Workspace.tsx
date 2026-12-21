@@ -735,6 +735,28 @@ export function Workspace() {
                 </span>
               )}
             </Link>
+            <Link
+              href="/welcome"
+              title={!sidebarOpen ? 'Product Landing Page' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-start gap-2' : 'justify-center'
+              }`}
+              style={{ color: '#9ca3af' }}
+            >
+              <Globe className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Product Home</span>}
+            </Link>
+            <Link
+              href="/signin"
+              title={!sidebarOpen ? 'Sign In (Google / Email)' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-start gap-2' : 'justify-center'
+              }`}
+              style={{ color: '#9ca3af' }}
+            >
+              <LogIn className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Sign In</span>}
+            </Link>
           </div>
 
           {/* Saved Briefs Section */}

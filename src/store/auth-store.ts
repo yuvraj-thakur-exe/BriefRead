@@ -6,6 +6,8 @@ import {
   isSupabaseBrowserConfigured,
 } from '@/lib/supabase/browser';
 import {
+  completeGoogleRedirectIfPending,
+  formatFirebaseAuthError,
   getFirebaseBrowserIdToken,
   isFirebaseBrowserConfigured,
   signInWithGoogleBrowser,
@@ -307,6 +309,16 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     set({ sessionStatus: 'loading' });
 
     if (fbConfigured && !firebaseSubscriptionCleanup) {
+      void completeGoogleRedirectIfPending().then((redirected) => {
+        if (redirected) {
+          set({ accessToken: redirected.idToken });
+          void get().bootstrapSession(
+            redirected.idToken,
+            redirected.user.displayName ?? undefined,
+            redirected.user.email ?? undefined
+          );
+        }
+      });
       firebaseSubscriptionCleanup = subscribeFirebaseAuthChanges((fbUser) => {
         if (fbUser) {
           void fbUser.getIdToken().then((idToken) => {
@@ -494,10 +506,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       );
     } catch (err) {
       set({
-        authError:
-          err instanceof Error
-            ? err.message
-            : 'Google sign-in failed. Please try again.',
+        authError: formatFirebaseAuthError(err),
       });
       return false;
     }

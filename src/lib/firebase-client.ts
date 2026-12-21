@@ -1,6 +1,7 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
@@ -54,6 +55,44 @@ export function getBrowserFirebaseAuth(): Auth | null {
 
   cachedAuth = getAuth(app);
   return cachedAuth;
+}
+
+export function formatFirebaseAuthError(error: unknown): string {
+  const code = (error as { code?: string })?.code ?? '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in window was closed before finishing. Click again to retry.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Auth settings. Add it under Authentication → Settings → Authorized domains.';
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In is disabled in Firebase Console. Enable Google under Authentication → Sign-in method.';
+    case 'auth/network-request-failed':
+      return 'Could not reach Google authentication servers. Check your internet connection.';
+    case 'auth/invalid-api-key':
+      return 'Firebase API key is invalid. Verify NEXT_PUBLIC_FIREBASE_API_KEY.';
+    default:
+      return error instanceof Error
+        ? error.message
+        : 'Google sign-in failed. Please try again.';
+  }
+}
+
+export async function completeGoogleRedirectIfPending(): Promise<{
+  user: User;
+  idToken: string;
+} | null> {
+  const auth = getBrowserFirebaseAuth();
+  if (!auth) return null;
+  try {
+    const credential = await getRedirectResult(auth);
+    if (!credential?.user) return null;
+    const idToken = await credential.user.getIdToken();
+    return { user: credential.user, idToken };
+  } catch {
+    return null;
+  }
 }
 
 export async function signInWithGoogleBrowser(): Promise<

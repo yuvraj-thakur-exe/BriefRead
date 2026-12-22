@@ -32,6 +32,7 @@ const CSP_REPORT_ONLY = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://*.googleusercontent.com https://*.r2.cloudflarestorage.com https://*.amazonaws.com https://firebasestorage.googleapis.com",
+  "media-src 'self' blob:",
   `connect-src ${connectOrigins}`,
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
   "frame-ancestors 'none'",

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  FileCheck2,
   Plus,
   Split,
   GitBranch,
@@ -40,7 +39,13 @@ import {
   Search,
   Menu,
   KeyRound,
+  MessageCircle,
+  Command,
 } from 'lucide-react';
+import {
+  buildDefaultScopeExclusions,
+  buildDraftBoundaryClauses,
+} from '@/lib/domain/scope-boundaries';
 import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
@@ -77,6 +82,9 @@ import {
 } from '@/components/RequirementCard';
 import { DefinitionOfDoneList } from '@/components/DefinitionOfDoneList';
 import { ClientQuestionsList } from '@/components/ClientQuestionsList';
+import { ClientPluginsPanel } from '@/components/ClientPluginsPanel';
+import { ScopeBoundariesPanel } from '@/components/ScopeBoundariesPanel';
+import { CommandPalette } from '@/components/CommandPalette';
 import { AuditTrail } from '@/components/AuditTrail';
 import { ExportMenu } from '@/components/ExportMenu';
 
@@ -88,6 +96,7 @@ type NavView =
   | 'plan'
   | 'dod'
   | 'questions'
+  | 'plugins'
   | 'change_order'
   | 'blueprint'
   | 'history'
@@ -128,6 +137,10 @@ export function Workspace() {
     updateQuestion,
     toggleDismissQuestion,
     addClientQuestion,
+    addExclusion,
+    toggleDismissExclusion,
+    updateBoundaryClause,
+    applyApprovedReplyResolution,
   } = useBriefStore();
 
   const {
@@ -166,6 +179,7 @@ export function Workspace() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [evidenceFilter, setEvidenceFilter] = useState('');
@@ -184,6 +198,17 @@ export function Workspace() {
   useEffect(() => {
     void initializeAuth();
   }, [initializeAuth]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.key === '/')) {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!rateLimitCooldownUntilMs) return;
@@ -461,6 +486,11 @@ export function Workspace() {
           badge: brief ? String(brief.client_questions.length) : undefined,
         },
         {
+          id: 'plugins',
+          label: 'Client Plugins',
+          icon: MessageCircle,
+        },
+        {
           id: 'change_order',
           label: 'Change Orders',
           icon: GitCompare,
@@ -563,6 +593,10 @@ export function Workspace() {
             onUpdateQuestion: updateQuestion,
             onToggleDismissQuestion: toggleDismissQuestion,
             onAddQuestion: addClientQuestion,
+            onAddExclusion: addExclusion,
+            onToggleDismissExclusion: toggleDismissExclusion,
+            onUpdateBoundaryClause: updateBoundaryClause,
+            onApproveReplyResolution: applyApprovedReplyResolution,
           }}
           onCancel={() => abortRef.current?.abort()}
           onBackToStart={() => {
@@ -615,13 +649,9 @@ export function Workspace() {
               onClick={() => setActiveView('home')}
               className="flex items-center gap-2 px-0.5 text-left"
             >
-              <span
-                className="flex h-6 w-6 items-center justify-center rounded-[7px]"
-                style={{ background: 'linear-gradient(135deg, #2b4c7e 0%, #1c5f50 100%)' }}
-              >
-                <FileCheck2 className="h-3.5 w-3.5 text-[#fcfcfc]" aria-hidden="true" />
-              </span>
-              <span className="text-[14px] font-semibold tracking-tight" style={{ color: '#fcfcfc' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/media/mark.svg" alt="BriefReady logo" className="h-6 w-6 rounded-[7px]" />
+              <span className="text-[14px] font-semibold tracking-tight" style={{ color: 'var(--color-ink)' }}>
                 BriefReady
               </span>
             </button>
@@ -732,6 +762,7 @@ export function Workspace() {
                             item.id === 'plan' ||
                             item.id === 'dod' ||
                             item.id === 'questions' ||
+                            item.id === 'plugins' ||
                             item.id === 'change_order' ||
                             item.id === 'blueprint' ||
                             item.id === 'history')
@@ -806,6 +837,36 @@ export function Workspace() {
               <Globe className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               {sidebarOpen && <span className="truncate">Product Home</span>}
             </Link>
+            <Link
+              href="/policies"
+              title={!sidebarOpen ? 'Policies & Privacy' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-start gap-2' : 'justify-center'
+              }`}
+              style={{ color: 'var(--color-muted)' }}
+            >
+              <ShieldCheck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Policies &amp; Privacy</span>}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              title={!sidebarOpen ? 'Quick Switcher (Ctrl+K)' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
+              }`}
+              style={{ color: 'var(--color-muted)' }}
+            >
+              <span className="flex items-center gap-2">
+                <Command className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {sidebarOpen && <span className="truncate">Quick Jump</span>}
+              </span>
+              {sidebarOpen && (
+                <span className="rounded border px-1.5 font-mono text-xs" style={{ borderColor: 'var(--color-border-strong)' }}>
+                  ^K
+                </span>
+              )}
+            </button>
             <Link
               href="/signin"
               title={!sidebarOpen ? 'Sign In (Google / Email)' : undefined}
@@ -985,6 +1046,36 @@ export function Workspace() {
               aria-label="Open settings"
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link
+              href="/policies"
+              title={!sidebarOpen ? 'Policies & Privacy' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-start gap-2' : 'justify-center'
+              }`}
+              style={{ color: 'var(--color-muted)' }}
+            >
+              <ShieldCheck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Policies &amp; Privacy</span>}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              title={!sidebarOpen ? 'Quick Switcher (Ctrl+K)' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
+              }`}
+              style={{ color: 'var(--color-muted)' }}
+            >
+              <span className="flex items-center gap-2">
+                <Command className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {sidebarOpen && <span className="truncate">Quick Jump</span>}
+              </span>
+              {sidebarOpen && (
+                <span className="rounded border px-1.5 font-mono text-xs" style={{ borderColor: 'var(--color-border-strong)' }}>
+                  ^K
+                </span>
+              )}
             </button>
             <Link
               href="/signin"
@@ -1420,6 +1511,7 @@ export function Workspace() {
             activeView === 'plan' ||
             activeView === 'dod' ||
             activeView === 'questions' ||
+            activeView === 'plugins' ||
             activeView === 'blueprint' ||
             activeView === 'history') &&
             (brief ? (
@@ -1856,6 +1948,22 @@ export function Workspace() {
                       onUpdate={updateQuestion}
                       onToggleDismiss={toggleDismissQuestion}
                       onAdd={addClientQuestion}
+                      onOpenPlugins={() => setActiveView('plugins')}
+                    />
+
+                    <ScopeBoundariesPanel
+                      exclusions={
+                        brief.exclusions ??
+                        buildDefaultScopeExclusions(
+                          brief.decision_gate.project_type,
+                          brief.confirmed_items.filter((c) => !c.dismissed && c.verified).map((c) => c.detail)
+                        )
+                      }
+                      boundaryClauses={brief.boundary_clauses ?? buildDraftBoundaryClauses(brief)}
+                      readOnly={isReadOnly}
+                      onAddExclusion={addExclusion}
+                      onToggleDismissExclusion={toggleDismissExclusion}
+                      onUpdateBoundaryClause={updateBoundaryClause}
                     />
 
                     <div className="no-print">
@@ -1899,6 +2007,15 @@ export function Workspace() {
                     onUpdate={updateQuestion}
                     onToggleDismiss={toggleDismissQuestion}
                     onAdd={addClientQuestion}
+                    onOpenPlugins={() => setActiveView('plugins')}
+                  />
+                )}
+
+                {activeView === 'plugins' && (
+                  <ClientPluginsPanel
+                    brief={brief}
+                    readOnly={isReadOnly}
+                    onApproveResolution={applyApprovedReplyResolution}
                   />
                 )}
 
@@ -2019,9 +2136,22 @@ export function Workspace() {
           </div>
         </div>
       )}
-      {/* Auth & Team Modals */}
+      {/* Auth & Team Modals + Command Palette */}
       <AuthModal />
       <TeamModal />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        hasBrief={Boolean(brief)}
+        isOwnerCms={isOwnerCms}
+        onNavigateView={(view) => {
+          setActiveView(view);
+          if (brief && view !== 'home') {
+            setStudioInitialTab(view as StudioTab);
+            setStudioShellOpen(true);
+          }
+        }}
+      />
     </div>
   );
 }

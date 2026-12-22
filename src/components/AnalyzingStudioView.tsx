@@ -32,6 +32,7 @@ import {
   Loader2,
   Lock,
   Maximize2,
+  MessageCircle,
   MessageSquareText,
   Minimize2,
   Monitor,
@@ -66,7 +67,14 @@ import {
 import { TaskPlanView } from '@/components/TaskPlanView';
 import { DefinitionOfDoneList } from '@/components/DefinitionOfDoneList';
 import { ClientQuestionsList } from '@/components/ClientQuestionsList';
+import { ClientPluginsPanel } from '@/components/ClientPluginsPanel';
+import { ScopeBoundariesPanel } from '@/components/ScopeBoundariesPanel';
 import { ChangeOrderView } from '@/components/ChangeOrderView';
+import {
+  buildDefaultScopeExclusions,
+  buildDraftBoundaryClauses,
+} from '@/lib/domain/scope-boundaries';
+import type { ProposedResolution } from '@/lib/schemas/plan-and-questionnaire';
 import { AgentPromptView } from '@/components/AgentPromptView';
 import { AuditTrail } from '@/components/AuditTrail';
 import { SaveBriefPopover } from '@/components/SaveBriefPopover';
@@ -89,6 +97,7 @@ export type StudioTab =
   | 'plan'
   | 'dod'
   | 'questions'
+  | 'plugins'
   | 'change_order'
   | 'blueprint'
   | 'history'
@@ -149,6 +158,10 @@ export interface StudioWorkspaceBindings {
   ) => void;
   onToggleDismissQuestion: (id: string) => void;
   onAddQuestion: (question: string, priority: QuestionPriority, reason: string) => void;
+  onAddExclusion: (item: string, reason: string) => void;
+  onToggleDismissExclusion: (id: string) => void;
+  onUpdateBoundaryClause: (id: string, clauseText: string) => void;
+  onApproveReplyResolution: (proposal: ProposedResolution) => void;
 }
 
 interface AnalyzingStudioViewProps {
@@ -713,6 +726,11 @@ export function AnalyzingStudioView({
           label: 'Questions',
           icon: MessageSquareText,
           badge: brief ? String(questionCount) : undefined,
+        },
+        {
+          id: 'plugins',
+          label: 'Plugins',
+          icon: MessageCircle,
         },
         {
           id: 'change_order',
@@ -1999,6 +2017,21 @@ export function AnalyzingStudioView({
                         </section>
                       </div>
                     </div>
+
+                    <ScopeBoundariesPanel
+                      exclusions={
+                        brief.exclusions ??
+                        buildDefaultScopeExclusions(
+                          brief.decision_gate.project_type,
+                          brief.confirmed_items.filter((c) => !c.dismissed && c.verified).map((c) => c.detail)
+                        )
+                      }
+                      boundaryClauses={brief.boundary_clauses ?? buildDraftBoundaryClauses(brief)}
+                      readOnly={workspace.isReadOnly}
+                      onAddExclusion={workspace.onAddExclusion}
+                      onToggleDismissExclusion={workspace.onToggleDismissExclusion}
+                      onUpdateBoundaryClause={workspace.onUpdateBoundaryClause}
+                    />
                   </>
                 ) : (
                   <p className="text-xs" style={{ color: '#9ca3af' }}>
@@ -2060,10 +2093,28 @@ export function AnalyzingStudioView({
                     onUpdate={workspace.onUpdateQuestion}
                     onToggleDismiss={workspace.onToggleDismissQuestion}
                     onAdd={workspace.onAddQuestion}
+                    onOpenPlugins={() => setActiveTab('plugins')}
                   />
                 ) : (
                   <p className="text-xs" style={{ color: '#9ca3af' }}>
                     Run analysis first to inspect generated Client Questions.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 6b. CLIENT PLUGINS & REPLY MATCHER TAB */}
+            {activeTab === 'plugins' && (
+              <div className="mx-auto max-w-5xl p-4 sm:p-6">
+                {brief && workspace ? (
+                  <ClientPluginsPanel
+                    brief={brief}
+                    readOnly={workspace.isReadOnly}
+                    onApproveResolution={workspace.onApproveReplyResolution}
+                  />
+                ) : (
+                  <p className="text-xs" style={{ color: '#9ca3af' }}>
+                    Run analysis first to prepare WhatsApp, Email, Instagram, or Telegram drafts.
                   </p>
                 )}
               </div>

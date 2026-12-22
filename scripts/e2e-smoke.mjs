@@ -153,6 +153,9 @@ async function main() {
       'content-security-policy-report-only',
     ]),
     await checkHttpHeaders(`${APP_BASE_URL}/cms`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/policies`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/media/mark.svg`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/media/briefread-overview.png`, ['x-content-type-options']),
   ];
   if (!SKIP_API) {
     headerChecks.push(
@@ -197,6 +200,9 @@ async function main() {
       { width: 390, height: 844 },
     ];
     routeChecks.push(...(await checkRoute(cdp, '/', 'BriefReady', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/welcome', 'BriefReady', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/signin', 'BriefReady', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/policies', 'Policies', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/freelancer', 'BriefReady', viewports)));
 
@@ -206,8 +212,8 @@ async function main() {
           `Route ${rc.route} @ ${rc.viewport} failed: snippet=${rc.hasSnippet} overflow=${rc.overflow}(${rc.scrollWidth}/${rc.clientWidth}) errors=${rc.consoleErrors.length} exceptions=${rc.exceptions.length}`
         );
       }
-      if (rc.route === '/cms' && rc.hasEmoji) {
-        failures.push(`Route /cms @ ${rc.viewport} rendered emoji characters`);
+      if (rc.hasEmoji) {
+        failures.push(`Route ${rc.route} @ ${rc.viewport} rendered emoji characters`);
       }
     }
   } finally {

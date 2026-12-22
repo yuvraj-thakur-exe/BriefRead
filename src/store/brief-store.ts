@@ -6,8 +6,14 @@ import {
   type ItemCategory,
   type MissingDecision,
   type QuestionPriority,
+  type ScopeExclusion,
   type UnclearItem,
 } from '@/lib/schemas/brief';
+import type { ProposedResolution } from '@/lib/schemas/plan-and-questionnaire';
+import {
+  buildDefaultScopeExclusions,
+  buildDraftBoundaryClauses,
+} from '@/lib/domain/scope-boundaries';
 import {
   type AttributedAuditEvent,
   type StoredBriefDocument,
@@ -47,6 +53,12 @@ export type ActiveHighlight =
   | { type: 'unclear'; id: string }
   | null;
 
+export interface GuestPreferences {
+  displayName: string;
+  niche: string;
+  startingView: 'home' | 'freelancer';
+}
+
 export interface BriefStoreState {
   sourceDraft: string;
   brief: BriefResponse | null;
@@ -54,6 +66,7 @@ export interface BriefStoreState {
   lockedBaselineAt: string | null;
   auditLog: AttributedAuditEvent[];
   auditActor: AuditActorContext | null;
+  guestPreferences: GuestPreferences;
   sessionCache: Record<string, BriefResponse>;
   activeHighlight: ActiveHighlight;
   errorState: {
@@ -70,6 +83,7 @@ export interface BriefStoreState {
   setError: (error: BriefStoreState['errorState']) => void;
   setActiveHighlight: (highlight: ActiveHighlight) => void;
   setAuditActor: (actor: AuditActorContext | null) => void;
+  setGuestPreferences: (patch: Partial<GuestPreferences>) => void;
   loadBriefResult: (brief: BriefResponse, cacheKey?: string, fromCache?: boolean) => void;
   hydrateFromStoredBrief: (doc: StoredBriefDocument, baseline?: BriefResponse | null) => void;
   setLockedBaselineState: (baseline: BriefResponse | null, lockedAt: string | null) => void;
@@ -100,6 +114,11 @@ export interface BriefStoreState {
   ) => void;
   toggleDismissQuestion: (id: string) => void;
   addClientQuestion: (question: string, priority: QuestionPriority, reason: string) => void;
+
+  addExclusion: (item: string, reason: string) => void;
+  toggleDismissExclusion: (id: string) => void;
+  updateBoundaryClause: (id: string, clauseText: string) => void;
+  applyApprovedReplyResolution: (proposal: ProposedResolution) => void;
 }
 
 export const useBriefStore = create<BriefStoreState>((set, get) => ({
@@ -109,6 +128,7 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
   lockedBaselineAt: null,
   auditLog: [],
   auditActor: null,
+  guestPreferences: { displayName: '', niche: 'Web & App Development', startingView: 'home' },
   sessionCache: {},
   activeHighlight: null,
   errorState: null,
@@ -120,6 +140,8 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
   setError: (error) => set({ errorState: error }),
   setActiveHighlight: (highlight) => set({ activeHighlight: highlight }),
   setAuditActor: (actor) => set({ auditActor: actor }),
+  setGuestPreferences: (patch) =>
+    set((state) => ({ guestPreferences: { ...state.guestPreferences, ...patch } })),
 
   loadBriefResult: (brief, cacheKey, fromCache = false) =>
     set((state) => ({
@@ -710,6 +732,163 @@ export const useBriefStore = create<BriefStoreState>((set, get) => ({
             item_id: id,
             previous_value: 'none',
             new_value: `[${priority}] ${item.question}`,
+          }),
+          ...state.auditLog,
+        ],
+      };
+    }),
+
+  addExclusion: (item, reason) =>
+    set((state) => {
+      if (!state.brief || !item.trim()) return state;
+      const existing =
+        state.brief.exclusions ??
+        buildDefaultScopeExclusions(
+          state.brief.decision_gate.project_type,
+          state.brief.confirmed_items.filter((c) => !c.dismissed && c.verified).map((c) => c.detail)
+        );
+      const id = `ex_h_${Date.now().toString(36).slice(-4)}`;
+      const next: ScopeExclusion = {
+        id,
+        item: item.trim(),
+        reason: reason.trim() || 'Added manually as out of scope.',
+        source: 'human',
+      };
+      return {
+        brief: { ...state.brief, exclusions: [...existing, next] },
+        auditLog: [
+          withActor(state.auditActor, {
+            id: createAuditId(),
+            timestamp: nowIso(),
+            actor: 'human',
+            action: 'add',
+            field: `exclusions.${id}`,
+            item_id: id,
+            previous_value: 'none',
+            new_value: next.item,
+          }),
+          ...state.auditLog,
+        ],
+      };
+    }),
+
+  toggleDismissExclusion: (id) =>
+    set((state) => {
+      if (!state.brief) return state;
+      const existing =
+        state.brief.exclusions ??
+        buildDefaultScopeExclusions(
+          state.brief.decision_gate.project_type,
+          state.brief.confirmed_items.filter((c) => !c.dismissed && c.verified).map((c) => c.detail)
+        );
+      const target = existing.find((e) => e.id === id);
+      if (!target) return state;
+      const nextDismissed = !target.dismissed;
+      return {
+        brief: {
+          ...state.brief,
+          exclusions: existing.map((e) => (e.id === id ? { ...e, dismissed: nextDismissed } : e)),
+        },
+        auditLog: [
+          withActor(state.auditActor, {
+            id: createAuditId(),
+            timestamp: nowIso(),
+            actor: 'human',
+            action: nextDismissed ? 'dismiss' : 'restore',
+            field: `exclusions.${id}`,
+            item_id: id,
+            previous_value: target.dismissed ? 'dismissed' : 'active',
+            new_value: nextDismissed ? 'dismissed' : 'active',
+          }),
+          ...state.auditLog,
+        ],
+      };
+    }),
+
+  updateBoundaryClause: (id, clauseText) =>
+    set((state) => {
+      if (!state.brief || !clauseText.trim()) return state;
+      const existing = state.brief.boundary_clauses ?? buildDraftBoundaryClauses(state.brief);
+      const target = existing.find((c) => c.id === id);
+      if (!target) return state;
+      return {
+        brief: {
+          ...state.brief,
+          boundary_clauses: existing.map((c) =>
+            c.id === id ? { ...c, clause_text: clauseText.trim(), requires_confirmation: false } : c
+          ),
+        },
+        auditLog: [
+          withActor(state.auditActor, {
+            id: createAuditId(),
+            timestamp: nowIso(),
+            actor: 'human',
+            action: 'edit',
+            field: `boundary_clauses.${id}`,
+            item_id: id,
+            previous_value: target.clause_text.slice(0, 120),
+            new_value: clauseText.trim().slice(0, 120),
+          }),
+          ...state.auditLog,
+        ],
+      };
+    }),
+
+  applyApprovedReplyResolution: (proposal) =>
+    set((state) => {
+      if (!state.brief || !proposal.verified) return state;
+      if (proposal.target_type === 'missing_decision') {
+        const target = state.brief.missing_decisions.find((m) => m.id === proposal.target_id);
+        if (!target) return state;
+        return {
+          brief: {
+            ...state.brief,
+            missing_decisions: state.brief.missing_decisions.map((m) =>
+              m.id === proposal.target_id
+                ? { ...m, resolved_value: proposal.proposed_answer, human_edited: true }
+                : m
+            ),
+          },
+          auditLog: [
+            withActor(state.auditActor, {
+              id: createAuditId(),
+              timestamp: nowIso(),
+              actor: 'human',
+              action: 'edit',
+              field: `missing_decisions.${proposal.target_id}`,
+              item_id: proposal.target_id,
+              previous_value: target.resolved_value || target.status,
+              new_value: `Client reply approved: ${proposal.proposed_answer}`,
+            }),
+            ...state.auditLog,
+          ],
+        };
+      }
+      const target = state.brief.unclear_items.find((u) => u.id === proposal.target_id);
+      if (!target) return state;
+      return {
+        brief: {
+          ...state.brief,
+          unclear_items: state.brief.unclear_items.map((u) =>
+            u.id === proposal.target_id
+              ? {
+                  ...u,
+                  reason: `Client clarification approved: ${proposal.proposed_answer}`,
+                  human_edited: true,
+                }
+              : u
+          ),
+        },
+        auditLog: [
+          withActor(state.auditActor, {
+            id: createAuditId(),
+            timestamp: nowIso(),
+            actor: 'human',
+            action: 'edit',
+            field: `unclear_items.${proposal.target_id}`,
+            item_id: proposal.target_id,
+            previous_value: target.reason,
+            new_value: `Client clarification approved: ${proposal.proposed_answer}`,
           }),
           ...state.auditLog,
         ],

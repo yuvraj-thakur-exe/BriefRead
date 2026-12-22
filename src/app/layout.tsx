@@ -15,9 +15,12 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'BriefReady — Evidence-Linked Project Scoping',
+  title: 'BriefReady — Evidence-Linked Project Scoping Studio',
   description:
     'Turn informal client requests into structured, editable, evidence-linked project briefs under Zero-Assumption rules.',
+  icons: {
+    icon: '/media/mark.svg',
+  },
 };
 
 export default function RootLayout({

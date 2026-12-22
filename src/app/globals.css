@@ -2,42 +2,56 @@
 
 :root {
   color-scheme: dark;
-  /* Exact live tokens from https://aistudio.google.com/ (dark theme) */
-  --color-canvas: #191919;
-  --color-sidebar: #191919;
-  --color-sidebar-border: #262626;
-  --color-surface: #1f1f1f;
-  --color-surface-elevated: #2a2a2a;
-  --color-surface-subtle: #1f1f1f;
-  --color-composer-bg: #282828;
-  --color-composer-btn: #383838;
-  --color-ink: #fcfcfc;
-  --color-ink-body: #d4d4d4;
-  --color-muted: #8c8c8c;
-  --color-nav-group: #575757;
-  --color-border: #262626;
-  --color-border-strong: #363636;
-  --color-primary: #8ab4f8;
-  --color-primary-strong: #aecbfa;
-  --color-primary-solid: #3b71e8;
-  --color-primary-soft: #1d283d;
-  --color-confirmed: #81c995;
-  --color-confirmed-soft: #15261c;
-  --color-confirmed-border: #284e38;
-  --color-unclear: #fdd663;
-  --color-unclear-soft: #292112;
-  --color-unclear-border: #554217;
+  /* BriefReady AI Studio dark tokens (elevated from handoff palette) */
+  --color-canvas: #10141f;
+  --color-sidebar: #141925;
+  --color-sidebar-border: #232b3e;
+  --color-surface: #181f2e;
+  --color-surface-elevated: #20293d;
+  --color-surface-subtle: #141a27;
+  --color-composer-bg: #1c2436;
+  --color-composer-btn: #2a344c;
+  --color-ink: #f8fafc;
+  --color-ink-body: #d6dde9;
+  --color-muted: #93a1b8;
+  --color-nav-group: #6b7a94;
+  --color-border: #263147;
+  --color-border-strong: #35435e;
+  --color-primary: #b9a9ff;
+  --color-primary-strong: #d0c5ff;
+  --color-primary-solid: #6355c7;
+  --color-primary-soft: #211d3d;
+  --color-confirmed: #8ce1cd;
+  --color-confirmed-soft: #102622;
+  --color-confirmed-border: #23594d;
+  --color-unclear: #efd09b;
+  --color-unclear-soft: #292214;
+  --color-unclear-border: #5a4722;
   --color-danger: #f28b82;
-  --color-danger-soft: #2a1615;
-  --color-danger-border: #5c2926;
-  --radius-card: 20px;
+  --color-danger-soft: #2c1618;
+  --color-danger-border: #612c30;
+
+  /* Semantic aliases for ui-ux-pro / shared components */
+  --background: var(--color-canvas);
+  --card: var(--color-surface);
+  --foreground: var(--color-ink);
+  --muted-foreground: var(--color-muted);
+  --border: var(--color-border);
+  --primary: var(--color-primary-solid);
+  --accent: var(--color-primary);
+
+  --radius-card: 18px;
   --radius-control: 12px;
-  --shadow-card: 0 10px 26px -8px rgb(0 0 0 / 30%), 0 2px 6px -1px rgb(0 0 0 / 18%);
+  --shadow-card: 0 12px 32px -10px rgb(0 0 0 / 45%), 0 2px 8px -2px rgb(0 0 0 / 28%);
 }
 
 html,
 body {
   background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(185, 169, 255, 0.08), transparent 60%),
+    radial-gradient(ellipse 55% 35% at 88% 8%, rgba(140, 225, 205, 0.05), transparent 55%);
+  background-attachment: fixed;
   color: var(--color-ink-body);
   font-size: 14px;
   font-feature-settings: "calt", "case", "cv02", "cv03", "cv04", "cv11";
@@ -57,11 +71,11 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #303030;
+  background: #2b364d;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #424242;
+  background: #3d4b69;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -79,6 +93,7 @@ body {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.03) inset;
 }
 
 .br-card-flat {
@@ -87,7 +102,7 @@ body {
   border-radius: var(--radius-card);
 }
 
-/* Signature Google AI Studio specular top-edge sheen surface */
+/* Specular top-edge sheen surface */
 .br-composer,
 .br-chip-sheen {
   position: relative;
@@ -97,7 +112,7 @@ body {
 }
 
 .br-composer {
-  border-radius: 24px;
+  border-radius: 22px;
 }
 
 .br-chip-sheen {
@@ -113,10 +128,10 @@ body {
   padding: 1px;
   background: linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.09),
-    rgba(255, 255, 255, 0.043) 38%,
-    rgba(255, 255, 255, 0.008) 64%,
-    transparent 88%
+    rgba(185, 169, 255, 0.24),
+    rgba(255, 255, 255, 0.06) 38%,
+    rgba(255, 255, 255, 0.01) 66%,
+    transparent 90%
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -127,15 +142,24 @@ body {
 .br-composer:focus-within::after {
   background: linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.16),
-    rgba(255, 255, 255, 0.06) 45%,
-    rgba(255, 255, 255, 0.015) 75%,
-    transparent 94%
+    rgba(185, 169, 255, 0.42),
+    rgba(140, 225, 205, 0.14) 45%,
+    rgba(255, 255, 255, 0.02) 78%,
+    transparent 95%
   );
 }
 
 .br-chip-sheen:hover {
-  background: #313131;
+  background: #252f46;
+}
+
+/* Ambient AI Studio card polish */
+.br-interactive-card {
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+.br-interactive-card:hover {
+  border-color: var(--color-border-strong);
+  transform: translateY(-1px);
 }
 
 /* Crisp light theme for Print / Save as PDF */

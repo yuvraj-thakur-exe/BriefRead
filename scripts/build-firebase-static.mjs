@@ -163,6 +163,14 @@ try {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
   fs.cpSync(builtOutDir, outDir, { recursive: true });
+
+  // Serve the exact handoff BriefRead Studio frontend as the live root site (/)
+  // while preserving Next.js static utility routes (/cms, /freelancer, /signin, /policies).
+  const studioFrontendDir = path.join(rootDir, 'studio-frontend');
+  if (fs.existsSync(studioFrontendDir)) {
+    fs.cpSync(studioFrontendDir, outDir, { recursive: true, force: true });
+    console.log('Copied exact studio-frontend/ bundle into out/ (preserving /cms and subroutes).');
+  }
 } finally {
   cleanupTmpDir();
 }

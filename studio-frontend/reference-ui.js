@@ -1,0 +1,145 @@
+/* AI Studio-inspired layout for the BriefRead workspace. */
+let galleryTab='samples';
+let contextOpen=false;
+let navCollapsed=false;
+function studioIcon(name,size=18){
+  const shapes={
+    up:'<path d="M12 19V5m-6 6 6-6 6 6"/>',
+    down:'<path d="m6 9 6 6 6-6"/>',
+    spark:'<path d="M12 2c1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-8z"/>',
+    mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/>',
+    next:'<path d="m9 6 6 6-6 6"/>',
+    attach:'<path d="m8 12 6-6a4 4 0 0 1 6 6l-8 8a6 6 0 0 1-8-8l9-9m-5 12 8-8"/>'
+  };
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]||''}</svg>`;
+}
+function renderStudioNav(){
+  const profile=activeLocalProfileName();
+  const startPage=new URLSearchParams(location.search).has('preview')?'new':'welcome';
+  const lookup=Object.fromEntries(groups.flatMap(([,items])=>items.map(item=>[item[0],item])));
+  const item=id=>{const [,name,ic]=lookup[id];return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
+  const delivery=['tasks','dod','changes','blueprint','exports'];
+  $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefRead Studio home"><img src="mark.svg" alt=""><strong>BriefRead Studio</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
+  <nav class="nav-scroll" aria-label="Workspace navigation">
+    <div class="nav-group"><div class="nav-label">WORKSPACE</div>${['new','saved','samples','dashboard'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">REVIEW</div>${['overview','evidence','decision','questions','research'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">TOOLS</div>${['plugins','freelance'].map(item).join('')}</div>
+    <details class="delivery-nav" ${delivery.includes(state.page)?'open':''}><summary>${icon('layers',17)}<span>Delivery tools</span></summary>${delivery.map(item).join('')}</details>
+  </nav>
+  <div class="studio-sidebar-foot"><div class="utility-row">
+    <button data-nav="activity" title="Activity" aria-label="Activity">${icon('activity',17)}</button>
+    <button data-nav="settings" title="Settings" aria-label="Settings">${icon('settings',17)}</button>
+    <button id="searchTrigger" title="Search workspace (Ctrl K)" aria-label="Search workspace">${icon('search',17)}</button>
+    <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
+    <button data-nav="policies" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</button>
+  </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'B')}</span><span><strong>${esc(profile||'Guest workspace')}</strong><small>Local session</small></span></button></div>`;
+  $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
+  $('searchTrigger').onclick=openCommand;
+}
+const suggestions=[
+  ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
+  ['scan','Review evidence','evidence'],['gauge','Check decisions','decision'],['list','Plan deliverables','tasks'],['chat','Client questions','questions'],['code','IDE Blueprint','blueprint']
+];
+function galleryArt(index){
+  const layouts=[
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>BriefRead</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b><b></b></div><div class="mini-content"><em>Project overview</em><div class="mini-stats"><b>05</b><b>02</b><b>03</b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`,
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Evidence review</span></div><div class="mini-body"><div class="mini-content"><em>Source evidence</em><div class="mini-quote"></div><div class="mini-quote short"></div><div class="mini-lines"><i></i><i></i></div></div></div></div>`,
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Scope workspace</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b></div><div class="mini-content"><em>Delivery plan</em><div class="mini-checks"><b>✓</b><b>✓</b><b>○</b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`
+  ];
+  return `<div class="gallery-art art-${index%3}" aria-hidden="true">${layouts[index%3]}</div>`;
+}
+function galleryBody(){
+  if(galleryTab==='saved'){
+    if(!state.saved.length)return '<div class="gallery-empty">No saved briefs yet. Save a project from its overview to see it here.</div>';
+    return `<div class="studio-gallery-grid">${state.saved.slice(0,6).map((s,i)=>`<button class="gallery-card" data-open="${i}">${galleryArt(i)}<span class="gallery-card-copy"><strong>${esc(s.title)}</strong><small>Saved in this browser</small></span></button>`).join('')}</div>`;
+  }
+  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Overview','overview'],['Evidence review','evidence'],['Decision Gate','decision']].map(([name,page],i)=>`<button class="gallery-card" data-nav="${page}">${galleryArt(i)}<span class="gallery-card-copy"><strong>${name}</strong><small>Explore the active brief</small></span></button>`).join('')}</div>`;
+  return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i)}<span class="gallery-card-copy"><strong>${s.name}</strong><small>${i===0?'Curated brief · Preview':s.sub}</small></span></button>`).join('')}</div>`;
+}
+function studioHome(){
+  const headingText='Build your briefs with BriefRead';
+  return `<div class="studio-home">
+    <section class="studio-center">
+      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefRead logo"><img class="studio-emblem" src="mark.svg" alt=""></button><span>BRIEFING WORKSPACE</span></div>
+      <h1>${headingText}</h1>
+      <p class="composer-intro">Start with the client’s words. Review requirements, resolve open decisions and prepare a clear handoff.</p>
+      ${demoWorkspace?'<div class="workspace-welcome"><span>DEMO WORKSPACE</span><strong>Welcome, '+esc(demoWorkspace.name)+'</strong><small>'+esc(demoWorkspace.niche||demoWorkspace.role)+' · Your session is temporary</small></div>':''}
+      <div class="studio-prompt">
+        <label class="composer-label" for="request"><span>New client request</span><small>Enter to send · Shift + Enter for a new line</small></label>
+        <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="What client request would you like to scope?">${esc(state.text)}</textarea>
+        <div id="contextWrap" class="prompt-context" ${contextOpen?'':'hidden'}><label for="context">Project context</label><input id="context" maxlength="1000" value="${esc(state.context)}" placeholder="Add optional background or constraints"></div>
+        <div class="files" id="files"></div><div id="fileError" class="form-error" role="alert"></div>
+        <div class="prompt-tools">
+          <div class="attach-wrap" id="drop"><button class="prompt-circle" id="attach" aria-label="Add attachment or context" title="Add attachment or context" aria-expanded="false">${icon('plus',18)}</button>
+            <div class="attach-menu" id="attachMenu" hidden><button id="uploadFile">${studioIcon('attach',16)} Attach files</button><small>Documents, images, audio or WebM</small><button id="addContext">${icon('file',16)} Project context</button></div>
+            <input id="fileInput" type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.ogg,.webm">
+          </div>
+          <div class="prompt-actions">
+            <button class="surprise" id="surprise">${studioIcon('spark',16)} <span>Surprise me</span></button>
+            <button class="prompt-circle" id="voice" title="Voice input" aria-label="Voice input" aria-pressed="false">${studioIcon('mic',17)}</button>
+            <button class="prompt-circle send" id="analyse" aria-label="Send brief" title="Send brief">${studioIcon('up',19)}</button>
+          </div>
+        </div>
+      </div>
+      <div id="analysisError" class="prompt-error" role="alert"></div>
+      <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${suggestions.map(([ic,label,target])=>`<button class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div><button class="strip-next" id="stripNext" aria-label="Scroll suggestions">${studioIcon('next',18)}</button></div>
+    </section>
+    <section class="workspace-shortcuts" aria-label="Workspace shortcuts">
+      <button data-action="preview"><span>${icon('scan',20)}</span><div><strong>Preview a brief</strong><small>Explore a curated example</small></div>${icon('arrow',16)}</button>
+      <button data-nav="freelance"><span>${icon('file',20)}</span><div><strong>Freelance toolkit</strong><small>Prepare prompts and proposals</small></div>${icon('arrow',16)}</button>
+      <button data-nav="saved"><span>${icon('layers',20)}</span><div><strong>Saved briefs</strong><small>${state.saved.length} saved in this browser</small></div>${icon('arrow',16)}</button>
+    </section>
+    <section class="studio-gallery">
+      <div class="gallery-heading"><div><span>LIBRARY</span><h2>Explore your workspace</h2></div></div>
+      <div class="gallery-toolbar"><div class="gallery-tabs" aria-label="Brief gallery">${[['samples','Sample briefs'],['saved','My briefs'],['workflow','Workflow']].map(([id,label])=>`<button class="${galleryTab===id?'selected':''}" data-gallery="${id}" aria-pressed="${galleryTab===id}">${label}</button>`).join('')}</div>
+      <button class="browse-all" data-action="browseGallery">Browse all ${icon('arrow',16)}</button></div>
+      <div id="galleryBody">${galleryBody()}</div>
+    </section>
+  </div>`;
+}
+function bindStudioComposer(){
+  $('animateEmblem').onclick=()=>{const el=$('animateEmblem');el.classList.remove('animate');void el.offsetWidth;el.classList.add('animate');};
+  $('animateEmblem').onanimationend=()=>$('animateEmblem').classList.remove('animate');
+  const fitPrompt=()=>{const el=$('request');if(!el)return;el.style.height='auto';el.style.height=Math.min(320,Math.max(104,el.scrollHeight))+'px';};
+  $('request').oninput=e=>{state.text=e.target.value;fitPrompt();updateAnalyse();};
+  $('request').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!($('analyse').disabled))submitBriefToStudio();}};
+  $('request').addEventListener('briefread:resize',fitPrompt);
+  fitPrompt();
+  $('context').oninput=e=>state.context=e.target.value;
+  $('attach').onclick=()=>{const menu=$('attachMenu');menu.hidden=!menu.hidden;$('attach').setAttribute('aria-expanded',String(!menu.hidden));};
+  const closeAttach=()=>{$('attachMenu').hidden=true;$('attach').setAttribute('aria-expanded','false');};
+  $('uploadFile').onclick=()=>{closeAttach();$('fileInput').click();};
+  $('addContext').onclick=()=>{contextOpen=true;$('contextWrap').hidden=false;closeAttach();$('context').focus();};
+  $('fileInput').onchange=e=>{addFiles(e.target.files);e.target.value='';};
+  $('drop').ondragover=e=>e.preventDefault();
+  $('drop').ondrop=e=>{e.preventDefault();addFiles(e.dataTransfer.files);};
+  $('analyse').onclick=()=>submitBriefToStudio();
+  $('surprise').onclick=()=>{const sample=samples[Math.floor(Math.random()*samples.length)];if(state.text.trim()&&!confirm('Replace the current request with an example?'))return;state.text=sample.text;$('request').value=state.text;fitPrompt();updateAnalyse();$('request').focus();};
+  $('stripNext').onclick=()=>{const strip=$('suggestionScroll');strip.scrollBy({left:strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-5?-strip.scrollWidth:260,behavior:'smooth'});};
+  bindVoice();renderFiles();updateAnalyse();
+}
+function bindVoice(){
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const button=$('voice');
+  if(!Recognition){button.disabled=true;button.title='Voice input is unavailable in this browser';return;}
+  let recognition=null;
+  button.onclick=()=>{
+    if(recognition){recognition.stop();return;}
+    recognition=new Recognition();recognition.lang=document.documentElement.lang||'en';
+    recognition.onresult=e=>{if(!$('request'))return;const transcript=Array.from(e.results).map(r=>r[0].transcript).join(' ');state.text=($('request').value+' '+transcript).trim().slice(0,20000);$('request').value=state.text;updateAnalyse();};
+    recognition.onend=()=>{recognition=null;button.classList.remove('listening');button.setAttribute('aria-pressed','false');};
+    recognition.onerror=()=>toast('Voice input could not start. Check your browser microphone settings.');
+    try{recognition.start();button.classList.add('listening');button.setAttribute('aria-pressed','true');}catch{recognition=null;toast('Voice input is unavailable.');}
+  };
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(button?.dataset.gallery){galleryTab=button.dataset.gallery;document.querySelectorAll('[data-gallery]').forEach(b=>{b.classList.toggle('selected',b.dataset.gallery===galleryTab);b.setAttribute('aria-pressed',String(b.dataset.gallery===galleryTab));});$('galleryBody').innerHTML=galleryBody();}
+  if(button?.dataset.suggestion!==undefined){
+    const target=button.dataset.suggestion;
+    if(/^\d+$/.test(target)){if(state.text.trim()&&!confirm('Replace the current request with an example?'))return;state.text=samples[+target].text;$('request').value=state.text;$('request').dispatchEvent(new Event('briefread:resize'));updateAnalyse();$('request').focus();}
+    else go(target);
+  }
+  if(button?.dataset.action==='browseGallery')go(galleryTab==='saved'?'saved':galleryTab==='workflow'?'help':'samples');
+  if($('attachMenu')&&!event.target.closest('.attach-wrap')){$('attachMenu').hidden=true;$('attach').setAttribute('aria-expanded','false');}
+});

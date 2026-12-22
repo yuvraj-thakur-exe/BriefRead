@@ -153,8 +153,9 @@ async function main() {
       'content-security-policy-report-only',
     ]),
     await checkHttpHeaders(`${APP_BASE_URL}/cms`, ['x-content-type-options']),
-    await checkHttpHeaders(`${APP_BASE_URL}/policies`, ['x-content-type-options']),
-    await checkHttpHeaders(`${APP_BASE_URL}/media/mark.svg`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/studio.css`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/studio.js`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/mark.svg`, ['x-content-type-options']),
     await checkHttpHeaders(`${APP_BASE_URL}/media/briefread-overview.png`, ['x-content-type-options']),
   ];
   if (!SKIP_API) {
@@ -199,12 +200,12 @@ async function main() {
       { width: 1440, height: 900 },
       { width: 390, height: 844 },
     ];
-    routeChecks.push(...(await checkRoute(cdp, '/', 'BriefReady', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/welcome', 'BriefReady', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/signin', 'BriefReady', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/policies', 'Policies', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/', 'Turn freelance requests into', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Build your briefs with BriefRead', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance workspace', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'https://briefread-api.vercel.app', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/freelancer', 'BriefReady', viewports)));
 
     for (const rc of routeChecks) {
       if (!rc.ok) {

@@ -1,0 +1,381 @@
+/* BriefRead Scoping Studio */
+const paths = {
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  scan:'<path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M8 9h8M8 13h8M8 17h5"/>',
+  file:'<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v6h5M8 13h8M8 17h6"/>',
+  gauge:'<path d="M4 18a9 9 0 1 1 16 0M12 14l5-6"/><circle cx="12" cy="15" r="1.5"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/>',
+  list:'<path d="m3 7 2 2 3-4M11 7h10M3 15l2 2 3-4M11 15h10"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  chat:'<path d="M4 5h16v12H9l-5 4zM8 9h8M8 13h5"/>',
+  compare:'<path d="M4 7h15l-4-4m5 14H5l4 4M19 7l-4 4M5 17l4-4"/>',
+  code:'<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
+  activity:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="m9 3-.6 2.5-2 .9-2.2-1.2-2 3.5 1.9 1.7v2.4l-1.9 1.7 2 3.5 2.2-1.2 2 .9L9 21h4l.6-2.5 2-.9 2.2 1.2 2-3.5-1.9-1.7v-2.4l1.9-1.7-2-3.5-2.2 1.2-2-.9L13 3z"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5m0 3h.01"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  up:'<path d="M7 17 18 6M8 6h10v10"/>',
+  play:'<path d="m8 5 12 7-12 7z"/>',
+  phone:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/>',
+  menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m8 12 3 3 5-6"/>',
+  copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/>'
+};
+function icon(name,size=18){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.file}</svg>`;}
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const title=value=>String(value||'other').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+const samples=[
+  {name:'E-commerce website',sub:'Online store · Website',icon:'globe',text:'We need a modern e-commerce website for our clothing brand. It should look premium, load quickly, and work well on mobile. Customers should be able to browse products and contact us. We want it launched soon. We will provide product photos and the logo.'},
+  {name:'Promotional video',sub:'Campaign · Video',icon:'layers',text:'Create an engaging promotional video for our new cafe. Make it cinematic and professional. We need a few versions for social media and want it urgently. We can share some phone footage and the cafe logo.'},
+  {name:'Mobile application',sub:'Product · Mobile',icon:'phone',text:'Build an app where students can discover nearby hostels, compare them, and contact hostel owners. It should be simple to use. We need an admin panel too. Payment can be considered later. We have some sample hostel data in a spreadsheet.'}
+];
+const groups=[
+  ['Workspace',[['new','New brief','plus'],['saved','My briefs','folder'],['samples','Sample gallery','layers'],['dashboard','Dashboard','grid']]],
+  ['Review',[['overview','Brief overview','grid'],['evidence','Evidence','scan'],['decision','Decisions','gauge'],['questions','Client questions','chat'],['research','Web research','globe']]],
+  ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file']]],
+  ['Delivery',[['tasks','Task plan','list'],['dod','Definition of Done','check'],['changes','Change orders','compare'],['blueprint','IDE Blueprint','code'],['exports','Export center','download']]],
+  ['General',[['activity','Activity','activity'],['settings','Settings','settings'],['policies','Policies & terms','file'],['help','Documentation','help']]]
+];
+const pages=Object.fromEntries(groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])));
+pages.studio='Brief studio';
+pages.welcome='Start';
+Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
+const legacyComposerPages=new Set(['playground','images','video','audio','teacher']);
+function resolvePage(page){return legacyComposerPages.has(page)?'new':pages[page]?page:'new';}
+const studioComposerPages=new Set(['new']);
+const independent=new Set([...studioComposerPages,'samples','saved','activity','settings','help','dashboard','plugins']);
+const storageKey='briefread.studio.projects.v1';
+function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
+function writeLocal(key,value){localStorage.setItem(key,JSON.stringify(value));}
+const defaultApiOrigin='https://briefread-api.vercel.app';
+const state={page:'new',text:'',context:'',files:[],brief:null,demo:false,saved:readLocal(storageKey,[]),events:[],api:readLocal('briefread.studio.api',defaultApiOrigin),research:null,change:null,blueprint:null,health:null,gate:null,busy:false};
+let toastTimer;
+function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
+function log(message){state.events.unshift({message,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});}
+function renderNav(){renderStudioNav();}
+function go(page){
+  if(legacyComposerPages.has(page))page='new';
+  if(!pages[page])return;
+  if(state.page!==page)history.pushState({page},'', '#'+page);
+  state.page=page;closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);
+}
+function closeMenu(){$('sidebar').classList.remove('open');$('scrim').classList.remove('open');$('scrim').hidden=true;$('menuToggle').setAttribute('aria-expanded','false');}
+function render(){
+  if(typeof syncExperience==='function')syncExperience(state.page);
+  if(state.page==='studio'||state.page==='welcome'||setupPages.has(state.page))return;
+  renderNav();$('crumb').textContent=pages[state.page];
+  document.querySelector('.app').classList.toggle('home-page',studioComposerPages.has(state.page));
+  $('settingsTrigger').innerHTML=icon('settings',18);
+  $('menuToggle').innerHTML=icon('menu',19);
+  $('content').innerHTML=studioComposerPages.has(state.page)?home():view();
+  if(studioComposerPages.has(state.page))bindComposer();
+}
+function section(ic,name,sub){return `<div class="section-head"><span class="section-icon">${icon(ic,19)}</span><div><h2>${name}</h2><p>${sub}</p></div></div>`;}
+function sampleCards(){return samples.map((s,i)=>`<button class="example" data-sample="${i}"><span class="example-icon i${i}">${icon(s.icon,20)}</span><span class="example-text"><strong>${s.name}</strong><small>${s.sub}</small></span>${icon('up',15)}</button>`).join('');}
+function home(){return studioHome();}
+function bindComposer(){bindStudioComposer();}
+function updateAnalyse(){if($('analyse'))$('analyse').disabled=state.busy||(!state.text.trim()&&!state.files.length);}
+function renderFiles(){if(!$('files'))return;$('files').innerHTML=state.files.map((f,i)=>`<div class="file-chip">${icon('file',15)}<span>${esc(f.name)} · ${Math.ceil(f.size/1024)} KB</span><button data-remove="${i}" aria-label="Remove file">${icon('close',15)}</button></div>`).join('');updateAnalyse();}
+function addFiles(files){
+  let error='';
+  for(const f of files){
+    if(state.files.some(x=>x.name===f.name&&x.size===f.size))continue;
+    if(!/\.(pdf|docx|txt|md|csv|json|png|jpe?g|webp|mp3|wav|m4a|ogg|webm)$/i.test(f.name)||!f.size||f.size>10*1024*1024){error='Unsupported, empty, or oversized file. Maximum 10 MB per file.';continue;}
+    if(state.files.length>=5||state.files.reduce((a,x)=>a+x.size,0)+f.size>20*1024*1024){error='Up to 5 files and 20 MB total are supported.';break;}
+    state.files.push(f);
+  }
+  $('fileError').textContent=error;renderFiles();
+}
+
+function demoBrief(){
+  return {
+    schema_version:'1.0',request_id:'SAMPLE-001',original_request:samples[0].text,
+    decision_gate:{project_type:'website',ambiguity_severity:3,has_clear_budget:false,has_hard_deadline:false,has_target_audience:false,has_deliverables:true,has_vague_adjectives:true,is_scope_creep_request:false},
+    confirmed_items:[
+      {id:'E1',category:'Deliverable',detail:'An e-commerce website for a clothing brand',source_quote:'We need a modern e-commerce website for our clothing brand.',verified:true},
+      {id:'E2',category:'Functionality',detail:'Customers can browse products',source_quote:'Customers should be able to browse products and contact us.',verified:true},
+      {id:'E3',category:'Functionality',detail:'Customers can contact the brand',source_quote:'Customers should be able to browse products and contact us.',verified:true},
+      {id:'E4',category:'Platform',detail:'The website should work well on mobile',source_quote:'It should look premium, load quickly, and work well on mobile.',verified:true},
+      {id:'E5',category:'Content',detail:'Client will provide product photos and logo',source_quote:'We will provide product photos and the logo.',verified:true}
+    ],
+    unclear_items:[
+      {id:'U1',term:'look premium',reason:'Visual references and brand direction are needed.',source_quote:'It should look premium, load quickly, and work well on mobile.'},
+      {id:'U2',term:'launched soon',reason:'No date or milestone has been specified.',source_quote:'We want it launched soon.'}
+    ],
+    missing_decisions:[
+      {id:'M1',field:'Launch date',status:'To be confirmed',why_it_matters:'A date helps establish delivery milestones.'},
+      {id:'M2',field:'Budget range',status:'To be confirmed',why_it_matters:'Budget guides the scope of the first release.'},
+      {id:'M3',field:'Checkout requirements',status:'To be confirmed',why_it_matters:'Product browsing is specified, but purchasing is not.'}
+    ],
+    definition_of_done:[
+      {id:'D1',text:'Visitors can browse the clothing product catalogue.',derived_from_item_ids:['E2']},
+      {id:'D2',text:'Visitors can access a way to contact the brand.',derived_from_item_ids:['E3']},
+      {id:'D3',text:'The website works on mobile devices.',derived_from_item_ids:['E4']}
+    ],
+    client_questions:[
+      {id:'Q1',question:'What is the target launch date?',priority:'high',reason:'The request says “soon” without a date.',source_refs:['U2']},
+      {id:'Q2',question:'Should customers be able to purchase products online?',priority:'high',reason:'Browsing is specified, while checkout is open.',source_refs:['E2','M3']},
+      {id:'Q3',question:'Can you share visual references for the desired look?',priority:'medium',reason:'The word “premium” needs a shared definition.',source_refs:['U1']}
+    ],
+    risk_alerts:[{id:'R1',title:'Unconfirmed launch timeline',severity:'medium',reason:'Delivery estimates depend on a confirmed launch date.',source_quote:'We want it launched soon.'}],
+    conflicts:[],validation_warnings:[],provider_metadata:{provider:'fake',model:'Curated sample',schema_version:'1.0'}
+  };
+}
+async function api(path,options={}){
+  const origin=state.api.replace(/\/+$/,'');
+  let response;
+  try{response=await fetch(origin+path,{cache:'no-store',...options});}
+  catch{throw new Error('Cannot reach the analysis service. Configure its API origin in Settings.');}
+  const type=response.headers.get('content-type')||'';
+  if(!type.includes('application/json'))throw new Error('The analysis service is unavailable. Configure its API origin in Settings.');
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error?.message||data.message||'The service returned HTTP '+response.status+'.');
+  return data;
+}
+function post(path,body){return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+async function analyse(){
+  if(state.busy||(!state.text.trim()&&!state.files.length))return;
+  state.busy=true;updateAnalyse();$('analyse').textContent='…';
+  const form=new FormData();form.set('original_request',state.text);
+  if(state.context.trim())form.set('project_context',state.context.trim());
+  state.files.forEach(file=>form.append('files',file,file.name));
+  try{
+    const [brief,gate]=await Promise.all([
+      api('/api/extract',{method:'POST',body:form}),
+      state.text.trim().length>=2?post('/api/ai/decision',{original_request:state.text}).catch(()=>null):Promise.resolve(null)
+    ]);
+    if(!brief.decision_gate||!Array.isArray(brief.confirmed_items))throw new Error('The service returned an unexpected brief format.');
+    state.brief=brief;state.demo=false;state.files=[];resetResults();state.gate=gate;log('Analysed a brief');go('overview');toast('Analysis completed. Review the evidence.');
+  }catch(error){
+    if($('analysisError'))$('analysisError').innerHTML=`<div class="notice error" style="margin-top:12px">${esc(error.message)} Your input has been kept. <button class="attach" data-nav="settings">Open settings</button></div>`;
+  }finally{
+    state.busy=false;
+    if($('analyse')){$('analyse').innerHTML=studioIcon('up',19);updateAnalyse();}
+  }
+}
+function resetResults(){state.research=null;state.change=null;state.blueprint=null;state.gate=null;}
+function preview(){state.brief=demoBrief();state.demo=true;state.text=state.brief.original_request;state.context='';state.files=[];resetResults();log('Opened curated sample');go('overview');toast('Curated sample loaded.');}
+function active(items){return (items||[]).filter(x=>!x.dismissed);}
+function heading(name,description,action=''){return `<div class="view-head"><div><div class="eyebrow">${independent.has(state.page)?'WORKSPACE':'BRIEF WORKSPACE'}</div><h1>${name}</h1><p>${description}</p></div>${action}</div>`;}
+function btn(label,action,ic='arrow',extra=''){return `<button type="button" class="secondary" data-action="${action}" ${extra}>${icon(ic,15)} ${label}</button>`;}
+function tag(label,warn=false){return `<span class="tag ${warn?'warn':''}">${esc(label)}</span>`;}
+function view(){
+  const b=state.brief;
+  if(state.page==='policies')return policyView();
+  if(state.page==='freelance')return freelanceView();
+  if(state.page==='plugins')return clientPluginsView();
+  if(state.page==='dashboard')return heading('Workspace dashboard','Your briefs and delivery tools in one place.')+`<div class="view-stack">
+    <div class="card panel"><h2>Active brief</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · '+esc(b.request_id):'No brief is currently open.'}</p>
+    <div class="row" style="margin-top:12px">${b?'<button class="primary" data-nav="overview">Open overview</button>':'<button class="primary" data-nav="new">New brief</button><button class="secondary" data-action="preview">Preview sample</button>'}</div></div>
+    <div class="card panel"><h2>My briefs</h2><p class="muted">${state.saved.length} saved in this browser.</p><button class="secondary" style="margin-top:10px" data-nav="saved">View saved briefs</button></div>
+    <div class="card panel"><h2>Delivery tools</h2><div class="row">${[['tasks','Task plan'],['dod','Definition of Done'],['questions','Client questions'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}</div></div></div>`;
+  if(state.page==='samples')return heading('Sample gallery','Load a starting request or explore a curated output.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div></div><blockquote class="quote">${esc(s.text)}</blockquote><button class="secondary" data-sample="${i}">Use this sample ${icon('arrow',15)}</button></article>`).join('')}</div>`;
+  if(state.page==='saved')return heading('Saved projects','Projects are stored in this browser on this device.')+(state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())}${s.demo?' · Sample':''}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card empty">No saved projects yet. Save a brief from its overview.</div>');
+  if(state.page==='activity')return heading('Activity','Actions in this browser session.')+(state.events.length?`<div class="card panel stack">${state.events.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card empty">Your session activity will appear here.</div>');
+  if(state.page==='settings')return heading('Settings','Manage workspace preferences and the optional analysis service.')+`<div class="view-stack"><div class="card panel"><h2>Profile & preferences</h2><p class="muted">Configure your local profile, project types, starting workspace and motion preference.</p><button class="secondary" data-setup-action="account">Edit workspace setup</button></div><div class="card panel"><h2>Analysis service</h2><p class="muted">Enter the backend origin from your BriefRead deployment. Leave blank for a same-origin API. The service must allow this website’s origin.</p><form id="settingsForm" class="stack"><div class="field"><label for="apiOrigin">API origin</label><input id="apiOrigin" type="url" placeholder="http://localhost:8000" value="${esc(state.api)}"></div><div class="row"><button class="primary" type="submit">Save connection</button>${btn('Check health','health','activity')}</div></form>${state.health?`<pre>${esc(JSON.stringify(state.health,null,2))}</pre>`:''}<div id="serviceMessage" role="status"></div></div></div>`;
+  if(state.page==='help')return heading('Help & workflow','A guide to turning client requests into reviewable scope.')+`<div class="stack">${[['1 · Capture','Paste the original client request or attach source files, then run analysis with your connected service.'],['2 · Review','Inspect evidence quotes, unclear language and missing decisions. Review each item before sharing.'],['3 · Deliver','Use the task plan and client questions, then export the reviewed brief.'],['Explore offline','Choose the E-commerce website preview in the Sample briefs gallery to explore a curated example. Live analysis requires a configured backend.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
+  if(!b)return heading(esc(pages[state.page]),'Open a brief to use this workspace tool.')+'<div class="card panel"><h2>No active brief</h2><p class="muted">Start a new analysis or explore the curated sample.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-action="preview">Preview sample</button></div></div>';
+  const banner=state.demo?'<div class="notice" style="margin-bottom:16px">Curated sample · This example is provided for exploring the workspace.</div>':
+    b.provider_metadata?.provider==='local'?'<div class="notice" style="margin-bottom:16px"><strong>Local first pass</strong> · '+esc((b.validation_warnings||[]).join(' '))+'</div>':'';
+  return banner+briefView(b);
+}
+function briefView(b){
+  const confirmed=active(b.confirmed_items),unclear=active(b.unclear_items),missing=active(b.missing_decisions),questions=active(b.client_questions);
+  switch(state.page){
+    case 'overview':return heading('Brief overview','Review the scope, evidence and open decisions for this project.',btn('Save project','save','folder'))+`
+      <div class="view-stack"><div class="grid">${[[confirmed.length,b.provider_metadata?.provider==='local'?'Candidate requirements':'Confirmed requirements','scan'],[unclear.length,'Unclear terms','chat'],[missing.filter(x=>!x.resolved_value).length,'Open decisions','gauge']].map(([n,l,ic])=>`<div class="card metric"><span class="metric-icon">${icon(ic,18)}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
+      <div class="card panel"><div class="row"><div class="grow"><h2>${esc(title(b.decision_gate.project_type))} project</h2><p class="muted">Brief ${esc(b.request_id)}</p></div>${tag('Review required',true)}</div><p style="margin-top:12px">Start by checking the source quotes and resolving the open decisions before committing to delivery.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="evidence">Review evidence ${icon('arrow',16)}</button><button class="secondary" data-nav="decision">Decision Gate</button></div></div>
+      <div class="card panel"><h2>Next questions</h2>${questions.length?questions.slice(0,3).map(q=>`<div class="quote">${esc(q.question)}</div>`).join(''):'<p class="muted">No questions recorded.</p>'}<button class="secondary" data-nav="questions">View client questions</button></div>
+      ${readinessPanel(b)}
+      ${active(b.risk_alerts).map(r=>`<div class="card panel"><div class="row">${tag(r.severity,true)}<h3>${esc(r.title)}</h3></div><p class="muted">${esc(r.reason)}</p></div>`).join('')}</div>`;
+    case 'evidence':return heading('Evidence','Compare interpreted requirements with their original source quotes.')+`<div class="toolbar" style="margin-bottom:12px"><input id="evidenceSearch" placeholder="Search evidence…" aria-label="Search evidence"></div><div id="evidenceList" class="stack">${confirmed.map((e,i)=>evidenceCard(e,i)).join('')||'<div class="card empty">No confirmed requirements.</div>'}</div>`;
+    case 'decision':return heading('Decision Gate','Review uncertainty and unresolved scope before committing.')+`<div class="view-stack"><div class="card panel"><h2>Scope signals</h2><div class="stack">${[['Budget',b.decision_gate.has_clear_budget],['Hard deadline',b.decision_gate.has_hard_deadline],['Target audience',b.decision_gate.has_target_audience],['Deliverables',b.decision_gate.has_deliverables]].map(([l,v])=>`<div class="row"><span class="grow">${l}</span>${tag(v?'Specified':'To be confirmed',!v)}</div>`).join('')}</div></div>
+      <div class="card panel"><h2>Unclear language</h2>${unclear.map(u=>`<div class="quote"><strong>${esc(u.term)}</strong><p>${esc(u.reason)}</p></div>`).join('')||'<p class="muted">No unclear terms recorded.</p>'}</div>
+      <div class="card panel"><h2>Missing decisions</h2>${missing.map(m=>`<div class="field"><label for="decision-${esc(m.id)}">${esc(m.field)}</label><input id="decision-${esc(m.id)}" data-decision="${esc(m.id)}" value="${esc(m.resolved_value||'')}" placeholder="To be confirmed"><small class="muted">${esc(m.why_it_matters||'')}</small></div>`).join('')}</div></div>`;
+    case 'tasks':case 'dod':return heading(state.page==='tasks'?'Task plan':'Definition of Done','Review acceptance items derived from the confirmed requirements.')+`<div class="stack">${active(b.definition_of_done).map(d=>`<label class="card panel check-line"><input type="checkbox" data-dod="${esc(d.id)}" ${d.checked?'checked':''}><span><strong>${esc(d.text)}</strong><small class="muted" style="display:block">Evidence: ${esc((d.derived_from_item_ids||[]).join(', '))}</small></span></label>`).join('')||'<div class="card empty">No acceptance items recorded.</div>'}</div>`;
+    case 'questions':return heading('Client questions','Clarify the open points before sharing a commitment.','<div class="row"><button class="primary" data-client-action="questions">Compose client message</button>'+btn('Copy questions','copyQuestions','copy')+'</div>')+`<div class="stack">${questions.map(q=>`<article class="card panel"><div class="row">${tag(title(q.priority),q.priority==='high')}<span class="muted">${esc(q.id)}</span></div><h2 style="margin-top:8px">${esc(q.question)}</h2><p class="muted">${esc(q.reason)}</p></article>`).join('')||'<div class="card empty">No open questions.</div>'}</div>`;
+    case 'research':return heading('Web research','Search for external context. Research stays separate from client evidence.')+`<div class="card panel"><form id="researchForm" class="toolbar"><input name="query" required placeholder="Search a research topic" aria-label="Research query"><button class="primary">Search</button></form></div><div id="researchOutput" class="stack" style="margin-top:12px">${researchCards()}</div>`;
+    case 'changes':return heading('Change orders','Compare a follow-up request against the current baseline without changing it.')+`<div class="card panel"><form id="changeForm" class="stack"><div class="field"><label for="followup">Follow-up request</label><textarea id="followup" required placeholder="Paste the proposed change…"></textarea></div><button class="primary">Compare request</button></form></div><div id="changeOutput">${state.change?jsonPanel(state.change):''}</div>`;
+    case 'blueprint':return heading('IDE Blueprint','Generate a structured implementation pack from the current brief.')+`<div class="card panel"><p class="muted">The connected service generates the pack using the reviewed brief and its open decisions.</p><button class="primary" style="margin-top:12px" data-action="blueprint">${icon('code',16)} Generate blueprint</button></div><div id="blueprintOutput" class="stack" style="margin-top:12px">${state.blueprint?blueprintCards():''}</div>`;
+    case 'exports':return handoffView(b);
+    default:return '';
+  }
+}
+function evidenceCard(e,i){return `<article class="card panel evidence-entry" data-search="${esc((e.detail+' '+e.source_quote+' '+e.category).toLowerCase())}"><div class="row">${tag(e.category)} ${tag(e.human_approved?'Approved scope':'Pending review',!e.human_approved)} <span class="muted">${esc(e.id)}</span></div><h2 style="margin-top:8px">${esc(e.detail)}</h2><div class="quote">“${esc(e.source_quote)}”</div><div class="row"><button class="primary" data-approve="${i}" ${sourceMatches(state.brief,e)?'':'disabled'}>${e.human_approved?'Remove approval':'Approve requirement'}</button><button class="secondary" data-quote="${i}">${icon('copy',14)} Copy quote</button><button class="secondary" data-edit="${i}">Edit</button><button class="secondary" data-dismiss="${i}">Dismiss</button></div>${sourceMatches(state.brief,e)?'':'<p class="muted">Source quote must match the original request before approval.</p>'}</article>`;}
+function jsonPanel(value){return `<div class="card panel"><h2>Service response</h2><pre>${esc(JSON.stringify(value,null,2))}</pre></div>`;}
+function researchCards(){
+  if(!state.research)return '<div class="card empty">Search to see results from the connected service.</div>';
+  const results=state.research.results||[];
+  return results.map(r=>{let url='';try{const u=new URL(r.url||r.link);if(['http:','https:'].includes(u.protocol))url=u.href;}catch{}return `<article class="card panel"><h2>${esc(r.title||'Research result')}</h2><p class="muted">${esc(r.snippet||r.description||'')}</p>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open source ↗</a>`:''}</article>`;}).join('')||'<div class="card empty">No results returned.</div>';
+}
+function blueprintCards(){return `<div class="notice">Gate verdict · ${esc(state.blueprint.gate_verdict||'Review required')}</div>${(state.blueprint.sections||[]).map((s,i)=>`<article class="card panel"><h2>${esc(s.title)}</h2><p class="muted">${esc(s.summary)}</p><pre>${esc(s.content)}</pre><button class="secondary" data-blueprint-file="${i}">Download file</button></article>`).join('')}${btn('Download pack ZIP','blueprintZip','download')}`;}
+
+function markdown(includeSource=false){
+  const b=state.brief;
+  const lines=['# BriefRead Project Brief','', 'Project type: '+title(b.decision_gate.project_type),'',
+    '> Review all requirements and open decisions before sharing.',''];
+  if(includeSource)lines.push('## Original client request','',b.original_request||'','');
+  lines.push('## Confirmed requirements','');
+  active(b.confirmed_items).forEach(e=>lines.push('- ['+e.id+'] '+e.detail+' — '+(e.verified?'Verified quote':'Pending verification'),'  Source: “'+e.source_quote+'”'));
+  lines.push('','## Unclear language','');
+  active(b.unclear_items).forEach(e=>lines.push('- '+e.term+': '+e.reason));
+  lines.push('','## Open decisions','');
+  active(b.missing_decisions).forEach(e=>lines.push('- '+e.field+': '+(e.resolved_value||'To be confirmed')));
+  lines.push('','## Definition of Done','');
+  active(b.definition_of_done).forEach(e=>lines.push('- ['+(e.checked?'x':' ')+'] '+e.text));
+  lines.push('','## Client questions','');
+  active(b.client_questions).forEach(e=>lines.push('- '+e.question+' ('+e.priority+')'));
+  return lines.join('\n')+'\n';
+}
+function download(name,content,type='text/plain'){
+  const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+// Store-only ZIP, using the standard ZIP record format.
+function zip(files){
+  const encoder=new TextEncoder(),parts=[],central=[];let offset=0,centralSize=0;
+  const crc32=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+  const record=(size,values)=>{const bytes=new Uint8Array(size),v=new DataView(bytes.buffer);for(const [pos,n,width] of values)width===2?v.setUint16(pos,n,true):v.setUint32(pos,n,true);return bytes;};
+  for(const file of files){
+    const name=encoder.encode(file.name.replace(/[\\/]/g,'_')),data=encoder.encode(file.content),crc=crc32(data);
+    const local=record(30,[[0,0x04034b50,4],[4,20,2],[6,0x800,2],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,name.length,2]]);
+    parts.push(local,name,data);
+    const entry=record(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x800,2],[16,crc,4],[20,data.length,4],[24,data.length,4],[28,name.length,2],[42,offset,4]]);
+    central.push(entry,name);centralSize+=46+name.length;offset+=30+name.length+data.length;
+  }
+  const end=record(22,[[0,0x06054b50,4],[8,files.length,2],[10,files.length,2],[12,centralSize,4],[16,offset,4]]);
+  return new Blob([...parts,...central,end],{type:'application/zip'});
+}
+async function copy(text){
+  try{await navigator.clipboard.writeText(text);toast('Copied to clipboard.');}
+  catch{toast('Clipboard unavailable. Use the export download instead.');}
+}
+function exportBrief(format){
+  const include=!!$('includeSource')?.checked,md=markdown(include);
+  const data=structuredClone(state.brief);if(!include)delete data.original_request;
+  if(format==='exportMd')download('briefread-brief.md',md,'text/markdown');
+  if(format==='exportTxt')download('briefread-brief.txt',md);
+  if(format==='exportJson')download('briefread-brief.json',JSON.stringify(data,null,2),'application/json');
+  if(format==='exportZip')download('briefread-brief.zip',zip([{name:'brief.md',content:md},{name:'brief.json',content:JSON.stringify(data,null,2)}]));
+  if(format==='exportAgent')download('README.md',agentReadme(state.brief),'text/markdown');
+  if(format==='exportPack')download('briefread-project-handoff.zip',zip(handoffFiles(state.brief,include)));
+  toast('Export prepared.');
+}
+function normalizeBriefForApi(brief){
+  if(!brief)return brief;
+  const catMap={Request:'Other'};
+  const allowedCats=new Set(['Deliverable','Audience','Functionality','Content','Design','Platform','Constraint','Other']);
+  const typeMap={'mobile application':'mobile_app',campaign:'video_production',project:'other'};
+  const allowedTypes=new Set(['website','video_production','branding_design','mobile_app','other']);
+  const allowedProviders=new Set(['gemini','groq','openrouter','fake']);
+  const out=structuredClone(brief);
+  const rawType=String(out.decision_gate?.project_type||'other');
+  out.decision_gate={...out.decision_gate,project_type:allowedTypes.has(rawType)?rawType:(typeMap[rawType]||'other')};
+  out.confirmed_items=(out.confirmed_items||[]).map(item=>{
+    const mapped=catMap[item.category]||item.category;
+    return {...item,category:allowedCats.has(mapped)?mapped:'Other',verified:Boolean(item.verified)};
+  });
+  const prov=out.provider_metadata?.provider;
+  if(!allowedProviders.has(prov)){
+    out.provider_metadata={...(out.provider_metadata||{}),provider:'fake',model:out.provider_metadata?.model||'Local draft',schema_version:'1.0'};
+  }
+  return out;
+}
+async function serviceAction(action){
+  const target=action==='health'?$('serviceMessage'):$('blueprintOutput');
+  if(target)target.innerHTML='<div class="notice" style="margin-top:10px">Connecting to service…</div>';
+  try{
+    if(action==='health'){state.health=await api('/api/health');if(target)target.innerHTML='<pre>'+esc(JSON.stringify(state.health,null,2))+'</pre>';return;}
+    state.blueprint=await post('/api/ai/generate-prompt',{brief:normalizeBriefForApi(state.brief),preset:'multi_file_zip',gate_mode:'allow_open_placeholders',stack:{},project_title:title(state.brief.decision_gate.project_type)+' project',prefer_ai:true});
+    log('Generated IDE Blueprint');if(target)target.innerHTML=blueprintCards();
+  }catch(e){if(target)target.innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}
+}
+function saveProjects(){try{writeLocal(storageKey,state.saved);return true;}catch{toast('Browser storage is unavailable or full.');return false;}}
+function openCommand(){
+  closeMenu();const dialog=$('commandDialog');$('commandInput').value='';commandResults();
+  if(!dialog.open)dialog.showModal();$('commandInput').focus();
+}
+function commandResults(){
+  const q=$('commandInput').value.toLowerCase();
+  $('commandResults').innerHTML=groups.flatMap(([group,items])=>items.filter(([,name])=>name.toLowerCase().includes(q)).map(([id,name,ic])=>`<button class="command-result" data-nav="${id}">${icon(ic,17)} ${name}<small>${group}</small></button>`)).join('')||'<div class="empty">No matching pages.</div>';
+}
+document.addEventListener('click',async event=>{
+  const el=event.target.closest('button');if(!el)return;
+  const d=el.dataset;
+  if(d.nav){go(d.nav);return;}
+  if(d.sample!==undefined){state.text=samples[+d.sample].text;state.files=[];go('new');toast('Sample request loaded.');return;}
+  if(d.remove!==undefined){state.files.splice(+d.remove,1);renderFiles();return;}
+  if(d.open!==undefined){const s=state.saved[+d.open];state.brief=structuredClone(s.brief);state.demo=!!s.demo;state.text=state.brief.original_request||'';resetResults();go('overview');return;}
+  if(d.delete!==undefined){if(confirm('Delete this browser-local project?')){const old=state.saved;state.saved=old.filter((_,i)=>i!==+d.delete);if(!saveProjects())state.saved=old;render();}return;}
+  if(d.quote!==undefined){await copy(active(state.brief.confirmed_items)[+d.quote].source_quote);return;}
+  if(d.approve!==undefined){const e=active(state.brief.confirmed_items)[+d.approve];if(!sourceMatches(state.brief,e))return;e.human_approved=!e.human_approved;log(e.human_approved?'Approved a requirement':'Removed requirement approval');render();return;}
+  if(d.edit!==undefined){const e=active(state.brief.confirmed_items)[+d.edit];const text=prompt('Edit the interpreted requirement. The source quote stays unchanged.',e.detail);if(text?.trim()){e.detail=text.trim();e.human_edited=true;e.human_approved=false;log('Edited a requirement');render();}return;}
+  if(d.dismiss!==undefined){const e=active(state.brief.confirmed_items)[+d.dismiss];e.dismissed=true;log('Dismissed a requirement');render();toast('Requirement dismissed.');return;}
+  if(d.blueprintFile!==undefined){const f=state.blueprint.sections[+d.blueprintFile];download(f.filename||'section.md',f.content,'text/markdown');return;}
+  if(d.action){
+    switch(d.action){
+      case 'preview':if(state.brief&&!state.demo&&!confirm('Replace the active brief with the curated sample?'))return;preview();break;
+      case 'save':{const name=prompt('Project name',title(state.brief.decision_gate.project_type)+' project');if(name===null)return;
+        const old=state.saved;state.saved=[{title:name.trim()||'Untitled project',savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo},...old].slice(0,40);
+        if(!saveProjects()){state.saved=old;return;}log('Saved a project locally');renderNav();toast('Project saved in this browser.');break;}
+      case 'copyQuestions':await copy(active(state.brief.client_questions).map((q,i)=>(i+1)+'. '+q.question).join('\n')||'No open questions.');break;
+      case 'copyBrief':await copy(markdown(!!$('includeSource')?.checked));break;
+      case 'copyAgent':await copy(agentReadme(state.brief));break;
+      case 'print':window.print();break;
+      case 'health':case 'blueprint':await serviceAction(d.action);break;
+      case 'blueprintZip':download('briefread-blueprint.zip',zip(state.blueprint.sections.map(s=>({name:s.filename||s.title+'.md',content:s.content}))));toast('Blueprint pack prepared.');break;
+      default:if(d.action.startsWith('export'))exportBrief(d.action);
+    }
+  }
+});
+document.addEventListener('input',event=>{
+  const el=event.target;
+  if(el.id==='evidenceSearch'){const q=el.value.toLowerCase();document.querySelectorAll('.evidence-entry').forEach(card=>card.hidden=!card.dataset.search.includes(q));}
+  if(el.id==='commandInput')commandResults();
+  if(el.dataset.decision){const item=state.brief.missing_decisions.find(x=>x.id===el.dataset.decision);if(item){item.resolved_value=el.value;item.human_edited=true;}}
+});
+document.addEventListener('change',event=>{
+  const el=event.target;if(el.dataset.dod){const item=state.brief.definition_of_done.find(x=>x.id===el.dataset.dod);if(item)item.checked=el.checked;}
+});
+document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if(form.id==='settingsForm'){
+    event.preventDefault();const raw=$('apiOrigin').value.trim().replace(/\/+$/,'');
+    if(raw){try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.pathname!=='/'||u.search||u.hash||u.username||u.password)throw new Error();}catch{toast('Enter a valid HTTP or HTTPS origin.');return;}}
+    try{writeLocal('briefread.studio.api',raw);state.api=raw;toast('Connection saved locally.');}catch{toast('Could not save the connection.');}
+  }
+  if(form.id==='researchForm'){
+    event.preventDefault();const query=new FormData(form).get('query').trim();if(!query)return;
+    const output=$('researchOutput');output.innerHTML='<div class="notice">Searching…</div>';
+    try{state.research=await post('/api/research',{query,max_results:8});log('Completed web research');output.innerHTML=researchCards();}
+    catch(e){output.innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}
+  }
+  if(form.id==='changeForm'){
+    event.preventDefault();const followup=$('followup').value.trim();if(!followup)return;
+    const output=$('changeOutput');output.innerHTML='<div class="notice" style="margin-top:12px">Comparing request…</div>';
+    try{state.change=await post('/api/change-order',{baseline:normalizeBriefForApi(state.brief),followup_request:followup,persist:false});log('Compared a follow-up request');output.innerHTML=jsonPanel(state.change);}
+    catch(e){output.innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}
+  }
+});
+$('menuToggle').onclick=()=>{navCollapsed=false;document.querySelector('.app').classList.remove('nav-collapsed');renderNav();$('sidebar').classList.add('open');$('scrim').hidden=false;$('scrim').classList.add('open');$('menuToggle').setAttribute('aria-expanded','true');};
+$('scrim').onclick=closeMenu;
+$('closeCommand').onclick=()=>$('commandDialog').close();
+document.addEventListener('keydown',event=>{
+  if((event.ctrlKey||event.metaKey)&&(event.key.toLowerCase()==='k'||event.key==='/')){event.preventDefault();openCommand();}
+  if(event.key==='Escape')closeMenu();
+});
+window.addEventListener('popstate',()=>{
+  const page=location.hash.slice(1);
+  state.page=resolvePage(page);if(legacyComposerPages.has(page))history.replaceState({page:'new'},'', '#new');closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);
+});
+const initialPage=location.hash.slice(1);
+state.page=resolvePage(initialPage);
+if(legacyComposerPages.has(initialPage))history.replaceState({page:'new'},'', '#new');
+render();

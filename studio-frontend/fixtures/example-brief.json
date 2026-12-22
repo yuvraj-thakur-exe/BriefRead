@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0",
+  "request_id": "EXAMPLE-001",
+  "original_request": "Create a website for a local bakery. Customers should be able to view the menu and contact the bakery. The site should work on mobile.",
+  "decision_gate": {
+    "project_type": "website",
+    "ambiguity_severity": 4,
+    "has_clear_budget": false,
+    "has_hard_deadline": false,
+    "has_target_audience": false,
+    "has_deliverables": true,
+    "has_vague_adjectives": false,
+    "is_scope_creep_request": false
+  },
+  "confirmed_items": [
+    {
+      "id": "E1",
+      "category": "Request",
+      "detail": "Create a website for a local bakery.",
+      "source_quote": "Create a website for a local bakery.",
+      "verified": false
+    },
+    {
+      "id": "E2",
+      "category": "Functionality",
+      "detail": "Customers should be able to view the menu and contact the bakery.",
+      "source_quote": "Customers should be able to view the menu and contact the bakery.",
+      "verified": false
+    },
+    {
+      "id": "E3",
+      "category": "Platform",
+      "detail": "The site should work on mobile.",
+      "source_quote": "The site should work on mobile.",
+      "verified": false
+    }
+  ],
+  "unclear_items": [],
+  "missing_decisions": [
+    {
+      "id": "M1",
+      "field": "Budget range",
+      "why_it_matters": "A budget helps define the scope of the first release.",
+      "status": "To be confirmed"
+    },
+    {
+      "id": "M2",
+      "field": "Target date",
+      "why_it_matters": "A confirmed date helps establish milestones.",
+      "status": "To be confirmed"
+    },
+    {
+      "id": "M3",
+      "field": "Target audience",
+      "why_it_matters": "Knowing the audience helps guide scope decisions.",
+      "status": "To be confirmed"
+    }
+  ],
+  "client_questions": [
+    {
+      "id": "Q1",
+      "question": "What budget range should the team plan around?",
+      "reason": "A budget helps define the scope of the first release.",
+      "priority": "medium",
+      "source_refs": [
+        "M1"
+      ]
+    },
+    {
+      "id": "Q2",
+      "question": "What is the target delivery date?",
+      "reason": "A confirmed date helps establish milestones.",
+      "priority": "medium",
+      "source_refs": [
+        "M2"
+      ]
+    },
+    {
+      "id": "Q3",
+      "question": "Who is the primary audience?",
+      "reason": "Knowing the audience helps guide scope decisions.",
+      "priority": "medium",
+      "source_refs": [
+        "M3"
+      ]
+    }
+  ],
+  "risk_alerts": [],
+  "definition_of_done": [
+    {
+      "id": "D1",
+      "text": "Confirm acceptance criteria for E1: Create a website for a local bakery.",
+      "derived_from_item_ids": [
+        "E1"
+      ]
+    },
+    {
+      "id": "D2",
+      "text": "Confirm acceptance criteria for E2: Customers should be able to view the menu and contact the bakery.",
+      "derived_from_item_ids": [
+        "E2"
+      ]
+    },
+    {
+      "id": "D3",
+      "text": "Confirm acceptance criteria for E3: The site should work on mobile.",
+      "derived_from_item_ids": [
+        "E3"
+      ]
+    }
+  ],
+  "conflicts": [],
+  "validation_warnings": [
+    "Local first pass. Review all candidate requirements and decisions."
+  ],
+  "provider_metadata": {
+    "provider": "local",
+    "model": "Rule-based draft",
+    "schema_version": "1.0"
+  }
+}

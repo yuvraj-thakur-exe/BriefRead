@@ -5,7 +5,7 @@
 - **Competition:** Unity Code
 - **Category:** Productivity & Workflow Tool
 - **Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main`)
-- **Live Frontend (Firebase Spark):** `https://briefready-unitycode.web.app`
+- **Live Frontend (Firebase Spark):** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c`, account `yuvraj4thakur@gmail.com`)
 - **Live API Backend (Vercel):** `https://briefread-api.vercel.app`
 - **Team:** We Code Coders (4 members)
   - Yuvraj Thakur — Backend and API developer
@@ -15,7 +15,7 @@
 
 ## Product
 
-BriefReady converts unstructured client project requests into evidence-linked, editable briefs, prioritized client questions, locked baselines, change-order deltas, and formal 11-section IDE-agent blueprint packs before a freelancer quotes or starts work.
+BriefReady converts unstructured client project requests into evidence-linked, editable briefs, prioritized client questions, locked baselines, change-order deltas, Decision Gate approvals, 30-section implementation prompts, Universal V2/V2.1 multi-service specs, and 17-file IDE-agent starter packs (`README.md`, `MEMORY.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `.env.example`, and `docs/01`–`docs/11`).
 
 ## Core principles (Non-Negotiable)
 

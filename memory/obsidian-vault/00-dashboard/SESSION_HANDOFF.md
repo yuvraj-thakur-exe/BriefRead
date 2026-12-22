@@ -3,7 +3,7 @@
 ## Live Links & Repository
 
 - **GitHub Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main`)
-- **Live Firebase Spark Hosting URL:** `https://briefready-unitycode.web.app`
+- **Live Firebase Spark Hosting URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c`)
 - **Server-Side API Backend (Vercel):** `https://briefread-api.vercel.app`
 
 ## Teammate Quickstart (New Contributor Setup)
@@ -20,10 +20,11 @@
    - `memory/obsidian-vault/02-architecture/ARCHITECTURE_NOTES.md`
 3. Run the verification suite locally before and after edits:
    ```bash
-   npm run lint
-   npm run typecheck
-   npm run test       # 13 Vitest suites, 73 tests
+   npm run check      # security:scan + lint + typecheck + test (21 suites, 122 tests)
+   npm run eval:corpus # 12-case deterministic evaluation harness (docs/04-quality/EVAL_REPORT.md)
+   npm run test:e2e   # headless Chrome E2E & security-header smoke check
    npm run build
+   npm run build:firebase
    ```
 4. Follow team conventions:
    - Never commit `.env.local`, service-account JSONs, or real client messages.
@@ -32,12 +33,11 @@
 
 ## Architecture Summary
 
-- Static UI exported cleanly from Next.js (`npm run build:firebase` -> `out/`) and hosted free on **Firebase Spark Hosting** (`entrancearena` project, site `briefready-unitycode`).
+- Static UI exported cleanly from Next.js (`npm run build:firebase` -> `out/`) and hosted free on **Firebase Spark Hosting** (`briefready-6356c` project, target site `briefready-unitycodes`).
 - Server-side API routes run on **Vercel** (`yuvraj-e948/briefread-api`) with encrypted server env vars, pure-ESM Firebase token verification (`jose` + Identity Toolkit REST), origin-locked CORS (`src/lib/http/cors.ts`), role-isolated Gemini key pools with automatic model fallback (`gemini-3.5-flash-lite` -> `gemini-flash-lite-latest` -> `gemini-3-flash-preview` -> `gemini-3.1-flash-lite`), Supabase Auth/RBAC (`supabase/migrations/001_core.sql` -> `002_transfer_ownership.sql` -> `003_firebase_auth_bridge.sql`), and MongoDB persistence (`scripts/mongo/indexes.ts`, `src/services/persistence.service.ts`). Zero secrets exist in `out/` or git history.
 
 ## Next Recommended Action (Cloud Auth + DB Activation)
 
-1. Provision live credentials in `.env.local` and Vercel (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, and optional `UPSTASH_REDIS_REST_*`, `DECISION_API_KEYS`, `EXTRACTION_API_KEYS`, `PROMPT_GEN_API_KEYS`).
-2. Run `001_core.sql` -> `002_transfer_ownership.sql` -> `003_firebase_auth_bridge.sql` in the Supabase SQL Editor, then run `npx tsx scripts/mongo/indexes.ts`.
-3. Deploy the updated Vercel API (`npx vercel --prod --yes`) and Firebase Spark static UI (`NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase && npx firebase deploy --only hosting`), then run live E2E authenticated save, team invite, change-order, and blueprint QA.
-4. Rotate the Gemini and OpenRouter API keys previously shared in chat before public demo or submission.
+1. Sign in to the installed `mongodb-atlas` and `supabase` plugins to run SQL `001`–`008` and `npx tsx scripts/mongo/indexes.ts`, then add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, optional `UPSTASH_REDIS_REST_*`, and storage credentials (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`) to Vercel Production + `.env.local` (note: `API_KEY_VAULT_SECRET`, `CMS_OWNER_EMAIL`, `NEXT_PUBLIC_CMS_OWNER_EMAIL`, `DECISION_ALLOW_MULTIMODAL`, and `MONGODB_DB_NAME` are already configured and deployed live on Vercel + mirrored in `.env.local`).
+2. Rotate the previously chat-shared Gemini and OpenRouter keys in Google AI Studio / OpenRouter, then load your 3 Decision + 5 LLM keys directly in `https://briefready-unitycodes.web.app/cms` (authenticated as `yuvrajlaptop2008@gmail.com`).
+3. After DB/Redis env vars are added, run one `vercel --prod --yes` redeploy, test `GET https://briefread-api.vercel.app/api/health?deep=1`, and re-run `npm run test:e2e`.

@@ -151,6 +151,27 @@ export function generateBriefMarkdown(
   }
   lines.push('');
 
+  const activeExclusions = (brief.exclusions ?? []).filter((e) => !e.dismissed);
+  if (activeExclusions.length > 0) {
+    lines.push(`## Explicit Exclusions — Not Included (${activeExclusions.length})`);
+    lines.push('');
+    for (const ex of activeExclusions) {
+      lines.push(`- **[${ex.id}]** ${ex.item}`);
+      lines.push(`  - Rationale: ${ex.reason}`);
+    }
+    lines.push('');
+  }
+
+  const boundaryClauses = brief.boundary_clauses ?? [];
+  if (boundaryClauses.length > 0) {
+    lines.push('## Draft Scope Boundary Clauses (Review Before Signing — Not Legal Advice)');
+    lines.push('');
+    for (const clause of boundaryClauses) {
+      lines.push(`- **${clause.title}:** ${clause.clause_text}`);
+    }
+    lines.push('');
+  }
+
   if (brief.risk_alerts.length > 0 || brief.validation_warnings.length > 0) {
     lines.push('## Risk Alerts & Validation Notes');
     lines.push('');

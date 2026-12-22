@@ -70,8 +70,26 @@ The route handler must append no hidden source material from other requests. Avo
 A model-reported confidence score is optional display metadata only. It cannot override missing evidence, promote an item to Confirmed, or establish factual accuracy. The quote verifier and human review take precedence.
 
 
-## Official references checked on 2026-12-21
+## 8. Gemini Decisions API (`gemini-decision-2`) & Anti-Hallucination Boundaries (v2.0)
 
+BriefReady implements the official Google Cloud Decisions API best practices (`https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions?hl=en`):
+
+- **Three Typed Primitives (single prefill pass, 0 output tokens):**
+  - `noul` — affirmative binary questions only (`1 - noul` computed in code) with explicit `criteria: { true_description, false_description }`.
+  - `choice` — closed-world single-select with descriptive `other` escape hatch (never `none_of_the_above`) paired with an `in_scope_project_category` `noul` check.
+  - `score` — 0-indexed linear ordinal rubrics (`ambiguity_score`, `quote_readiness_score`, `scope_risk_score`, `scope_creep_score`, `spec_quality_score`) with **bimodal distribution detection** (`detectBimodalScoreDistribution`) alongside spread-aware `confidence`.
+- **Deterministic First, Decisions Second:** Numeric/date/vague-term regex pre-checks run locally first and are passed as read-only `<deterministic_signals>` context (never as quotable client evidence).
+- **Calibrated Model-Specific Thresholds:** `resolveDecisionThresholds(model)` adjusts defaults separately for `gemini-decision-1` vs `gemini-decision-2` (unclipped `[0, 1]`) and supports `DECISION_THRESHOLD_*` env overrides.
+- **Input Safety & Privacy:** `prompt_feedback.block_reason` blocks unsafe payloads with `422 SAFETY_BLOCKED` (`POST /api/extract` & `POST /api/change-order`) or `verdict: "block"` (`POST /api/ai/decision`). Multimodal attachment blocks are **disabled by default** (`DECISION_ALLOW_MULTIMODAL=false`) to preserve strict Preview zero-data-retention posture on media.
+- **Three Single-Pass Boundary Auditors (`src/lib/ai/decision-gate.ts`):**
+  1. `auditExtractedClaimsWithDecision2` — evaluates every substring-verified `confirmed_items` claim (`entail_i`, `overbroad_i`) and every `definition_of_done` item (`dod_j`) in one call; downgrades unentailed/overbroad claims to `unclear_items` (`SEMANTIC_OVERREACH`) and removes unsupported DoD items (`UNSUPPORTED_DOD`, `INVALID_DOD_REF`).
+  2. `evaluateChangeOrderDecision2` — scores follow-up requests for new deliverables, altered constraints, unbounded asks, prompt injection, and `scope_creep_score` (0..4).
+  3. `auditPromptBoundariesWithDecision2` — checks generated 30-section prompts and 17-file IDE blueprints for leaked secrets, fabricated commitments, vague filler, and dropped open-decision tags (falling back to the verified deterministic compiler if a blueprint audit blocks).
+- **Prompt Contract v2.0 (`src/lib/ai/prompt.ts`):** XML-isolated `<client_request>` untrusted boundary, strict entailment rule, zero-dirty-work anti-fluff rule, `responseJsonSchema` across extraction/change-order/universal/blueprint/prompt-gen, and bounded JSON repair referencing exact Zod issue paths.
+
+## Official references checked on 2026-12-21 / 2026-12-23
+
+- Gemini Decisions API overview: https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions?hl=en
 - Gemini model lifecycle: https://docs.cloud.google.com/gemini/platform/models/model-versions
 - Gemini 3.5 Flash-Lite: https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-5-flash-lite
 - Gemini 3.8 Flash: https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-8-flash

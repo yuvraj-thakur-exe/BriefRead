@@ -4,7 +4,7 @@ import type { ChangeOrderResponse } from '@/lib/ai/change-order-service';
 import { deleteFirebaseAuthUser } from '@/lib/auth/firebase-admin';
 import type { AuthenticatedUser } from '@/lib/auth/request-auth';
 import { verifySourceQuote } from '@/lib/domain/quote-verifier';
-import { getMongoDb } from '@/lib/mongodb/client';
+import { getMongoDb, isMongoDuplicateKeyError } from '@/lib/mongodb/client';
 import { getSupabaseAdminClient } from '@/lib/supabase/server';
 import type { BriefResponse } from '@/lib/schemas/brief';
 import {
@@ -103,6 +103,9 @@ export interface MongoDecisionGateEventRecord {
   metrics: {
     quote_total?: number;
     quote_verified?: number;
+    entailment_flagged?: number;
+    input_tokens?: number;
+    output_tokens?: number;
     latency_ms?: number;
   };
   actor_user_id: string;
@@ -1037,7 +1040,18 @@ export class PersistenceService {
       updated_at: now,
     };
 
-    await this.mongo.insertBrief(newDoc);
+    try {
+      await this.mongo.insertBrief(newDoc);
+    } catch (error) {
+      if (cleanIdempotencyKey && isMongoDuplicateKeyError(error)) {
+        const winner = await this.mongo.findBriefByCreationRequestId(
+          input.workspace_id,
+          cleanIdempotencyKey
+        );
+        if (winner) return toStoredBriefDocument(winner);
+      }
+      throw error;
+    }
 
     await this.supabase.appendAuditEvent({
       workspace_id: input.workspace_id,
@@ -1343,6 +1357,9 @@ export class PersistenceService {
     metrics?: {
       quote_total?: number;
       quote_verified?: number;
+      entailment_flagged?: number;
+      input_tokens?: number;
+      output_tokens?: number;
       latency_ms?: number;
     };
     actor_user_id: string;
@@ -1368,6 +1385,9 @@ export class PersistenceService {
         metrics: {
           ...(input.metrics?.quote_total !== undefined ? { quote_total: input.metrics.quote_total } : {}),
           ...(input.metrics?.quote_verified !== undefined ? { quote_verified: input.metrics.quote_verified } : {}),
+          ...(input.metrics?.entailment_flagged !== undefined ? { entailment_flagged: input.metrics.entailment_flagged } : {}),
+          ...(input.metrics?.input_tokens !== undefined ? { input_tokens: input.metrics.input_tokens } : {}),
+          ...(input.metrics?.output_tokens !== undefined ? { output_tokens: input.metrics.output_tokens } : {}),
           ...(input.metrics?.latency_ms !== undefined ? { latency_ms: input.metrics.latency_ms } : {}),
         },
         actor_user_id: input.actor_user_id,
@@ -1388,7 +1408,7 @@ export class PersistenceService {
           stage: input.stage,
           workspace_id: input.workspace_id,
           brief_id: input.brief_id ?? null,
-          error: error instanceof Error ? error.message : 'unknown_error',
+          error_name: error instanceof Error ? error.name : 'unknown_error',
         })
       );
     }
@@ -1496,7 +1516,21 @@ export class PersistenceService {
       updated_at: now,
     };
 
-    await this.mongo.insertChangeOrder(record);
+    try {
+      await this.mongo.insertChangeOrder(record);
+    } catch (error) {
+      if (cleanIdempotencyKey && isMongoDuplicateKeyError(error)) {
+        const winner = await this.mongo.findChangeOrderByCreationRequestId(
+          input.workspace_id,
+          briefId,
+          cleanIdempotencyKey
+        );
+        if (winner) {
+          return { change_order: toChangeOrderDocument(winner), created: false };
+        }
+      }
+      throw error;
+    }
 
     await this.recordDecisionGateEvent({
       workspace_id: input.workspace_id,

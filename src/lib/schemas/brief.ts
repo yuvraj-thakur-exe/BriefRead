@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const SCHEMA_VERSION = '1.0' as const;
-export const PROMPT_VERSION = '1.0.0' as const;
+export const PROMPT_VERSION = '2.0.0' as const;
 export const MAX_REQUEST_CHARS = 20_000;
 
 export const ProjectTypeSchema = z.enum([
@@ -54,6 +54,7 @@ export const ApiErrorCodeSchema = z.enum([
   'AI_PROVIDER_REJECTED',
   'MODEL_OUTPUT_INVALID',
   'QUOTE_VALIDATION_FAILED',
+  'SAFETY_BLOCKED',
   'STUDIO_DISABLED',
   'INTERNAL_ERROR',
 ]);
@@ -154,6 +155,24 @@ export const ConflictItemSchema = z.object({
 });
 export type ConflictItem = z.infer<typeof ConflictItemSchema>;
 
+export const ScopeExclusionSchema = z.object({
+  id: z.string().min(1).max(64),
+  item: z.string().min(1).max(240),
+  reason: z.string().min(1).max(500),
+  source: z.enum(['deterministic_gap', 'human']),
+  dismissed: z.boolean().optional(),
+});
+export type ScopeExclusion = z.infer<typeof ScopeExclusionSchema>;
+
+export const BoundaryClauseSchema = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().min(1).max(120),
+  clause_text: z.string().min(1).max(1200),
+  draft_only: z.literal(true),
+  requires_confirmation: z.boolean(),
+});
+export type BoundaryClause = z.infer<typeof BoundaryClauseSchema>;
+
 export const ValidationWarningSchema = z.object({
   item_id: z.string().min(1),
   original_section: z.enum(['confirmed_items', 'definition_of_done', 'unclear_items', 'client_questions']),
@@ -164,6 +183,11 @@ export const ValidationWarningSchema = z.object({
     'DUPLICATE_ID',
     'INVALID_DOD_REF',
     'OVERBROAD_CLAIM',
+    'SEMANTIC_OVERREACH',
+    'UNSUPPORTED_DOD',
+    'PROMPT_SAFETY_BLOCKED',
+    'UNVERIFIED_CHANGE_DELTA',
+    'UNSUPPORTED_INVENTED_CONSTRAINT',
   ]),
   message: z.string().min(1).max(400),
 });
@@ -223,18 +247,75 @@ export const ModelExtractionOutputSchema = z.object({
 });
 export type ModelExtractionOutput = z.infer<typeof ModelExtractionOutputSchema>;
 
+export const DecisionScoreSignalSchema = z.object({
+  score: z.number().min(0),
+  max_level: z.number().int().min(1),
+  confidence: z.number().min(0).max(1),
+  probabilities: z.record(z.string(), z.number()),
+  legend: z.record(z.string(), z.string()).optional(),
+  is_bimodal: z.boolean(),
+});
+export type DecisionScoreSignal = z.infer<typeof DecisionScoreSignalSchema>;
+
+export const DecisionPromptFeedbackSchema = z.object({
+  blocked: z.boolean(),
+  block_reason: z.string().max(120).optional(),
+  block_reason_message: z.string().max(400).optional(),
+});
+export type DecisionPromptFeedback = z.infer<typeof DecisionPromptFeedbackSchema>;
+
+export const DecisionUsageSchema = z.object({
+  total_input_tokens: z.number().int().min(0).optional(),
+  total_output_tokens: z.number().int().min(0).optional(),
+});
+export type DecisionUsage = z.infer<typeof DecisionUsageSchema>;
+
+export const DecisionClaimEntailmentSummarySchema = z.object({
+  evaluated_count: z.number().int().min(0),
+  flagged_item_ids: z.array(z.string()),
+  downgraded_item_ids: z.array(z.string()),
+  dod_flagged_ids: z.array(z.string()),
+  duration_ms: z.number().int().min(0),
+});
+export type DecisionClaimEntailmentSummary = z.infer<typeof DecisionClaimEntailmentSummarySchema>;
+
+export const DecisionThresholdsSnapshotSchema = z.object({
+  model_family: z.string().min(1).max(80),
+  prompt_injection_block: z.number().min(0).max(1),
+  vague_phrasing: z.number().min(0).max(1),
+  present_field: z.number().min(0).max(1),
+  in_scope_min: z.number().min(0).max(1),
+  entailment_min: z.number().min(0).max(1),
+  dod_grounded_min: z.number().min(0).max(1),
+  bimodal_confidence_max: z.number().min(0).max(1),
+  scope_creep_high: z.number().min(0),
+});
+export type DecisionThresholdsSnapshot = z.infer<typeof DecisionThresholdsSnapshotSchema>;
+
 export const Decision2SignalsSchema = z.object({
   model: z.string().min(1).max(120),
   duration_ms: z.number().int().min(0),
   project_type: ProjectTypeSchema,
   project_type_confidence: z.number().min(0).max(1),
   project_type_probabilities: z.record(z.string(), z.number()).optional(),
+  in_scope_probability: z.number().min(0).max(1).optional(),
   p_clear_budget: z.number().min(0).max(1),
   p_hard_deadline: z.number().min(0).max(1),
   p_target_audience: z.number().min(0).max(1),
   p_deliverables: z.number().min(0).max(1),
   p_vague_adjectives: z.number().min(0).max(1),
   p_prompt_injection: z.number().min(0).max(1),
+  p_has_conflicting_statements: z.number().min(0).max(1).optional(),
+  p_has_assets_or_content_plan: z.number().min(0).max(1).optional(),
+  p_has_acceptance_or_revisions: z.number().min(0).max(1).optional(),
+  ambiguity_score: DecisionScoreSignalSchema.optional(),
+  quote_readiness_score: DecisionScoreSignalSchema.optional(),
+  scope_risk_score: DecisionScoreSignalSchema.optional(),
+  prompt_feedback: DecisionPromptFeedbackSchema.optional(),
+  usage: DecisionUsageSchema.optional(),
+  claim_entailment: DecisionClaimEntailmentSummarySchema.optional(),
+  calibrated_thresholds: DecisionThresholdsSnapshotSchema.optional(),
+  multimodal_included: z.boolean().optional(),
 });
 export type Decision2Signals = z.infer<typeof Decision2SignalsSchema>;
 
@@ -251,6 +332,8 @@ export const BriefResponseSchema = z.object({
   client_questions: z.array(ClientQuestionSchema),
   risk_alerts: z.array(RiskAlertSchema),
   conflicts: z.array(ConflictItemSchema),
+  exclusions: z.array(ScopeExclusionSchema).optional(),
+  boundary_clauses: z.array(BoundaryClauseSchema).optional(),
   validation_warnings: z.array(ValidationWarningSchema),
   provider_metadata: ProviderMetadataSchema,
 });

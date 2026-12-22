@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   X,
   Lock,
@@ -11,12 +13,16 @@ import {
   AlertTriangle,
   CheckCircle2,
   ShieldCheck,
+  ExternalLink,
 } from 'lucide-react';
+import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
+import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { useAuthStore } from '@/store/auth-store';
 
 type AuthTab = 'signin' | 'signup' | 'magic';
 
 export function AuthModal() {
+  const router = useRouter();
   const {
     authModalOpen,
     authModalReason,
@@ -65,7 +71,11 @@ export function AuthModal() {
     setSubmitting(true);
     try {
       if (tab === 'signin') {
-        await signInWithEmail(email.trim(), password);
+        const ok = await signInWithEmail(email.trim(), password);
+        if (ok && isCmsOwnerEmail(useAuthStore.getState().user?.email)) {
+          handleClose();
+          router.push('/cms');
+        }
       } else if (tab === 'signup') {
         const res = await signUpWithEmail(
           email.trim(),
@@ -76,6 +86,9 @@ export function AuthModal() {
           setNotice(
             'Account created. Check your email to confirm your address, then sign in.'
           );
+        } else if (res.ok && isCmsOwnerEmail(useAuthStore.getState().user?.email)) {
+          handleClose();
+          router.push('/cms');
         }
       } else {
         const ok = await sendMagicLink(email.trim());
@@ -204,10 +217,10 @@ export function AuthModal() {
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleGoogleSignIn()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-[#141416] transition-colors hover:brightness-95 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-[#141416] transition-colors hover:brightness-95 disabled:opacity-60"
                   style={{ background: '#f1f3f5' }}
                 >
-                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <GoogleBrandIcon className="h-4 w-4 shrink-0" />
                   <span>{submitting ? 'Connecting Google...' : 'Continue with Google'}</span>
                 </button>
                 {supabaseAuthConfigured && (
@@ -389,6 +402,18 @@ export function AuthModal() {
             >
               Continue in Transient Sandbox
             </button>
+
+            <div className="mt-3 flex justify-center">
+              <Link
+                href="/signin"
+                onClick={handleClose}
+                className="inline-flex items-center gap-1 text-[11px] hover:underline"
+                style={{ color: '#8ab4f8' }}
+              >
+                Open full sign-in page
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </Link>
+            </div>
           </>
         )}
       </div>

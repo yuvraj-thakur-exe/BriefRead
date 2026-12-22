@@ -1,4 +1,8 @@
 import {
+  resolvePoolKeys,
+  runWithRotatedKey,
+} from '@/lib/ai/key-rotator';
+import {
   BriefReadyError,
   type AIProvider,
   type ProviderGenerationInput,
@@ -10,15 +14,16 @@ import {
 export class GroqProvider implements AIProvider {
   public readonly id = 'groq' as const;
   public readonly model: string;
-  private readonly apiKey: string;
+  private readonly pinnedApiKey?: string;
 
   constructor(options?: { apiKey?: string; model?: string }) {
-    this.apiKey = (options?.apiKey ?? process.env.GROQ_API_KEY ?? '').trim();
+    this.pinnedApiKey = options?.apiKey?.trim() || undefined;
     this.model = (options?.model ?? process.env.GROQ_MODEL ?? '').trim();
   }
 
   public isConfigured(): boolean {
-    return this.apiKey.length > 0 && this.model.length > 0;
+    if (this.model.length === 0) return false;
+    return Boolean(this.pinnedApiKey) || resolvePoolKeys('groq').length > 0;
   }
 
   public async generateStructured(
@@ -32,7 +37,16 @@ export class GroqProvider implements AIProvider {
         retryable: false,
       });
     }
+    if (this.pinnedApiKey) {
+      return this.callWithKey(this.pinnedApiKey, input);
+    }
+    return runWithRotatedKey('groq', (lease) => this.callWithKey(lease.apiKey, input));
+  }
 
+  private async callWithKey(
+    apiKey: string,
+    input: ProviderGenerationInput
+  ): Promise<ProviderGenerationOutput> {
     if (input.attachments && input.attachments.length > 0) {
       throw new BriefReadyError({
         code: 'AI_PROVIDER_REJECTED',
@@ -54,7 +68,7 @@ export class GroqProvider implements AIProvider {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
         },
         signal: controller.signal,
         body: JSON.stringify({

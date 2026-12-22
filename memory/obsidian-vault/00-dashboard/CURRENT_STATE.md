@@ -1,11 +1,12 @@
 # Current State
 
-**Last updated:** 2026-12-21  
-**Branch:** `main`  
+**Last updated:** 2026-12-23  
+**Branch:** `feat/decision-gate-universal-v2.1`  
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
-**Live Firebase Spark URL:** `https://briefready-unitycode.web.app`  
-**Server API Backend:** `https://briefread-api.vercel.app`  
-**Status:** Phase 5 Full-Stack Upgrade implemented, verified locally (`73/73` Vitest passing, `0` lint/TS errors, clean Next.js & static Firebase builds), and verified live in Chrome (`0` console errors/warnings at `https://briefready-unitycode.web.app`). Pending live env provisioning (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, `SUPABASE_*`, `MONGODB_URI`, optional `UPSTASH_REDIS_*`).
+**Live Firebase Spark URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c` on `yuvraj4thakur@gmail.com`; Google Auth enabled with public name `BriefReady` and all authorized domains saved)  
+**Server API Backend:** `https://briefread-api.vercel.app` (Vercel Production `yuvraj-e948/briefread-api`)  
+**Vercel Preview:** `https://briefread-kht2s68vi-yuvraj-e948.vercel.app` (Deployment Protection enabled; Preview env vars do not inherit Production-only `GEMINI_API_KEY`)  
+**Status:** Unified Split-Screen Studio + **Next-Level Private Key Vault CMS (`/cms`, owner `yuvrajlaptop2008@gmail.com`)** + **Phase 7–10 Backend/DB/API Hardening (`40/40` rate-limited routes, `19/19` Mongo collections wired)** + **Phase 11 Hackathon Wave 1 Backend & 12-Case Eval Harness** (`exclusions` + draft `boundary_clauses`, 3-tone `pushback_scripts` + manual cost calculator, Option A/B Solution Engine + `POST /api/plan`, 3-format Questionnaire + `POST /api/questionnaire{,/apply-reply}`, `docs/04-quality/EVAL_REPORT.md`, decoupled `schemas/change-order.ts`). Deployed live: Vercel API (`https://briefread-api.vercel.app`, `dpl_3su9y8zgq4imzEbBVFCVQmD4GnrX`) and Firebase Spark Hosting (`https://briefready-unitycodes.web.app`, `test:e2e` passing). Verified: `security:scan` clean, `eslint` `0/0`, `tsc` `0`, `21/21` Vitest suites (`122/122` tests; `phase2` passed standalone `8/8` after 1 cold-worker flake), `eval:corpus` `12/12`. Remaining: Codex UI wiring for Wave 1 APIs, token-only Client Magic Link, optional 3-template Website Studio, Resume Atlas `Cluster0`, apply `ALL_001_to_008_bundle.sql`, add `SUPABASE_*`/`MONGODB_URI`/`UPSTASH_*`/storage creds in Vercel, and rotate chat-shared keys.
 
 ## Implemented & Verified
 
@@ -20,10 +21,21 @@
   - `src/components/AgentPromptView.tsx`: 11-section PRD/Architecture/Workflows/API/DB/LB/Frontend/Cloud/Security pack with 1-Click Copy, `MASTER_IDE_PROMPT.md`, and `fflate` multi-file `.zip` download.
 - **Freelancer & Client UX Polish:**
   - Labelled `Analyze Request` CTA, visible inline attachment limits, `Session Drafts (Memory)` clarity, `BriefSummary` honest Quote Readiness explanation, Evidence Search/Filter bar, mobile responsive drawer/grids, and live `429` cooldown banner in `Workspace.tsx`.
-- **Verification:** `npm run lint` (`0` errors/warnings), `npm run typecheck` (`0` errors), `npm run test` (**13 test files, 73/73 passing**), `npm run build` (`0` errors), `npm run build:firebase` (`out/` export clean of secrets), and live Chrome QA (`1440x900` + `390x844`: `GET /api/health` 200, `POST /api/extract` 200 via `gemini-3-flash-preview` automatic fallback, `POST /api/ai/generate-prompt` 200 rendering all 11 blueprint files, `0` console errors/warnings).
+- **Phase 6 Decision Gate + 30-Section LLM Prompt Generator (`ANALYZE → DECIDE → APPROVE → GENERATE → VALIDATE → EXPORT`):**
+  - Dedicated routes `/briefs/[briefId]/decisions`, `/briefs/[briefId]/generate`, and `/briefs/[briefId]/prompt` with 5-step `WorkflowHeader`, conflict resolution, missing decision cards, unclear-term clarification, custom user-added requirements, explicit bulk approval (blocking items with unresolved linked decisions), prompt invalidation on decision change, 5 prompt generation modes, second-stage 10-check validator, version comparison, single-section regeneration, Markdown download, and print-to-PDF.
+  - Persistent backend service (`src/services/decision-workflow.service.ts`), 4 REST APIs (`/api/briefs/[briefId]/{decisions,requirements,prompts,prompts/generate}`), Supabase migration `004_decision_workflow.sql`, and MongoDB schema/index specs for all 7 collections (`scripts/mongo/indexes.ts`).
+- **BriefReady V2 — Universal Freelancer Project Intelligence Engine (`/freelancer`):**
+  - Service Category Registry (`src/lib/domain/service-registry.ts`): 10 primary categories + dynamic runtime registration (`registerServiceCategory`), structured domain fields, weighted Quote Readiness 2.0 anti-inflation scoring, production workflow templates, and category-adapted prompt schemas.
+  - Universal Engine (`src/lib/domain/universal-engine.ts`): multi-workstream classification + cross-workstream dependencies, verbatim deliverable extraction (`To be confirmed` when unstated), creative/software Scope Change-Order comparator (zero invented pricing), 9×4 draft-only client communication generator, and 9-class separated production prompt spec.
+  - 5 API routes (`/api/universal/{analyze,change-order,communication,prompt,assets}`) + interactive dashboard (`src/components/universal/UniversalWorkspace.tsx`) linked from the main sidebar.
+- **BriefReady V2.1 — Permanent Storage Adapters & Unified LLM Analysis:**
+  - Storage layer (`src/lib/storage/{adapter.ts,media-validator.ts}`): pure Node `crypto` SigV4 R2/S3 & Firebase Storage GCS V4 signed URL adapters, magic-byte sniffing, SVG XSS / executable blocking, safe UUID object keys, configurable size limits.
+  - Persistent asset & analysis service (`src/services/universal-persistence.service.ts`, `supabase/migrations/005_universal_v21.sql`, MongoDB `project_assets` & `universal_analyses` validators/indexes): `/api/universal/assets/{upload-intent,complete,[assetId],[assetId]/analyze}` with honest `analysis_status` (`uploaded`, `pending_analysis`, `analyzing`, `analyzed`, `failed`, `skipped`).
+  - Unified LLM analysis pipeline (`src/lib/ai/universal-analysis-service.ts`): reuses `routeStructuredGeneration`, exact quote verification, clamps LLM away from `human_approved`, caches by `source_sha256`, invalidates on source edit, and clearly labels `heuristic_fallback` when LLM is unavailable.
+- **Verification:** `npm run check` (`security:scan` 252 tracked files + `out/`, `eslint` `0` errors/warnings, `tsc` `0` errors, Vitest **19 test files, 115/115 passing**), `build:firebase` (`out/` export with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`), live Vercel deploy (`https://briefread-api.vercel.app`), live Firebase deploy (`https://briefready-unitycodes.web.app`), and live headless Chrome E2E (`npm run test:e2e`: `0` errors, `0` overflow at `1440x900`/`390x844`, `0` emojis on `/`, `/cms`, `/freelancer`; CSP-RO, HSTS, `/cms` `noindex`/`no-store`, CORS `204`, and `/api/cms/keys` `401` fail-closed verified).
 
 ## Deployment Notes
 
-- **Firebase Spark Hosting (`https://briefready-unitycode.web.app`):** Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero API keys exist in `out/`.
+- **Firebase Spark Hosting (`https://briefready-unitycodes.web.app`):** Target configured in `.firebaserc` (`briefready-6356c` → `briefready-unitycodes`). Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero server API keys exist in `out/`.
 - **Server-Side API (`https://briefread-api.vercel.app`):** Hosts `/api/health`, `/api/decide`, `/api/extract`, `/api/research`, `/api/change-order` with origin-locked CORS (`src/lib/http/cors.ts`) and encrypted server env vars.
 - **Security:** Rotate both the Gemini and OpenRouter API keys previously shared in chat before public demo/submission.

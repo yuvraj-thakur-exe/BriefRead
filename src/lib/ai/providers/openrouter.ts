@@ -1,4 +1,8 @@
 import {
+  resolvePoolKeys,
+  runWithRotatedKey,
+} from '@/lib/ai/key-rotator';
+import {
   BriefReadyError,
   type AIProvider,
   type ProviderGenerationInput,
@@ -10,7 +14,7 @@ import {
 export class OpenRouterProvider implements AIProvider {
   public readonly id = 'openrouter' as const;
   public readonly model: string;
-  private readonly apiKey: string;
+  private readonly pinnedApiKey?: string;
   private readonly siteUrl: string;
   private readonly appTitle: string;
 
@@ -20,7 +24,7 @@ export class OpenRouterProvider implements AIProvider {
     siteUrl?: string;
     appTitle?: string;
   }) {
-    this.apiKey = (options?.apiKey ?? process.env.OPENROUTER_API_KEY ?? '').trim();
+    this.pinnedApiKey = options?.apiKey?.trim() || undefined;
     this.model = (options?.model ?? process.env.OPENROUTER_MODEL ?? '').trim();
     this.siteUrl = (
       options?.siteUrl ??
@@ -35,7 +39,8 @@ export class OpenRouterProvider implements AIProvider {
   }
 
   public isConfigured(): boolean {
-    return this.apiKey.length > 0 && this.model.length > 0;
+    if (this.model.length === 0) return false;
+    return Boolean(this.pinnedApiKey) || resolvePoolKeys('openrouter').length > 0;
   }
 
   public async generateStructured(
@@ -49,7 +54,16 @@ export class OpenRouterProvider implements AIProvider {
         retryable: false,
       });
     }
+    if (this.pinnedApiKey) {
+      return this.callWithKey(this.pinnedApiKey, input);
+    }
+    return runWithRotatedKey('openrouter', (lease) => this.callWithKey(lease.apiKey, input));
+  }
 
+  private async callWithKey(
+    apiKey: string,
+    input: ProviderGenerationInput
+  ): Promise<ProviderGenerationOutput> {
     if (input.attachments && input.attachments.length > 0) {
       throw new BriefReadyError({
         code: 'AI_PROVIDER_REJECTED',
@@ -80,7 +94,7 @@ export class OpenRouterProvider implements AIProvider {
       let response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${this.apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
           'HTTP-Referer': this.siteUrl,
           'X-Title': this.appTitle,
           'Content-Type': 'application/json',
@@ -97,7 +111,7 @@ export class OpenRouterProvider implements AIProvider {
         response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${this.apiKey}`,
+            Authorization: `Bearer ${apiKey}`,
             'HTTP-Referer': this.siteUrl,
             'X-Title': this.appTitle,
             'Content-Type': 'application/json',

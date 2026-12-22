@@ -346,17 +346,22 @@ describe('Phase 5 ROT-001: Role-isolated key rotation, cooldowns, and circuit br
     const mod = await import('@/app/api/health/route');
     const req = new Request('http://127.0.0.1:3000/api/health', {
       method: 'GET',
-      headers: { origin: 'https://briefready-unitycode.web.app' },
+      headers: { origin: 'https://briefready-unitycodes.web.app' },
     });
     const res = await mod.GET(req);
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe(
-      'https://briefready-unitycode.web.app'
+      'https://briefready-unitycodes.web.app'
     );
     expect(res.headers.get('x-request-id')).toBeTruthy();
-    const json = (await res.json()) as { status: string; ai_key_pools: unknown[] };
+    const json = (await res.json()) as {
+      status: string;
+      ai_key_pools: Array<{ pool: string; healthy: boolean; fingerprints?: unknown }>;
+    };
     expect(json.status).toBe('ok');
     expect(json.ai_key_pools).toHaveLength(3);
+    expect(json.ai_key_pools[0]?.fingerprints).toBeUndefined();
+    expect(JSON.stringify(json)).not.toContain('key_#');
   });
 
   it('opens circuit breaker after threshold failures', () => {
@@ -381,7 +386,7 @@ describe('Phase 5 AI-001 & EXP-001 & SEC-LOG-001: Blueprint Compiler, Decision A
     vi.unstubAllEnvs();
   });
 
-  it('compiles all 11 blueprint files, honors Strict Gate blocking, tags open decisions, and produces valid ZIP', async () => {
+  it('compiles all 17 blueprint starter files (including README.md, MEMORY.md, AGENTS.md, DECISIONS.md, TASKS.md, TESTING.md), honors Strict Gate blocking, and tags open decisions', async () => {
     await expect(
       generateBlueprintPromptPack({
         requestId: 'req_strict_block',
@@ -406,6 +411,12 @@ describe('Phase 5 AI-001 & EXP-001 & SEC-LOG-001: Blueprint Compiler, Decision A
     });
 
     expect(pack.sections.map((s) => s.filename)).toEqual([...BLUEPRINT_SECTION_FILENAMES]);
+    expect(pack.sections.map((s) => s.filename)).toContain('README.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('MEMORY.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('AGENTS.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('DECISIONS.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('TASKS.md');
+    expect(pack.sections.map((s) => s.filename)).toContain('TESTING.md');
     expect(pack.master_prompt_markdown).toContain(OPEN_DECISION_TAG);
     expect(pack.generation_mode).toBe('deterministic');
     expect(pack.verified_requirement_count).toBe(1);
@@ -418,7 +429,7 @@ describe('Phase 5 AI-001 & EXP-001 & SEC-LOG-001: Blueprint Compiler, Decision A
     }
     const zipped = zipSync(files, { level: 0 });
     const unzipped = unzipSync(zipped);
-    expect(Object.keys(unzipped)).toHaveLength(12);
+    expect(Object.keys(unzipped)).toHaveLength(18);
     expect(strFromU8(unzipped['docs/01-AGENT-CONTRACT.md']!)).toContain('SaaS Portal');
   });
 

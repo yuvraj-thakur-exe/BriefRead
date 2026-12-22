@@ -51,7 +51,7 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockingDecisions, setBlockingDecisions] = useState<string[]>([]);
-  const [expandedFile, setExpandedFile] = useState<string | null>('01-AGENT-CONTRACT.md');
+  const [expandedFile, setExpandedFile] = useState<string | null>('README.md');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const handleGenerate = async () => {
@@ -134,23 +134,32 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
 
   const handleDownloadZip = () => {
     if (!pack) return;
+    const rootDocs = new Set([
+      'README.md',
+      'MEMORY.md',
+      'AGENTS.md',
+      'DECISIONS.md',
+      'TASKS.md',
+      'TESTING.md',
+    ]);
     const files: Record<string, Uint8Array> = {
       'MASTER_IDE_PROMPT.md': strToU8(pack.master_prompt_markdown),
-      'README.md': strToU8(
+      '.env.example': strToU8(
         [
-          `# ${pack.project_title} — BriefReady Pre-Requirement Pack`,
+          '# Placeholder environment template — never commit real secrets or API keys',
+          'APP_ENV=development',
+          'PORT=3000',
+          '# Populate provider/database credentials chosen in DECISIONS.md',
+          '# DATABASE_URL=',
+          '# AI_API_KEY=',
+          '# AUTH_SECRET=',
           '',
-          `- Gate Verdict: ${pack.gate_verdict.toUpperCase()}`,
-          `- Verified Requirements: ${pack.verified_requirement_count}`,
-          `- Open Decisions Remaining: ${pack.open_decision_count}`,
-          `- Request ID: ${pack.request_id}`,
-          '',
-          'Paste MASTER_IDE_PROMPT.md or docs/01..11 directly into your IDE coding agent.',
         ].join('\n')
       ),
     };
     for (const sec of pack.sections) {
-      files[`docs/${sec.filename}`] = strToU8(sec.content);
+      const targetPath = rootDocs.has(sec.filename) ? sec.filename : `docs/${sec.filename}`;
+      files[targetPath] = strToU8(sec.content);
     }
 
     const zipped = zipSync(files, { level: 0 });
@@ -183,7 +192,7 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
             </h1>
           </div>
           <p className="mt-1 text-sm" style={{ color: 'var(--color-muted)' }}>
-            Compile verified scope into a formal 11-section PRD, architecture, workflow, API, database, rate-limit, and deployment pack ready for any coding agent.
+            Compile verified scope into a formal 17-file repository starter pack — including README.md, MEMORY.md, AGENTS.md, DECISIONS.md, TASKS.md, TESTING.md, .env.example, and 11 architecture specs.
           </p>
         </div>
 
@@ -195,7 +204,7 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
           style={{ background: 'var(--color-primary-solid)' }}
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {loading ? 'Compiling 11-Section Blueprint...' : pack ? 'Regenerate Blueprint Pack' : 'Generate IDE Blueprint Pack'}
+          {loading ? 'Compiling 17-File Blueprint...' : pack ? 'Regenerate Blueprint Pack' : 'Generate IDE Blueprint Pack'}
         </button>
       </div>
 
@@ -382,7 +391,7 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
           >
             <div className="space-y-0.5 text-xs">
               <p className="font-semibold" style={{ color: 'var(--color-ink)' }}>
-                11-Section Blueprint Ready ({pack.generation_mode === 'ai' ? 'AI Compiled' : 'Deterministic Compiler'})
+                17-File Blueprint Pack Ready ({pack.generation_mode === 'ai' ? 'AI Compiled' : 'Deterministic Compiler'})
               </p>
               <p className="font-mono text-[11px]" style={{ color: 'var(--color-muted)' }}>
                 Request: {pack.request_id} · {pack.provider_metadata.model} · {pack.provider_metadata.duration_ms}ms
@@ -430,7 +439,7 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
                 style={{ background: '#f1f3f5' }}
               >
                 <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                Download 11-File Pack (.zip)
+                Download Starter Pack (.zip)
               </button>
             </div>
           </div>
@@ -453,7 +462,7 @@ export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps)
             </div>
           )}
 
-          {/* 11-Section Interactive Accordion */}
+          {/* 17-File Starter Pack Interactive Accordion */}
           <div className="space-y-2">
             {pack.sections.map((section) => {
               const isOpen = expandedFile === section.filename;

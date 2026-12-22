@@ -1,12 +1,12 @@
 {
   "projects": {
-    "default": "entrancearena"
+    "default": "briefready-6356c"
   },
   "targets": {
-    "entrancearena": {
+    "briefready-6356c": {
       "hosting": {
         "briefready": [
-          "briefready-unitycode"
+          "briefready-unitycodes"
         ]
       }
     }

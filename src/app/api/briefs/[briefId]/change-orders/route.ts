@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
 import { analyzeChangeOrder } from '@/lib/ai/change-order-service';
-import { buildErrorResponse, createRequestId } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
+  guardRateLimit,
+  readBoundedJsonBody,
+  resolveIdempotencyKey,
+  resolveRequestId,
+} from '@/lib/http/guard';
 import { CreateChangeOrderRequestSchema, UUIDSchema } from '@/lib/schemas/persistence';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 import { getPersistenceService } from '@/services/persistence.service';
 
 export const runtime = 'nodejs';
@@ -14,46 +22,16 @@ export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-function errorResponse(request: Request, requestId: string, error: unknown) {
-  if (error instanceof BriefReadyError) {
-    return withCors(
-      request,
-      NextResponse.json(
-        {
-          ...buildErrorResponse(error, requestId),
-          ...(error.latestVersion !== undefined ? { latest_version: error.latestVersion } : {}),
-          ...(error.details?.blocking_workspaces !== undefined
-            ? { blocking_workspaces: error.details.blocking_workspaces }
-            : {}),
-        },
-        { status: error.status }
-      )
-    );
-  }
-  return withCors(
-    request,
-    NextResponse.json(
-      buildErrorResponse(
-        new BriefReadyError({
-          code: 'INTERNAL_ERROR',
-          message: 'Change-order request failed unexpectedly.',
-          status: 500,
-          retryable: false,
-        }),
-        requestId
-      ),
-      { status: 500 }
-    )
-  );
-}
-
 export async function GET(
   request: Request,
   context: { params: Promise<{ briefId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'read', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const { briefId } = await context.params;
     const url = new URL(request.url);
     const workspaceIdRaw = url.searchParams.get('workspace_id');
@@ -77,9 +55,19 @@ export async function GET(
       briefId,
       { limit: Number.isFinite(limit) ? limit : undefined, cursor }
     );
-    return withCors(request, NextResponse.json(result, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(result, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Change-order request failed unexpectedly.'
+    );
   }
 }
 
@@ -87,22 +75,15 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ briefId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
-    const { briefId } = await context.params;
+    const rl = await guardRateLimit({ request, requestId, tier: 'write', userId: user.id });
+    if (!rl.ok) return rl.response;
+    await ensureCmsKeysHydrated();
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      throw new BriefReadyError({
-        code: 'INVALID_REQUEST',
-        message: 'Request body must be valid JSON.',
-        status: 400,
-        retryable: false,
-      });
-    }
+    const { briefId } = await context.params;
+    const body = await readBoundedJsonBody(request, 1024 * 1024);
 
     const parsed = CreateChangeOrderRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -139,7 +120,7 @@ export async function POST(
       });
     }
 
-    const idempotencyKey = request.headers.get('idempotency-key') ?? undefined;
+    const idempotencyKey = resolveIdempotencyKey(request);
     const result = await service.createChangeOrder(
       user,
       briefId,
@@ -148,11 +129,18 @@ export async function POST(
       computedAnalysis
     );
 
-    return withCors(
+    return applyStandardSecurityAndTraceHeaders(
       request,
-      NextResponse.json(result, { status: result.created ? 201 : 200 })
+      NextResponse.json(result, { status: result.created ? 201 : 200 }),
+      requestId,
+      rl.rateLimit.headers
     );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Change-order request failed unexpectedly.'
+    );
   }
 }

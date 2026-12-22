@@ -9,6 +9,10 @@ import {
   type ApiErrorResponse,
   type BriefResponse,
 } from '@/lib/schemas/brief';
+import {
+  buildDefaultScopeExclusions,
+  buildDraftBoundaryClauses,
+} from '@/lib/domain/scope-boundaries';
 import { verifyExtractionOutput } from '@/lib/domain/quote-verifier';
 import { BriefReadyError, type MediaAttachment } from '@/lib/ai/types';
 import {
@@ -21,7 +25,13 @@ import {
 import { normalizeRawModelOutput } from '@/lib/ai/response-normalizer';
 import { routeStructuredGeneration, type RouterOptions } from '@/lib/ai/router';
 import { logOperationalEvent } from '@/lib/ai/logger';
-import { evaluateDecision2 } from '@/lib/ai/decision-gate';
+import {
+  auditExtractedClaimsWithDecision2,
+  evaluateDecision2,
+  resolveDecisionThresholds,
+  type DecisionClientFactory,
+} from '@/lib/ai/decision-gate';
+import { runLocalPrecheck } from '@/lib/domain/precheck';
 
 export function createRequestId(): string {
   return `req_${crypto.randomBytes(6).toString('hex')}`;
@@ -48,6 +58,8 @@ export interface ExecuteExtractionOptions {
   attachments?: MediaAttachment[];
   /** Disable repair retry only if explicitly requested by a test. */
   maxRepairAttempts?: number;
+  /** Optional Decisions API test double factory (never used in production routes). */
+  decisionClientFactory?: DecisionClientFactory;
 }
 
 function tryParseAndValidate(rawText: string) {
@@ -116,13 +128,32 @@ export async function executeExtraction(
   }
 
   const { original_request: originalRequest, options: reqOptions } = parsedRequest.data;
-  const userPrompt = buildExtractionUserPrompt(originalRequest, reqOptions?.project_context);
-  const runDecision2 = !options.routerOptions?.providers?.fake;
+  const deterministicPrecheck = runLocalPrecheck(originalRequest);
+  const userPrompt = buildExtractionUserPrompt(
+    originalRequest,
+    reqOptions?.project_context,
+    {
+      project_type_hint: deterministicPrecheck.project_type_hint,
+      has_clear_budget: deterministicPrecheck.has_clear_budget,
+      has_hard_deadline: deterministicPrecheck.has_hard_deadline,
+      has_target_audience: deterministicPrecheck.has_target_audience,
+      has_deliverables: deterministicPrecheck.has_deliverables,
+      matched_vague_terms: deterministicPrecheck.matched_terms.slice(0, 12),
+      missing_category_hints: deterministicPrecheck.missing_category_hints,
+    }
+  );
+  const runDecision2 =
+    Boolean(options.decisionClientFactory) || !options.routerOptions?.providers?.fake;
   const maxRepairAttempts = options.maxRepairAttempts ?? 1;
 
   let decision2Signals = null;
   const decisionPromise = runDecision2
-    ? evaluateDecision2(originalRequest, { timeoutMs: 8_000, signal: options.signal })
+    ? evaluateDecision2(originalRequest, {
+        timeoutMs: 8_000,
+        signal: options.signal,
+        attachments: options.attachments,
+        clientFactory: options.decisionClientFactory,
+      })
     : Promise.resolve(null);
 
   let routed;
@@ -130,12 +161,13 @@ export async function executeExtraction(
   let totalAttempts = 0;
   let totalDurationMs = 0;
   let lastStage: 'json_parse' | 'schema_validation' = 'json_parse';
+  let lastDiagnostic = 'json_parse';
 
   for (let repairIdx = 0; repairIdx <= maxRepairAttempts; repairIdx += 1) {
     const promptForAttempt =
       repairIdx === 0
         ? userPrompt
-        : buildRepairUserPrompt(originalRequest, lastStage);
+        : buildRepairUserPrompt(originalRequest, `${lastStage}: ${lastDiagnostic}`);
 
     try {
       routed = await routeStructuredGeneration(
@@ -180,6 +212,7 @@ export async function executeExtraction(
     }
 
     lastStage = attemptCheck.stage;
+    lastDiagnostic = attemptCheck.diagnostic.slice(0, 120);
     logOperationalEvent('warn', {
       event:
         attemptCheck.stage === 'json_parse'
@@ -196,6 +229,19 @@ export async function executeExtraction(
 
   decision2Signals = await decisionPromise;
 
+  if (decision2Signals?.prompt_feedback?.blocked) {
+    throw new BriefReadyError({
+      code: 'SAFETY_BLOCKED',
+      message:
+        'Input was blocked by safety filters before extraction. Remove prohibited content and retry.',
+      status: 422,
+      retryable: false,
+      details: {
+        block_reason: decision2Signals.prompt_feedback.block_reason ?? 'SAFETY',
+      },
+    });
+  }
+
   if (!validatedData || !routed) {
     throw new BriefReadyError({
       code: 'MODEL_OUTPUT_INVALID',
@@ -210,6 +256,122 @@ export async function executeExtraction(
 
   const verified = verifyExtractionOutput(originalRequest, validatedData);
 
+  // Second-pass single-call Decisions API semantic entailment auditor (0 output tokens!).
+  // Addresses AGENTS.md rule: substring matching proves a quote exists, NOT full entailment.
+  let finalConfirmed = verified.confirmed_items;
+  let finalUnclear = verified.unclear_items;
+  let finalDod = verified.definition_of_done;
+  const finalWarnings = [...verified.validation_warnings];
+
+  const entailmentAudit =
+    runDecision2 && (finalConfirmed.length > 0 || finalDod.length > 0)
+      ? await auditExtractedClaimsWithDecision2({
+          originalRequest,
+          confirmedItems: finalConfirmed,
+          definitionOfDone: finalDod,
+          timeoutMs: 6_500,
+          signal: options.signal,
+          clientFactory: options.decisionClientFactory,
+        })
+      : null;
+
+  if (entailmentAudit) {
+    const flaggedSet = new Set([
+      ...entailmentAudit.flaggedItemIds,
+      ...entailmentAudit.overbroadItemIds,
+    ]);
+    const downgradedIds: string[] = [];
+    const seenUnclear = new Set(finalUnclear.map((u) => u.id));
+    const keptConfirmed = [];
+
+    for (const item of finalConfirmed) {
+      if (!flaggedSet.has(item.id)) {
+        keptConfirmed.push(item);
+        continue;
+      }
+
+      const isUnentailed = entailmentAudit.flaggedItemIds.includes(item.id);
+      const score = entailmentAudit.itemScores[item.id];
+      const baseId = `se_${item.id}`;
+      const newId = seenUnclear.has(baseId) ? `${baseId}_${finalUnclear.length + 1}` : baseId;
+      seenUnclear.add(newId);
+      downgradedIds.push(item.id);
+
+      finalUnclear = [
+        ...finalUnclear,
+        {
+          id: newId,
+          term: item.detail.slice(0, 120),
+          reason: isUnentailed
+            ? `Downgraded by semantic boundary audit (entailment P=${Math.round(
+                (score?.p_entailed ?? 0) * 100
+              )}%). Detail asserted scope broader than its verbatim quote.`
+            : `Downgraded by semantic boundary audit (subjective wording P=${Math.round(
+                (score?.p_overbroad ?? 0) * 100
+              )}%). Clarify measurable criteria before confirming.`,
+          source_quote: item.source_quote,
+          span: item.span,
+          downgraded_from_confirmed: true,
+        },
+      ];
+
+      finalWarnings.push({
+        item_id: item.id,
+        original_section: 'confirmed_items',
+        action: 'downgraded_to_unclear',
+        code: 'SEMANTIC_OVERREACH',
+        message: isUnentailed
+          ? `Confirmed item "${item.id}" was downgraded because the Decisions API entailment audit flagged unstated assumptions beyond its cited quote.`
+          : `Confirmed item "${item.id}" was downgraded because it contains subjective/unmeasurable language.`,
+      });
+    }
+
+    const survivingConfirmedIds = new Set(keptConfirmed.map((c) => c.id));
+    const dodFlaggedSet = new Set(entailmentAudit.dodFlaggedIds);
+    const keptDod = [];
+
+    for (const dod of finalDod) {
+      const validRefs = dod.derived_from_item_ids.filter((id) => survivingConfirmedIds.has(id));
+      if (validRefs.length === 0) {
+        finalWarnings.push({
+          item_id: dod.id,
+          original_section: 'definition_of_done',
+          action: 'rejected',
+          code: 'INVALID_DOD_REF',
+          message: `DoD item "${dod.id}" was removed because its referenced confirmed items were downgraded during semantic verification.`,
+        });
+        continue;
+      }
+      if (dodFlaggedSet.has(dod.id)) {
+        finalWarnings.push({
+          item_id: dod.id,
+          original_section: 'definition_of_done',
+          action: 'rejected',
+          code: 'UNSUPPORTED_DOD',
+          message: `DoD item "${dod.id}" was removed because it introduced unstated metrics, dates, or deliverables beyond its referenced confirmed items.`,
+        });
+        continue;
+      }
+      keptDod.push({ ...dod, derived_from_item_ids: validRefs });
+    }
+
+    finalConfirmed = keptConfirmed;
+    finalDod = keptDod;
+
+    if (decision2Signals) {
+      decision2Signals = {
+        ...decision2Signals,
+        claim_entailment: {
+          evaluated_count: entailmentAudit.evaluatedCount,
+          flagged_item_ids: entailmentAudit.flaggedItemIds,
+          downgraded_item_ids: downgradedIds,
+          dod_flagged_ids: entailmentAudit.dodFlaggedIds,
+          duration_ms: entailmentAudit.durationMs,
+        },
+      };
+    }
+  }
+
   const decisionGate = {
     ...validatedData.decision_gate,
     is_scope_creep_request: reqOptions?.baseline_brief_id
@@ -217,17 +379,40 @@ export async function executeExtraction(
       : false,
   };
 
+  const thresholds = resolveDecisionThresholds(decision2Signals?.model);
   const riskAlerts = [...validatedData.risk_alerts];
-  if (decision2Signals && decision2Signals.p_prompt_injection >= 0.7) {
+  if (decision2Signals && decision2Signals.p_prompt_injection >= thresholds.prompt_injection_block) {
     riskAlerts.unshift({
       id: 'r_decision2_injection',
       title: 'Possible prompt-injection content detected',
       severity: 'high',
-      reason: `gemini-decision-2 flagged elevated instruction-override risk (P=${Math.round(
+      reason: `Decisions API flagged elevated instruction-override risk (P=${Math.round(
         decision2Signals.p_prompt_injection * 100
-      )}%). All client text was treated as untrusted data.`,
+      )}%). All client text was treated strictly as untrusted data.`,
     });
   }
+  if (
+    decision2Signals?.ambiguity_score?.is_bimodal ||
+    decision2Signals?.quote_readiness_score?.is_bimodal ||
+    decision2Signals?.scope_risk_score?.is_bimodal
+  ) {
+    riskAlerts.push({
+      id: 'r_decision2_bimodal',
+      title: 'Mixed / polarized clarity signals detected',
+      severity: 'medium',
+      reason:
+        'Rubric probability mass split across distant levels. Review individual sections manually instead of relying on an average score.',
+    });
+  }
+
+  const defaultExclusions = buildDefaultScopeExclusions(
+    decisionGate.project_type,
+    finalConfirmed.filter((c) => c.verified && !c.dismissed).map((c) => c.detail)
+  );
+  const draftBoundaryClauses = buildDraftBoundaryClauses({
+    confirmed_items: finalConfirmed,
+    exclusions: defaultExclusions,
+  });
 
   const response: BriefResponse = {
     schema_version: SCHEMA_VERSION,
@@ -235,17 +420,19 @@ export async function executeExtraction(
     original_request: originalRequest,
     decision_gate: decisionGate,
     ...(decision2Signals ? { decision_2_signals: decision2Signals } : {}),
-    confirmed_items: verified.confirmed_items,
-    unclear_items: verified.unclear_items,
+    confirmed_items: finalConfirmed,
+    unclear_items: finalUnclear,
     missing_decisions: validatedData.missing_decisions.map((m) => ({
       ...m,
       status: 'To be confirmed' as const,
     })),
-    definition_of_done: verified.definition_of_done,
+    definition_of_done: finalDod,
     client_questions: validatedData.client_questions,
     risk_alerts: riskAlerts,
     conflicts: validatedData.conflicts,
-    validation_warnings: verified.validation_warnings,
+    exclusions: defaultExclusions,
+    boundary_clauses: draftBoundaryClauses,
+    validation_warnings: finalWarnings,
     provider_metadata: {
       provider: routed.provider,
       model: routed.model,
@@ -274,10 +461,10 @@ export async function executeExtraction(
     duration_ms: totalDurationMs,
     attempts: totalAttempts,
     schema_valid: true,
-    confirmed_count: verified.confirmed_items.length,
-    unclear_count: verified.unclear_items.length,
+    confirmed_count: finalConfirmed.length,
+    unclear_count: finalUnclear.length,
     missing_count: response.missing_decisions.length,
-    validation_warning_count: verified.validation_warnings.length,
+    validation_warning_count: finalWarnings.length,
   });
 
   return finalCheck.data;

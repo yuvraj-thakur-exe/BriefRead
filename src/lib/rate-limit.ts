@@ -77,6 +77,32 @@ const ephemeralBlockCache = new Map<string, number>();
 
 // In-memory sliding-window log for local/test fallback when Upstash is unconfigured or times out
 const memoryWindows = new Map<string, number[]>();
+const MAX_MEMORY_BUCKETS = 5_000;
+
+function pruneMemoryCaches(nowMs: number): void {
+  if (memoryWindows.size > MAX_MEMORY_BUCKETS) {
+    for (const [k, list] of memoryWindows.entries()) {
+      const latest = list[list.length - 1] ?? 0;
+      if (nowMs - latest > 86_400_000) {
+        memoryWindows.delete(k);
+      }
+    }
+    if (memoryWindows.size > MAX_MEMORY_BUCKETS) {
+      const overflow = memoryWindows.size - MAX_MEMORY_BUCKETS;
+      let removed = 0;
+      for (const k of memoryWindows.keys()) {
+        memoryWindows.delete(k);
+        removed += 1;
+        if (removed >= overflow) break;
+      }
+    }
+  }
+  if (ephemeralBlockCache.size > MAX_MEMORY_BUCKETS) {
+    for (const [k, expiresAt] of ephemeralBlockCache.entries()) {
+      if (expiresAt <= nowMs) ephemeralBlockCache.delete(k);
+    }
+  }
+}
 
 export function resetRateLimiterForTests(): void {
   ephemeralBlockCache.clear();
@@ -139,6 +165,7 @@ function checkMemoryWindow(
   policy: TierLimitPolicy,
   nowMs: number
 ): { allowed: boolean; remaining: number; resetAtMs: number } {
+  pruneMemoryCaches(nowMs);
   const cutoff = nowMs - policy.windowMs;
   const existing = (memoryWindows.get(bucketKey) ?? []).filter((ts) => ts > cutoff);
   if (existing.length >= policy.limit) {

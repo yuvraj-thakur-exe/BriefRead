@@ -133,6 +133,8 @@ export function ClientQuestionsList({
 
         <div className="flex items-center gap-2 no-print">
           <select
+            id="client-questions-format"
+            name="client_questions_format"
             aria-label="Questionnaire copy format"
             value={messageFormat}
             onChange={(e) => setMessageFormat(e.target.value as 'short' | 'standard' | 'detailed')}
@@ -194,6 +196,8 @@ export function ClientQuestionsList({
           style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
         >
           <input
+            id="client-question-new-text"
+            name="client_question_new_text"
             type="text"
             value={newQ}
             onChange={(e) => setNewQ(e.target.value)}
@@ -208,6 +212,8 @@ export function ClientQuestionsList({
           />
           <div className="flex gap-2">
             <select
+              id="client-question-new-priority"
+              name="client_question_new_priority"
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as QuestionPriority)}
               aria-label="Question priority"
@@ -223,6 +229,8 @@ export function ClientQuestionsList({
               <option value="low">P2 · Low</option>
             </select>
             <input
+              id="client-question-new-reason"
+              name="client_question_new_reason"
               type="text"
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}

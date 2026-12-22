@@ -2,11 +2,15 @@ import { NextResponse } from 'next/server';
 import { ExtractRequestSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { runLocalDecide } from '@/lib/domain/precheck';
 import { evaluateDecision2 } from '@/lib/ai/decision-gate';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
+import { corsPreflightResponse } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
+  readBoundedJsonBody,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
 
 export const runtime = 'nodejs';
@@ -17,26 +21,28 @@ export async function OPTIONS(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
-  const rl = await guardRateLimit({ request, requestId, tier: 'ai_decision' });
+  let userId: string | null = null;
+  try {
+    const user = await tryResolveAuthenticatedUser(request);
+    userId = user?.id ?? null;
+  } catch (error) {
+    return buildApiErrorResponse(request, requestId, error, 'Authentication failed.');
+  }
+
+  const rl = await guardRateLimit({ request, requestId, tier: 'ai_decision', userId });
   if (!rl.ok) return rl.response;
+  await ensureCmsKeysHydrated();
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return withCors(
+    body = await readBoundedJsonBody(request);
+  } catch (error) {
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(
-        {
-          error: {
-            code: 'INVALID_REQUEST',
-            message: 'Request body must be valid JSON.',
-            retryable: false,
-            request_id: requestId,
-          },
-        },
-        { status: 400 }
-      )
+      requestId,
+      error,
+      'Request body must be valid JSON.',
+      rl.rateLimit.headers
     );
   }
 
@@ -47,7 +53,7 @@ export async function POST(request: Request) {
     typeof (body as { original_request?: unknown }).original_request === 'string' &&
     (body as { original_request: string }).original_request.length > MAX_REQUEST_CHARS
   ) {
-    return withCors(
+    return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json(
         {
@@ -59,13 +65,15 @@ export async function POST(request: Request) {
           },
         },
         { status: 413 }
-      )
+      ),
+      requestId,
+      rl.rateLimit.headers
     );
   }
 
   const parsed = ExtractRequestSchema.safeParse(body);
   if (!parsed.success) {
-    return withCors(
+    return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json(
         {
@@ -77,7 +85,9 @@ export async function POST(request: Request) {
           },
         },
         { status: 400 }
-      )
+      ),
+      requestId,
+      rl.rateLimit.headers
     );
   }
 

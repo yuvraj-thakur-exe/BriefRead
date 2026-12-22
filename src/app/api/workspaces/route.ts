@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse, createRequestId } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser } from '@/lib/auth/request-auth';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
+  guardRateLimit,
+  readBoundedJsonBody,
+  resolveRequestId,
+} from '@/lib/http/guard';
 import { getPersistenceService } from '@/services/persistence.service';
 
 export const runtime = 'nodejs';
@@ -17,57 +23,38 @@ export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-function errorResponse(request: Request, requestId: string, error: unknown) {
-  if (error instanceof BriefReadyError) {
-    return withCors(
-      request,
-      NextResponse.json(buildErrorResponse(error, requestId), { status: error.status })
-    );
-  }
-  return withCors(
-    request,
-    NextResponse.json(
-      buildErrorResponse(
-        new BriefReadyError({
-          code: 'INTERNAL_ERROR',
-          message: 'Workspace operation failed unexpectedly.',
-          status: 500,
-          retryable: false,
-        }),
-        requestId
-      ),
-      { status: 500 }
-    )
-  );
-}
-
 export async function GET(request: Request) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'read', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const result = await getPersistenceService().bootstrapUserWorkspaces(user);
-    return withCors(request, NextResponse.json(result, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(result, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Workspace operation failed unexpectedly.'
+    );
   }
 }
 
 export async function POST(request: Request) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      throw new BriefReadyError({
-        code: 'INVALID_REQUEST',
-        message: 'Request body must be valid JSON.',
-        status: 400,
-        retryable: false,
-      });
-    }
+    const rl = await guardRateLimit({ request, requestId, tier: 'write', userId: user.id });
+    if (!rl.ok) return rl.response;
 
+    const body = await readBoundedJsonBody(request, 64 * 1024);
     const parsed = CreateWorkspaceBodySchema.safeParse(body);
     if (!parsed.success) {
       throw new BriefReadyError({
@@ -79,8 +66,18 @@ export async function POST(request: Request) {
     }
 
     const workspace = await getPersistenceService().createTeamWorkspace(user, parsed.data.name);
-    return withCors(request, NextResponse.json({ workspace }, { status: 201 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json({ workspace }, { status: 201 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Workspace operation failed unexpectedly.'
+    );
   }
 }

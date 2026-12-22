@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   FileCheck2,
   Plus,
   Split,
+  GitBranch,
   FileSearch,
   ListChecks,
   MessageSquareText,
@@ -37,7 +39,9 @@ import {
   FileCode2,
   Search,
   Menu,
+  KeyRound,
 } from 'lucide-react';
+import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { computeCacheKey } from '@/lib/domain/normalize';
 import {
@@ -61,7 +65,9 @@ import { ResearchView } from '@/components/ResearchView';
 import { TaskPlanView } from '@/components/TaskPlanView';
 import { ChangeOrderView } from '@/components/ChangeOrderView';
 import { AgentPromptView } from '@/components/AgentPromptView';
+import { AnalyzingStudioView, type StudioTab } from '@/components/AnalyzingStudioView';
 import { BriefSummary } from '@/components/BriefSummary';
+import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
 import { SourceViewer } from '@/components/SourceViewer';
 import { ValidationNotice } from '@/components/ValidationNotice';
 import {
@@ -167,6 +173,9 @@ export function Workspace() {
   const [selectedProvider, setSelectedProvider] = useState<
     'default' | 'gemini' | 'openrouter' | 'groq'
   >('default');
+  const [studioShellOpen, setStudioShellOpen] = useState(false);
+  const [studioInitialTab, setStudioInitialTab] = useState<StudioTab>('preview');
+  const [clientIdLabel, setClientIdLabel] = useState('');
   const [attachments, setAttachments] = useState<File[]>([]);
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
@@ -204,6 +213,7 @@ export function Workspace() {
   const canLockBaseline = activeBriefId
     ? RBAC_PERMISSION_MATRIX[activeRole].canLockBaseline
     : true;
+  const isOwnerCms = sessionStatus === 'authenticated' && isCmsOwnerEmail(user?.email);
   const canDeleteSavedBriefs =
     sessionStatus === 'authenticated' &&
     Boolean(activeWorkspace && RBAC_PERMISSION_MATRIX[activeWorkspace.role].canUnlockOrDeleteBrief);
@@ -237,10 +247,11 @@ export function Workspace() {
     setInlineNotice(`Loaded sample: ${sample.label}. Click Analyze or press Ctrl+Enter.`);
   };
 
-  const handleAnalyze = async () => {
+  const handleAnalyze = async (overrideRequestText?: string) => {
+    const activeRequestText = overrideRequestText ?? sourceDraft;
     setInlineNotice(null);
 
-    if (precheck.is_empty && attachments.length === 0) {
+    if (!overrideRequestText && precheck.is_empty && attachments.length === 0) {
       setError({
         code: 'INVALID_REQUEST',
         message: 'Please paste a client project request or attach at least one file before analyzing.',
@@ -249,7 +260,7 @@ export function Workspace() {
       return;
     }
 
-    if (precheck.is_too_long) {
+    if (activeRequestText.length > 20000) {
       setError({
         code: 'REQUEST_TOO_LARGE',
         message: 'This request exceeds the 20,000 character limit. Please shorten it first.',
@@ -261,7 +272,7 @@ export function Workspace() {
     const canUseCache = attachments.length === 0;
     const cacheKey = canUseCache
       ? await computeCacheKey({
-          originalRequest: sourceDraft,
+          originalRequest: activeRequestText,
           schemaVersion: SCHEMA_VERSION,
           promptVersion: PROMPT_VERSION,
           provider: selectedProvider,
@@ -274,6 +285,8 @@ export function Workspace() {
       if (cached) {
         loadBriefResult(cached, cacheKey, true);
         setActiveView('brief');
+        setStudioInitialTab('preview');
+        setStudioShellOpen(true);
         setInlineNotice('Loaded identical request from session cache.');
         return;
       }
@@ -284,13 +297,15 @@ export function Workspace() {
     abortRef.current = controller;
 
     setAnalyzing(true);
+    setStudioInitialTab('preview');
+    setStudioShellOpen(true);
     setError(null);
 
     try {
       let response: Response;
       if (attachments.length > 0) {
         const formData = new FormData();
-        formData.append('original_request', sourceDraft);
+        formData.append('original_request', activeRequestText);
         if (selectedProvider !== 'default') {
           formData.append('preferred_provider', selectedProvider);
         }
@@ -308,7 +323,7 @@ export function Workspace() {
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
-            original_request: sourceDraft,
+            original_request: activeRequestText,
             ...(selectedProvider !== 'default'
               ? { options: { preferred_provider: selectedProvider } }
               : {}),
@@ -455,7 +470,7 @@ export function Workspace() {
           id: 'blueprint',
           label: 'IDE Blueprint',
           icon: FileCode2,
-          badge: '11 Docs',
+          badge: '17 Docs',
         },
         {
           id: 'history',
@@ -496,6 +511,82 @@ export function Workspace() {
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
+      {/* Full-Screen Interactive AI Studio Split Workspace */}
+      {(isAnalyzing || studioShellOpen) && (
+        <AnalyzingStudioView
+          key={`studio-${studioInitialTab}-${brief?.request_id ?? 'pending'}`}
+          requestText={brief?.original_request ?? sourceDraft}
+          providerLabel={
+            selectedProvider === 'default'
+              ? 'Gemini'
+              : selectedProvider === 'gemini'
+                ? 'Gemini'
+                : selectedProvider === 'openrouter'
+                  ? 'OpenRouter'
+                  : 'Groq'
+          }
+          isAnalyzing={isAnalyzing}
+          brief={isAnalyzing ? null : brief}
+          errorMessage={errorState?.message ?? null}
+          initialTab={isAnalyzing ? 'preview' : studioInitialTab}
+          workspace={{
+            lockedBaseline,
+            lockedBaselineAt,
+            auditLog,
+            gateEvents,
+            isLoadingGateEvents,
+            selectedProvider,
+            isReadOnly,
+            canLockBaseline,
+            hasHumanEdits,
+            cacheHitNotice,
+            storageMode,
+            activeBriefId,
+            activeBriefVersion,
+            isOwnerCms,
+            clientIdLabel,
+            onClientIdChange: setClientIdLabel,
+            onLockBaseline: handleLockBaseline,
+            onUnlockBaseline: handleUnlockBaseline,
+            onUpdateConfirmed: updateConfirmedItem,
+            onToggleDismissConfirmed: toggleDismissConfirmed,
+            onReclassifyConfirmed: reclassifyConfirmedToUnclear,
+            onUpdateUnclear: updateUnclearItem,
+            onToggleDismissUnclear: toggleDismissUnclear,
+            onPromoteUnclear: reclassifyUnclearToConfirmed,
+            onUpdateMissing: updateMissingDecision,
+            onToggleDismissMissing: toggleDismissMissing,
+            onAddMissing: addMissingDecision,
+            onToggleDodChecked: toggleDodChecked,
+            onUpdateDodText: updateDodText,
+            onToggleDismissDod: toggleDismissDod,
+            onUpdateQuestion: updateQuestion,
+            onToggleDismissQuestion: toggleDismissQuestion,
+            onAddQuestion: addClientQuestion,
+          }}
+          onCancel={() => abortRef.current?.abort()}
+          onBackToStart={() => {
+            setStudioShellOpen(false);
+            setActiveView('home');
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenFullBrief={() => {
+            setStudioShellOpen(false);
+            setActiveView('brief');
+          }}
+          onRemix={(text) => {
+            setSourceDraft(text);
+            setStudioShellOpen(false);
+            setActiveView('home');
+          }}
+          onSubmitFollowup={(msg) => {
+            const base = (brief?.original_request ?? sourceDraft).trim();
+            const combined = `${base}\n\nFollow-up note: ${msg}`;
+            setSourceDraft(combined);
+            void handleAnalyze(combined);
+          }}
+        />
+      )}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/60 lg:hidden no-print"
@@ -633,7 +724,22 @@ export function Workspace() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setActiveView(item.id)}
+                      onClick={() => {
+                        setActiveView(item.id);
+                        if (
+                          brief &&
+                          (item.id === 'brief' ||
+                            item.id === 'plan' ||
+                            item.id === 'dod' ||
+                            item.id === 'questions' ||
+                            item.id === 'change_order' ||
+                            item.id === 'blueprint' ||
+                            item.id === 'history')
+                        ) {
+                          setStudioInitialTab(item.id as StudioTab);
+                          setStudioShellOpen(true);
+                        }
+                      }}
                       title={!sidebarOpen ? item.label : undefined}
                       className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors ${
                         sidebarOpen ? 'justify-between' : 'justify-center'
@@ -661,6 +767,77 @@ export function Workspace() {
               </div>
             </div>
           ))}
+
+          <div className="mt-4">
+            {sidebarOpen && (
+              <p
+                className="px-2 py-1 text-[12px] font-normal uppercase leading-[18px] tracking-[0.4px]"
+                style={{ color: '#575757' }}
+              >
+                UNIVERSAL V2
+              </p>
+            )}
+            <Link
+              href="/freelancer"
+              title={!sidebarOpen ? 'Freelancer Studio V2' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
+              }`}
+              style={{ color: '#8ab4f8' }}
+            >
+              <span className="flex items-center gap-2">
+                <LayoutGrid className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {sidebarOpen && <span className="truncate">Freelancer Studio</span>}
+              </span>
+              {sidebarOpen && (
+                <span className="rounded-full px-1.5 font-mono text-[10px]" style={{ color: '#8ab4f8' }}>
+                  V2
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/welcome"
+              title={!sidebarOpen ? 'Product Landing Page' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-start gap-2' : 'justify-center'
+              }`}
+              style={{ color: '#9ca3af' }}
+            >
+              <Globe className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Product Home</span>}
+            </Link>
+            <Link
+              href="/signin"
+              title={!sidebarOpen ? 'Sign In (Google / Email)' : undefined}
+              className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-start gap-2' : 'justify-center'
+              }`}
+              style={{ color: '#9ca3af' }}
+            >
+              <LogIn className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {sidebarOpen && <span className="truncate">Sign In</span>}
+            </Link>
+            {isOwnerCms && (
+              <Link
+                href="/cms"
+                title={!sidebarOpen ? 'Private API Keys CMS' : undefined}
+                className={`flex h-8 w-full items-center rounded-[12px] px-2 text-[14px] font-medium leading-[21px] transition-colors hover:bg-white/[0.04] ${
+                  sidebarOpen ? 'justify-between' : 'justify-center'
+                }`}
+                style={{ color: '#8ab4f8' }}
+              >
+                <span className="flex items-center gap-2">
+                  <KeyRound className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  {sidebarOpen && <span className="truncate">API Keys CMS</span>}
+                </span>
+                {sidebarOpen && (
+                  <span className="rounded-full px-1.5 font-mono text-[10px]" style={{ color: '#34d399' }}>
+                    Owner
+                  </span>
+                )}
+              </Link>
+            )}
+          </div>
 
           {/* Saved Briefs Section */}
           {sidebarOpen && (
@@ -691,13 +868,14 @@ export function Workspace() {
                   onClick={() =>
                     setAuthModalOpen(
                       true,
-                      'Sign in to browse saved workspace briefs and collaborate with your team.'
+                      'Sign in with Google to save briefs and collaborate with your team.'
                     )
                   }
-                  className="mx-1 mt-1 flex w-[calc(100%-8px)] items-center justify-center rounded-xl border border-dashed px-2.5 py-2 text-center text-[11px] transition-colors hover:bg-white/[0.04]"
-                  style={{ borderColor: '#333333', color: '#8c8c8c' }}
+                  className="mx-1 mt-1 flex w-[calc(100%-8px)] items-center justify-center gap-2 rounded-xl border px-2.5 py-2 text-center text-[11px] font-medium transition-colors hover:bg-white/[0.06]"
+                  style={{ borderColor: '#333333', background: '#1f1f1f', color: '#e5e7eb' }}
                 >
-                  Transient mode · Sign in to save
+                  <GoogleBrandIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>Sign in with Google</span>
                 </button>
               ) : isLoadingBriefs ? (
                 <p className="px-2 py-1 text-[11px]" style={{ color: '#787e87' }}>
@@ -786,47 +964,102 @@ export function Workspace() {
           )}
         </nav>
 
-        {/* Bottom Pinned Profile Chip + Provider Status + Utility Controls */}
+        {/* Bottom AI Studio Utility Icon Row + Account Pill */}
         <div
-          className="space-y-2.5 border-t p-3"
+          className="space-y-2.5 border-t px-3 pb-3 pt-2.5"
           style={{ borderColor: 'var(--color-border)' }}
         >
-          {/* Profile Chip */}
+          <ProviderStatus compact={!sidebarOpen} />
+
+          {/* Compact Utility Icon Row (matches Google AI Studio bottom sidebar) */}
+          <div
+            className={`flex items-center ${
+              sidebarOpen ? 'justify-between px-1' : 'flex-col justify-center gap-1'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+              title="Provider & privacy settings"
+              aria-label="Open settings"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link
+              href="/signin"
+              className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+              title="Account & Sign In"
+              aria-label="Open sign in page"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            {sidebarOpen && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (brief) setActiveView('brief');
+                    else setActiveView('home');
+                  }}
+                  className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+                  title="Jump to active brief"
+                  aria-label="Jump to active brief"
+                >
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="rounded-lg p-1.5 text-[#8c8c8c] transition-colors hover:bg-white/5 hover:text-[#fcfcfc]"
+                  title="Reset workspace"
+                  aria-label="Reset workspace"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Google AI Studio-Style Account Pill */}
           {sessionStatus === 'authenticated' && user ? (
             <div
-              className={`flex items-center gap-2 rounded-xl border p-2 ${
+              className={`flex items-center gap-2 rounded-full border px-2 py-1.5 ${
                 sidebarOpen ? 'justify-between' : 'justify-center'
               }`}
-              style={{ borderColor: '#2a2a2a', background: '#1f1f1f' }}
+              style={{ borderColor: '#2c2c2c', background: '#1f1f1f' }}
             >
               <button
                 type="button"
                 onClick={() => setTeamModalOpen(true)}
-                className="flex min-w-0 items-center gap-2 text-left"
-                title="Account & workspace settings"
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                title={user.email || 'Google Account'}
               >
                 <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-                  style={{ background: '#2b4c7e', color: '#fcfcfc' }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                  style={{ background: '#166534', color: '#ffffff' }}
                 >
-                  {userInitials}
+                  {userInitials.charAt(0).toUpperCase()}
                 </span>
                 {sidebarOpen && (
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-medium" style={{ color: '#fcfcfc' }}>
-                      {user.display_name || user.email.split('@')[0]}
+                  <>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium" style={{ color: '#e5e7eb' }}>
+                      {user.email || user.display_name}
                     </span>
-                    <span className="block text-[10px] uppercase tracking-wide" style={{ color: '#8c8c8c' }}>
-                      {activeRole}
+                    <span
+                      className="shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide"
+                      style={{ borderColor: '#3a3a3a', background: '#262626', color: '#9ca3af' }}
+                    >
+                      {workspaces.length > 0 ? activeRole : 'GOOGLE'}
                     </span>
-                  </span>
+                  </>
                 )}
               </button>
               {sidebarOpen && (
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  className="rounded-lg p-1 text-[#8c8c8c] transition-colors hover:bg-white/10 hover:text-[#fcfcfc]"
+                  className="shrink-0 rounded-full p-1 text-[#8c8c8c] transition-colors hover:bg-white/10 hover:text-[#fcfcfc]"
                   title="Sign out"
                   aria-label="Sign out"
                 >
@@ -838,49 +1071,33 @@ export function Workspace() {
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
-              className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors hover:bg-white/[0.04] ${
-                sidebarOpen ? 'justify-center' : 'justify-center p-2'
+              className={`flex w-full items-center gap-2 rounded-full border px-2 py-1.5 text-xs font-medium transition-colors hover:bg-white/[0.04] ${
+                sidebarOpen ? 'justify-between' : 'justify-center'
               }`}
-              style={{ borderColor: '#333333', background: '#1f1f1f', color: '#d4d4d4' }}
-              title="Guest Mode · Sign In"
+              style={{ borderColor: '#2e2e2e', background: '#1f1f1f', color: '#e5e7eb' }}
+              title="Sign in with Google"
             >
-              <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {sidebarOpen && <span className="truncate">Guest Mode · Sign In</span>}
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                  style={{ background: '#2a2a2a', color: '#e5e7eb' }}
+                >
+                  G
+                </span>
+                {sidebarOpen && (
+                  <span className="truncate text-xs">Sign in</span>
+                )}
+              </span>
+              {sidebarOpen && (
+                <span
+                  className="shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide"
+                  style={{ borderColor: '#3a3a3a', background: '#262626', color: '#9ca3af' }}
+                >
+                  GUEST
+                </span>
+              )}
             </button>
           )}
-
-          <ProviderStatus compact={!sidebarOpen} />
-          <div className={`flex items-center ${sidebarOpen ? 'justify-between px-1' : 'justify-center'}`}>
-            {sidebarOpen && (
-              <span className="truncate whitespace-nowrap text-[11px]" style={{ color: '#787e87' }}>
-                We Code Coders
-              </span>
-            )}
-            <div className="flex items-center gap-1">
-              {sidebarOpen && (
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="rounded-md p-1.5 transition-colors hover:bg-white/10"
-                  style={{ color: 'var(--color-muted)' }}
-                  title="Reset workspace"
-                  aria-label="Reset workspace"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="rounded-md p-1.5 transition-colors hover:bg-white/10"
-                style={{ color: 'var(--color-muted)' }}
-                title="Provider & privacy settings"
-                aria-label="Open settings"
-              >
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
         </div>
       </aside>
 
@@ -1272,6 +1489,14 @@ export function Workspace() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/briefs/${encodeURIComponent(activeBriefId ?? brief.request_id)}/decisions`}
+                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
+                      style={{ background: 'var(--color-primary-solid)' }}
+                    >
+                      <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                      Decision Gate
+                    </Link>
                     <SaveBriefPopover
                       brief={brief}
                       auditEvents={auditLog}
@@ -1385,6 +1610,8 @@ export function Workspace() {
                       <div className="flex flex-1 items-center gap-2">
                         <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />
                         <input
+                          id="evidence-filter-input"
+                          name="evidence_filter_input"
                           type="search"
                           value={evidenceFilter}
                           onChange={(e) => setEvidenceFilter(e.target.value)}
@@ -1543,6 +1770,8 @@ export function Workspace() {
                               style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)' }}
                             >
                               <input
+                                id="workspace-new-missing-field"
+                                name="workspace_new_missing_field"
                                 type="text"
                                 value={newMissingField}
                                 onChange={(e) => setNewMissingField(e.target.value)}
@@ -1556,6 +1785,8 @@ export function Workspace() {
                                 }}
                               />
                               <input
+                                id="workspace-new-missing-why"
+                                name="workspace_new_missing_why"
                                 type="text"
                                 value={newMissingWhy}
                                 onChange={(e) => setNewMissingWhy(e.target.value)}
@@ -1743,6 +1974,7 @@ export function Workspace() {
                 </label>
                 <select
                   id="settings-provider"
+                  name="settings_provider"
                   value={selectedProvider}
                   onChange={(e) =>
                     setSelectedProvider(

@@ -8,6 +8,9 @@ import {
 import { UUIDSchema } from '@/lib/schemas/persistence';
 
 export const BLUEPRINT_SECTION_FILENAMES = [
+  'README.md',
+  'MEMORY.md',
+  'AGENTS.md',
   '01-AGENT-CONTRACT.md',
   '02-PRD.md',
   '03-ARCHITECTURE.md',
@@ -19,6 +22,9 @@ export const BLUEPRINT_SECTION_FILENAMES = [
   '09-FRONTEND.md',
   '10-CLOUD-DEPLOYMENT.md',
   '11-LOGGING-SECURITY-PLAN.md',
+  'DECISIONS.md',
+  'TASKS.md',
+  'TESTING.md',
 ] as const;
 
 export type BlueprintSectionFilename = (typeof BLUEPRINT_SECTION_FILENAMES)[number];
@@ -53,6 +59,8 @@ export const GenerateBlueprintRequestSchema = z.object({
   stack: BlueprintStackOverridesSchema.default({}),
   project_title: z.string().trim().max(180).optional(),
   prefer_ai: z.boolean().default(true),
+  preferred_provider: z.enum(['gemini', 'groq', 'openrouter']).optional(),
+  allow_cloud_fallback: z.boolean().optional(),
 });
 export type GenerateBlueprintRequest = z.infer<typeof GenerateBlueprintRequestSchema>;
 
@@ -81,7 +89,7 @@ export const BlueprintPromptPackSchema = z.object({
     model: z.string().min(1),
     duration_ms: z.number().int().min(0),
   }),
-  sections: z.array(BlueprintSectionSchema).length(11),
+  sections: z.array(BlueprintSectionSchema).length(BLUEPRINT_SECTION_FILENAMES.length),
   master_prompt_markdown: z.string().min(1),
 });
 export type BlueprintPromptPack = z.infer<typeof BlueprintPromptPackSchema>;
@@ -103,6 +111,8 @@ export const DecisionApiResponseSchema = z.object({
   open_decisions: z.array(z.string()),
   precheck: DecideResponseSchema,
   decision_2_signals: DecideResponseSchema.shape.decision_2_signals.optional(),
+  recommended_action: z.enum(['proceed', 'clarify_first', 'block_safety', 'review_injection']).optional(),
+  deterministic_first_applied: z.boolean().optional(),
   duration_ms: z.number().int().min(0),
 });
 export type DecisionApiResponse = z.infer<typeof DecisionApiResponseSchema>;

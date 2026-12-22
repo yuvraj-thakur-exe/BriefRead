@@ -6,7 +6,7 @@ const ALLOWED_LOCAL_ORIGINS = new Set([
 ]);
 
 const FIREBASE_HOSTING_ORIGIN_RE =
-  /^https:\/\/(?:briefready-unitycode|entrancearena|campusstay-3ee6c)(?:--[a-z0-9-]+)?\.(?:web\.app|firebaseapp\.com)$/i;
+  /^https:\/\/(?:briefready-unitycodes|briefready-6356c)(?:--[a-z0-9-]+)?\.(?:web\.app|firebaseapp\.com)$/i;
 
 export function resolveAllowedOrigin(request: Request): string | null {
   const origin = request.headers.get('origin');
@@ -16,9 +16,12 @@ export function resolveAllowedOrigin(request: Request): string | null {
     return origin;
   }
 
-  const extra = (process.env.CORS_ALLOWED_ORIGIN ?? '').trim();
-  if (extra && origin === extra) {
-    return origin;
+  const extraRaw = (process.env.CORS_ALLOWED_ORIGIN ?? '').trim();
+  if (extraRaw) {
+    const extras = extraRaw.split(',').map((s) => s.trim()).filter(Boolean);
+    if (extras.includes(origin)) {
+      return origin;
+    }
   }
 
   return null;
@@ -31,8 +34,8 @@ export function buildCorsHeaders(request: Request): Record<string, string> {
   }
   return {
     'Access-Control-Allow-Origin': allowedOrigin,
-    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Idempotency-Key, X-Request-Id',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Idempotency-Key, X-Request-Id, X-Cms-Admin-Token',
     'Access-Control-Expose-Headers': 'X-Request-Id, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { BriefReadyError } from '@/lib/ai/types';
 import { UUIDSchema } from '@/lib/schemas/persistence';
@@ -37,7 +38,10 @@ export function getSupabaseAdminClient(): SupabaseClient {
     });
   }
 
-  const cacheKey = `${config.url}::${config.serviceRoleKey.slice(0, 8)}`;
+  // Full SHA-256 hash avoids JWT header prefix collisions (all JWTs share `eyJhbGci...`).
+  const cacheKey = createHash('sha256')
+    .update(`${config.url}::${config.serviceRoleKey}`, 'utf8')
+    .digest('hex');
   if (
     globalForSupabase.__briefreadySupabaseAdmin &&
     globalForSupabase.__briefreadySupabaseAdminKey === cacheKey
@@ -168,4 +172,26 @@ export async function verifySupabaseAccessToken(
     displayName,
     avatarUrl,
   };
+}
+
+/**
+ * Lightweight Supabase readiness check. Never leaks URLs, keys, or raw error details.
+ */
+export async function pingSupabase(
+  timeoutMs = 2_000
+): Promise<{ ok: boolean; latency_ms: number }> {
+  if (!isSupabaseServerConfigured()) return { ok: false, latency_ms: 0 };
+  const started = Date.now();
+  try {
+    const client = getSupabaseAdminClient();
+    const { error } = await Promise.race([
+      client.from('profiles').select('id', { head: true, count: 'exact' }).limit(1),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('SUPABASE_PING_TIMEOUT')), timeoutMs)
+      ),
+    ]);
+    return { ok: !error, latency_ms: Math.max(0, Date.now() - started) };
+  } catch {
+    return { ok: false, latency_ms: Math.max(0, Date.now() - started) };
+  }
 }

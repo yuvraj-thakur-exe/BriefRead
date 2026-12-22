@@ -6,6 +6,8 @@ import {
   isSupabaseBrowserConfigured,
 } from '@/lib/supabase/browser';
 import {
+  completeGoogleRedirectIfPending,
+  formatFirebaseAuthError,
   getFirebaseBrowserIdToken,
   isFirebaseBrowserConfigured,
   signInWithGoogleBrowser,
@@ -307,6 +309,16 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     set({ sessionStatus: 'loading' });
 
     if (fbConfigured && !firebaseSubscriptionCleanup) {
+      void completeGoogleRedirectIfPending().then((redirected) => {
+        if (redirected) {
+          set({ accessToken: redirected.idToken });
+          void get().bootstrapSession(
+            redirected.idToken,
+            redirected.user.displayName ?? undefined,
+            redirected.user.email ?? undefined
+          );
+        }
+      });
       firebaseSubscriptionCleanup = subscribeFirebaseAuthChanges((fbUser) => {
         if (fbUser) {
           void fbUser.getIdToken().then((idToken) => {
@@ -418,6 +430,26 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
       if (!res.ok || !payload.profile) {
         if (res.status === 503 || payload.error?.code === 'PERSISTENCE_UNAVAILABLE') {
+          if (emailFallback) {
+            set({
+              sessionStatus: 'authenticated',
+              user: {
+                id: `google_${emailFallback.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 24)}`,
+                email: emailFallback,
+                display_name: _displayName ?? emailFallback.split('@')[0] ?? 'Google User',
+              },
+              accessToken: token,
+              workspaces: [],
+              activeWorkspaceId: null,
+              storageMode: 'transient',
+              authError: null,
+              authModalOpen: false,
+              authModalReason: null,
+              persistenceNotice:
+                'Signed in with Google. Cloud workspace database is not configured yet — drafts stay transient in memory.',
+            });
+            return true;
+          }
           set({
             sessionStatus: 'guest',
             persistenceNotice:
@@ -494,10 +526,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       );
     } catch (err) {
       set({
-        authError:
-          err instanceof Error
-            ? err.message
-            : 'Google sign-in failed. Please try again.',
+        authError: formatFirebaseAuthError(err),
       });
       return false;
     }

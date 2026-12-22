@@ -38,15 +38,51 @@ Adapt duration to the official event rules once available.
 - Clear team contributions.
 - Synthetic demo requests.
 
-## Rubric gap
+## Official 100-Point Rubric Alignment Map
 
-The supplied PDFs do not include the official Unity Code scoring weights or submission rules. Do not fabricate event-specific weights. As a working applied-AI benchmark (from [Iterate AI Hackathon Judging Criteria](https://iterate.inc/blog/ai-hackathon-judging-criteria)), prioritize:
-- **35% Technical Execution** — live core flow + exception handling (missing fields, provider failover, prompt injection, 3-Decision / 5-LLM key vault).
-- **30% Evidence of Performance** — share [`EVAL_REPORT.md`](EVAL_REPORT.md) (`npm run eval:corpus`: 12/12 deterministic guardrail cases, 100% substring-verified, 100% DoD traceability, honest limitation note).
-- **20% Problem Fit** — quote-verified brief, `Not Included` exclusions, 3-tone pushback scripts, Option A/B trade-offs, and 3-format discovery questionnaire.
-- **15% Demo Clarity** — clearly separate verified facts vs `To be confirmed` vs human-controlled drafts.
+Mapped directly to the official Unity Code judging criteria listed below (**100 points per round**). Honest gaps are marked explicitly (zero fabricated metrics or tester feedback).
 
-Replace with the official Unity Code rubric when supplied.
+### Core Problem Statement Checklist (`6 / 6` Built & Live)
+
+- [x] Accept one pasted request and show its original wording alongside the review (`/` — `RequestInput`, `SourceViewer`, `Workspace`).
+- [x] Extract explicit deliverables, features, constraints, dates, and responsibilities when stated (`POST /api/extract`, `prompt.ts` v2.0).
+- [x] Label each point `Confirmed`, `Unclear`, or `Missing`, citing exact phrases (`quote-verifier.ts` + Decisions API v2.0 entailment auditor).
+- [x] Flag vague terms (`modern`, `simple`, `ASAP`) and unsettled decisions (`precheck.ts`, `decision-gate.ts`).
+- [x] Generate an editable brief and deliverables checklist strictly from confirmed details; mark unresolved fields `To be confirmed` (`RequirementCard`, `DefinitionOfDoneList`, `AuditTrail`, `export.ts`).
+- [x] Provide a short, prioritized, copyable list of client questions (`ClientQuestionsList` + `POST /api/questionnaire` 3-format API).
+
+### Round 1 — The Plan (100 Points)
+
+| Criterion | Points | Evidence in Repository |
+|---|---:|---|
+| Understanding of the problem statement | 25 | `source/BriefReady_UnityCode_Round1_Proposal.pdf`, `docs/01-product/PRD.md`, Problem Statement below. |
+| The proposed solution | 25 | Dual-pane zero-assumption brief, quote citations, DoD traceability, client questionnaire, `docs/04-workflows/CORE_WORKFLOW.md`. |
+| Technical plan | 20 | `ARCHITECTURE.md`, `docs/02-technical/SYSTEM_ARCHITECTURE.md`, `AI_MODEL_ROUTING.md`, `HYBRID_AUTH_DB_ARCHITECTURE.md`. |
+| Originality of approach | 15 | Deterministic substring quote verification + zero-output-token Decisions API entailment audit + optional 17-file IDE Blueprint. |
+| Feasibility and scope | 15 | Phased build keeping core guest workflow independent of integrations & optional studio (`docs/04-quality/PLANNED_VS_BUILT.md`). |
+| **Total** | **100** | **All Round 1 plan artifacts documented & preserved in `source/` + `docs/`.** |
+
+### Round 2 — The Build (100 Points)
+
+| Criterion | Points | Evidence in Repository & Live Build | Honest Pre-Submission Action |
+|---|---:|---|---|
+| Core workflow runs end to end | 30 | Live `https://briefready-unitycodes.web.app` + `POST https://briefread-api.vercel.app/api/extract` verified on `"Build a modern website quickly"` (`HTTP 200`, `confirmed: 1` verified, `unclear: 2`, `missing: 5`, `dod: 1`, `questions: 5`, `exclusions: 5`, `boundary_clauses: 5`). | Do one final live browser click-through (paste → edit → copy) before demo. |
+| Technical depth and reliability | 25 | `40/40` rate-limited routes, `19/19` Mongo collections wired, `21/21` Vitest suites (`122/122` tests), `EVAL_REPORT.md` (`12/12`), `e2e-smoke.mjs` live (`0` errors), Decisions API v2.0, 3-Decision / 5-LLM key rotation CMS, CSP-RO + HSTS. | Rotate chat-shared Gemini/OpenRouter keys; optionally activate cloud DB/Redis. |
+| Progress against the plan | 20 | [`PLANNED_VS_BUILT.md`](PLANNED_VS_BUILT.md) tracks every planned, bonus, backend-only, and deferred item cleanly. | Keep Wave 1 UI & optional Studio status stated honestly. |
+| The three improvements you named | 15 | [`THREE_IMPROVEMENTS.md`](THREE_IMPROVEMENTS.md) documents 3 concrete before/after improvements backed by tests & live checks. | Rehearse 1-sentence summary of each improvement. |
+| Usability so far | 10 | Live responsive QA (`1440x900` & `390x844`, `0` overflow, `0` console errors, `0` emojis). | Collect real feedback in [`USER_TESTING_LOG.md`](USER_TESTING_LOG.md). |
+| **Total** | **100** | **Repo public on `main`, live URLs active, CI verified.** | Complete real tester log & confirm teammate statements. |
+
+### Round 3 — The Finish (100 Points)
+
+| Criterion | Points | Evidence in Repository & Live Build | Honest Pre-Submission Action |
+|---|---:|---|---|
+| Completeness of the product | 25 | All 6 core MVP capabilities live + Change-Order + 17-file IDE Blueprint + Universal V2/V2.1 + Key Vault CMS + Wave 1 APIs (`/api/plan`, `/api/questionnaire{,/apply-reply}`). | Optionally wire Wave 1 APIs into Codex UI or note as API-ready. |
+| The three improvements delivered | 20 | [`THREE_IMPROVEMENTS.md`](THREE_IMPROVEMENTS.md) + `tests/decision-gate.test.ts`, `tests/backend-hardening.test.ts`, `tests/key-cms.test.ts`, `tests/eval-corpus.test.ts`. | Walk judges through live before/after examples. |
+| Reliability under normal use | 20 | [`EVAL_REPORT.md`](EVAL_REPORT.md) (`12/12`), `npm run test:e2e`, `security:scan`, bounded retries, `429` fast failover, `Idempotency-Key` `409` guard. | Load fresh 3/5 keys into `/cms`; record backup demo video. |
+| Usability and real-world fit | 20 | [`ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md`](ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md) + [`USER_TESTING_LOG.md`](USER_TESTING_LOG.md) protocol ready. | Complete **3–5 real user sessions** (never fabricate per Rule #17). |
+| Documentation and roadmap | 15 | `README.md`, `ARCHITECTURE.md`, `SECURITY.md`, `CHANGELOG.md`, [`DISCLOSURE_AND_CONTRIBUTIONS.md`](DISCLOSURE_AND_CONTRIBUTIONS.md), [`PLANNED_VS_BUILT.md`](PLANNED_VS_BUILT.md). | Each teammate signs off their own contribution row (`Rules #14–16`). |
+| **Total** | **100** | **100% mapped to official rubric & Submission Integrity rules.** | Complete manual team/testing items prior to final deadline. |
 
 ## Problem Statement
 

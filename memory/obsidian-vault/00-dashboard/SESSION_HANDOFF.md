@@ -2,9 +2,10 @@
 
 ## Live Links & Repository
 
-- **GitHub Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main`)
+- **GitHub Repository:** `https://github.com/yuvraj-thakur-exe/BriefRead` (`main` @ `56f49ef`, merged from `feat/decision-gate-universal-v2.1` @ `a7dee53`)
 - **Live Firebase Spark Hosting URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c`)
 - **Server-Side API Backend (Vercel):** `https://briefread-api.vercel.app`
+- **Official Hackathon Submission Pack (`docs/04-quality/`):** `DEMO_AND_HACKATHON.md` (official Problem Statement + 100-pt Round 1/2/3 rubric map), `THREE_IMPROVEMENTS.md`, `PLANNED_VS_BUILT.md`, `EVAL_REPORT.md`, `DISCLOSURE_AND_CONTRIBUTIONS.md`, `ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md`, `USER_TESTING_LOG.md`.
 
 ## Teammate Quickstart (New Contributor Setup)
 

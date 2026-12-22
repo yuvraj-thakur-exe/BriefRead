@@ -7,7 +7,7 @@ Evidence-linked, zero-assumption project scoping & specification platform built 
 - **Repository:** [`https://github.com/yuvraj-thakur-exe/BriefRead`](https://github.com/yuvraj-thakur-exe/BriefRead)
 - **Live Frontend (Firebase Spark):** [`https://briefready-unitycodes.web.app`](https://briefready-unitycodes.web.app) (project `briefready-6356c`, default site `briefready-6356c.web.app`)
 - **Live Server API (Vercel):** [`https://briefread-api.vercel.app`](https://briefread-api.vercel.app)
-- **Docs:** [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Three Improvements](docs/04-quality/THREE_IMPROVEMENTS.md) · [Planned vs Built](docs/04-quality/PLANNED_VS_BUILT.md) · [Eval Report](docs/04-quality/EVAL_REPORT.md) · [Disclosures & Contributions](docs/04-quality/DISCLOSURE_AND_CONTRIBUTIONS.md) · [Accessibility & Responsible Design](docs/04-quality/ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md) · [User Testing Log](docs/04-quality/USER_TESTING_LOG.md)
+- **Docs:** [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Hackathon Rubric & Problem](docs/04-quality/DEMO_AND_HACKATHON.md) · [Three Improvements](docs/04-quality/THREE_IMPROVEMENTS.md) · [Planned vs Built](docs/04-quality/PLANNED_VS_BUILT.md) · [Eval Report](docs/04-quality/EVAL_REPORT.md) · [Disclosures & Contributions](docs/04-quality/DISCLOSURE_AND_CONTRIBUTIONS.md) · [Accessibility & Responsible Design](docs/04-quality/ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md) · [User Testing Log](docs/04-quality/USER_TESTING_LOG.md)
 
 ## Key Capabilities
 

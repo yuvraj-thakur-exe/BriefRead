@@ -1,7 +1,7 @@
 # Current State
 
 **Last updated:** 2026-12-23  
-**Branch:** `feat/decision-gate-universal-v2.1`  
+**Branch:** `main` (merged `feat/decision-gate-universal-v2.1` as `56f49ef`)  
 **GitHub:** `https://github.com/yuvraj-thakur-exe/BriefRead`  
 **Live Firebase Spark URL:** `https://briefready-unitycodes.web.app` (project `BriefReady` / `briefready-6356c` on `yuvraj4thakur@gmail.com`; Google Auth enabled with public name `BriefReady` and all authorized domains saved)  
 **Server API Backend:** `https://briefread-api.vercel.app` (Vercel Production `yuvraj-e948/briefread-api`)  
@@ -32,10 +32,10 @@
   - Storage layer (`src/lib/storage/{adapter.ts,media-validator.ts}`): pure Node `crypto` SigV4 R2/S3 & Firebase Storage GCS V4 signed URL adapters, magic-byte sniffing, SVG XSS / executable blocking, safe UUID object keys, configurable size limits.
   - Persistent asset & analysis service (`src/services/universal-persistence.service.ts`, `supabase/migrations/005_universal_v21.sql`, MongoDB `project_assets` & `universal_analyses` validators/indexes): `/api/universal/assets/{upload-intent,complete,[assetId],[assetId]/analyze}` with honest `analysis_status` (`uploaded`, `pending_analysis`, `analyzing`, `analyzed`, `failed`, `skipped`).
   - Unified LLM analysis pipeline (`src/lib/ai/universal-analysis-service.ts`): reuses `routeStructuredGeneration`, exact quote verification, clamps LLM away from `human_approved`, caches by `source_sha256`, invalidates on source edit, and clearly labels `heuristic_fallback` when LLM is unavailable.
-- **Verification:** `npm run check` (`security:scan` 252 tracked files + `out/`, `eslint` `0` errors/warnings, `tsc` `0` errors, Vitest **19 test files, 115/115 passing**), `build:firebase` (`out/` export with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`), live Vercel deploy (`https://briefread-api.vercel.app`), live Firebase deploy (`https://briefready-unitycodes.web.app`), and live headless Chrome E2E (`npm run test:e2e`: `0` errors, `0` overflow at `1440x900`/`390x844`, `0` emojis on `/`, `/cms`, `/freelancer`; CSP-RO, HSTS, `/cms` `noindex`/`no-store`, CORS `204`, and `/api/cms/keys` `401` fail-closed verified).
+- **Verification:** `npm run check` (`security:scan` `281` tracked files + `out/`, `eslint` `0` errors/warnings, `tsc` `0` errors, Vitest **21 test files, 122/122 passing**; `phase2` passed standalone `8/8` after 1 cold-worker flake), `npm run eval:corpus` (**12/12 PASS** → `docs/04-quality/EVAL_REPORT.md`), live Vercel deploy (`https://briefread-api.vercel.app`, `dpl_3su9y8zgq4imzEbBVFCVQmD4GnrX`), live Firebase deploy (`https://briefready-unitycodes.web.app`), and live headless Chrome E2E (`npm run test:e2e`: `0` errors, `0` overflow at `1440x900`/`390x844`, `0` emojis on `/`, `/cms`, `/freelancer`; CSP-RO, HSTS, `/cms` `noindex`/`no-store`, CORS `204`, `/api/cms/keys` `401` fail-closed verified). GitHub Actions CI passed on `a7dee53` (`51160823169`, `1m26s`).
 
 ## Deployment Notes
 
 - **Firebase Spark Hosting (`https://briefready-unitycodes.web.app`):** Target configured in `.firebaserc` (`briefready-6356c` → `briefready-unitycodes`). Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero server API keys exist in `out/`.
-- **Server-Side API (`https://briefread-api.vercel.app`):** Hosts `/api/health`, `/api/decide`, `/api/extract`, `/api/research`, `/api/change-order` with origin-locked CORS (`src/lib/http/cors.ts`) and encrypted server env vars.
+- **Server-Side API (`https://briefread-api.vercel.app`):** Hosts all **40** rate-limited API route handlers (core AI/Decisions v2.0, Change-Order, Option A/B Plan, 3-Format Questionnaire, Blueprint Pack, Universal V2/V2.1, Decision Gate persistence, Auth/Workspaces, and Owner-Locked CMS Vault) with multi-origin allowlisted CORS (`src/lib/http/cors.ts`) and encrypted server env vars.
 - **Security:** Rotate both the Gemini and OpenRouter API keys previously shared in chat before public demo/submission.

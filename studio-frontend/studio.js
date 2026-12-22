@@ -58,7 +58,10 @@ const defaultApiOrigin='https://briefread-api.vercel.app';
 const state={page:'new',text:'',context:'',files:[],brief:null,demo:false,saved:readLocal(storageKey,[]),events:[],api:readLocal('briefread.studio.api',defaultApiOrigin),research:null,change:null,blueprint:null,health:null,gate:null,busy:false};
 let toastTimer;
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
-function log(message){state.events.unshift({message,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});}
+function log(message){
+  const entry=window.briefreadPersistence?window.briefreadPersistence.recordHistory(message):{message,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})};
+  state.events.unshift(entry);
+}
 function renderNav(){renderStudioNav();}
 function go(page){
   if(legacyComposerPages.has(page))page='new';
@@ -234,8 +237,21 @@ function view(){
     </div>`;
   }
   if(state.page==='samples')return heading('Sample gallery','Load a real project request template and analyze it with the live API.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div></div><blockquote class="quote">${esc(s.text)}</blockquote><button class="secondary" data-sample="${i}">Load template ${icon('arrow',15)}</button></article>`).join('')}</div>`;
-  if(state.page==='saved')return heading('Saved projects','Projects saved in this browser on this device.')+(state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card empty">No saved projects yet. Save a brief from its overview.</div>');
-  if(state.page==='activity')return heading('Activity','Actions recorded in this browser session.')+(state.events.length?`<div class="card panel stack">${state.events.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card empty">Your session activity will appear here.</div>');
+  if(state.page==='saved'){
+    const bp=window.briefreadPersistence;
+    if(bp && bp.cloudStatus==='unknown'){void bp.probeAndSyncCloud().then(()=>{if(state.page==='saved')render();});}
+    const cloudList=bp?.cloudBriefs||[];
+    const statusBanner=bp?.cloudStatus==='connected'
+      ?`<div class="notice" style="margin-bottom:14px">Cloud DB connected · Supabase + MongoDB synced (${cloudList.length} cloud brief(s)).</div>`
+      :`<div class="notice" style="margin-bottom:14px"><strong>Persistent Browser DB active</strong> · Projects & history save automatically across reloads. ${esc(bp?.lastSyncError||'Add SUPABASE_* & MONGODB_URI in Vercel to sync across devices.')}</div>`;
+    const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Cloud Saved Briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.status||'draft')} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete cloud brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
+    const localCards=state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())} · ${esc(s.storage==='cloud'?'Cloud synced':'Saved in browser')}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card empty">No saved projects yet. Every analyzed brief is auto-saved here.</div>';
+    return heading('Saved projects','Auto-saved project briefs with cloud DB sync (Supabase + MongoDB) when configured.',btn('Sync cloud DB','syncCloud','activity'))+statusBanner+cloudCards+localCards;
+  }
+  if(state.page==='activity'){
+    const hist=window.briefreadPersistence?window.briefreadPersistence.loadLocalHistory():state.events;
+    return heading('Project history & activity','Persistent log of every brief analysis, approval, reply match, change order, and export.',btn('Clear history','clearHistory','close'))+(hist.length?`<div class="card panel stack">${hist.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card empty">Your persistent project history will appear here.</div>');
+  }
   if(state.page==='settings')return heading('Settings','Manage your Google account, workspace preferences, and live Vercel API backend.')+`<div class="view-stack"><div class="card panel stack"><h2>Account & preferences</h2><p class="muted">${typeof activeGoogleUser==='function'&&activeGoogleUser()?'Signed in as '+esc(activeGoogleUser().email):'Guest session · Sign in with Google to attach identity to API requests.'}</p><button class="secondary" data-setup-action="account">Manage profile & Google Auth</button></div><div class="card panel stack"><h2>Live backend API</h2><p class="muted">Connected to BriefReady production API by default. Run a standard or deep health check anytime.</p><form id="settingsForm" class="stack"><div class="field"><label for="apiOrigin">API origin</label><input id="apiOrigin" type="url" placeholder="https://briefread-api.vercel.app" value="${esc(state.api)}"></div><div class="row"><button class="primary" type="submit">Save connection</button>${btn('Check health','health','activity')}${btn('Deep check','deepHealth','shield')}</div></form><div id="serviceMessage" role="status">${healthStatusCards(state.health)}</div></div></div>`;
   if(state.page==='help')return heading('Help & workflow','How BriefRead turns raw client messages into quote-verified, build-ready specs.')+`<div class="stack">${[['1 · Capture & Analyze','Paste the client message, attach PDF/DOCX/TXT/image/audio files, or dictate by voice. Both /api/extract and Decisions API v2.0 evaluate the request live.'],['2 · Verify & Clarify','Check exact source quotes, review Decisions API probability signals, send 3-format questionnaires via Client Plugins, and match replies back with quote verification.'],['3 · Plan & Protect','Compare Option A vs Option B in Task Plan, track Definition of Done progress, detect scope creep with 3-tone pushback scripts, and estimate extras with your own rates.'],['4 · Export & Build','Copy Project Prompt, Questionnaire, or AI README, download the 17-file IDE Blueprint ZIP, or export Markdown/JSON/Print PDF.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
   if(!b)return heading(esc(pages[state.page]),'Analyze a client request to unlock this tool.')+'<div class="card panel"><h2>No active brief</h2><p class="muted">Paste a client message in New Brief to analyze it live with Gemini + Decisions API v2.0.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Starter templates</button></div></div>';
@@ -378,6 +394,20 @@ document.addEventListener('click',async event=>{
   if(d.nav){go(d.nav);return;}
   if(d.sample!==undefined){state.text=samples[+d.sample].text;state.files=[];go('new');toast('Sample request loaded.');return;}
   if(d.remove!==undefined){state.files.splice(+d.remove,1);renderFiles();return;}
+  if(d.openCloud){
+    try{
+      const doc=await window.briefreadPersistence.openCloudBrief(d.openCloud);
+      if(doc?.brief){state.brief=doc.brief;state.text=doc.brief.original_request||'';resetResults();log('Opened cloud brief '+doc.title);go('overview');toast('Loaded cloud brief.');}
+    }catch(e){toast(e?.message||'Could not load cloud brief.');}
+    return;
+  }
+  if(d.deleteCloud){
+    if(confirm('Delete this cloud saved brief?')){
+      try{await window.briefreadPersistence.deleteCloudBrief(d.deleteCloud);log('Deleted cloud brief');render();toast('Cloud brief deleted.');}
+      catch(e){toast(e?.message||'Could not delete cloud brief.');}
+    }
+    return;
+  }
   if(d.open!==undefined){const s=state.saved[+d.open];state.brief=structuredClone(s.brief);state.demo=!!s.demo;state.text=state.brief.original_request||'';resetResults();go('overview');return;}
   if(d.delete!==undefined){if(confirm('Delete this browser-local project?')){const old=state.saved;state.saved=old.filter((_,i)=>i!==+d.delete);if(!saveProjects())state.saved=old;render();}return;}
   if(d.quote!==undefined){await copy(active(state.brief.confirmed_items)[+d.quote].source_quote);return;}
@@ -388,9 +418,22 @@ document.addEventListener('click',async event=>{
   if(d.action){
     switch(d.action){
       case 'preview':if(state.brief&&!state.demo&&!confirm('Replace the active brief with the curated sample?'))return;preview();break;
+      case 'syncCloud':{
+        toast('Checking cloud database…');
+        const info=await window.briefreadPersistence?.probeAndSyncCloud?.();
+        render();
+        toast(info?.connected?'Cloud DB synced.':'Using persistent browser storage.');
+        break;
+      }
+      case 'clearHistory':{
+        if(confirm('Clear saved browser activity history?')){window.briefreadPersistence?.clearLocalHistory?.();state.events=[];render();toast('History cleared.');}
+        break;
+      }
       case 'save':{const name=prompt('Project name',title(state.brief.decision_gate.project_type)+' project');if(name===null)return;
-        const old=state.saved;state.saved=[{title:name.trim()||'Untitled project',savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo},...old].slice(0,40);
-        if(!saveProjects()){state.saved=old;return;}log('Saved a project locally');renderNav();toast('Project saved in this browser.');break;}
+        const cleanTitle=name.trim()||'Untitled project';
+        const cloudSaved=await window.briefreadPersistence?.saveBriefToCloud?.(state.brief,cleanTitle);
+        const old=state.saved;state.saved=[{title:cleanTitle,savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo,storage:cloudSaved?'cloud':'browser'},...old].slice(0,60);
+        if(!saveProjects()){state.saved=old;return;}log(cloudSaved?'Saved project to cloud DB':'Saved project locally');renderNav();toast(cloudSaved?'Saved to cloud DB & browser.':'Saved in this browser (auto-sync ready once DB env is set).');break;}
       case 'copyQuestions':await copy(active(state.brief.client_questions).map((q,i)=>(i+1)+'. '+q.question).join('\n')||'No open questions.');break;
       case 'copyBrief':await copy(markdown(!!$('includeSource')?.checked));break;
       case 'copyAgent':await copy(agentReadme(state.brief));break;

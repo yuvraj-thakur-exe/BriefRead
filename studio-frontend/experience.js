@@ -175,13 +175,6 @@ function studioShell(){
     <div class="split-layout">
       <aside class="split-chat" aria-label="Brief chat">
         <div class="split-chat-head"><span class="split-spark">✦</span><strong>Brief assistant</strong><button data-xaction="clear" aria-label="Clear chat" title="Clear chat">${icon('plus',16)}</button></div>
-        <div class="split-quickbar" role="toolbar" aria-label="Quick brief actions" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.08)">
-          <button type="button" data-xaction="copyPrompt" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Prompt</button>
-          <button type="button" data-xaction="copyQuestionnaire" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Questionnaire</button>
-          <button type="button" data-xaction="copyReadme" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy AI README</button>
-          <button type="button" data-xaction="downloadZip" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(185,169,255,0.35);background:rgba(185,169,255,0.14);color:inherit;cursor:pointer">Download ZIP</button>
-          <button type="button" data-xaction="plugins" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(140,225,205,0.3);background:rgba(140,225,205,0.1);color:inherit;cursor:pointer">Plugins</button>
-        </div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
           <div class="split-suggestions" aria-label="Suggested questions">
@@ -199,8 +192,18 @@ function studioShell(){
         </div>
       </aside>
       <section class="split-preview" aria-label="Workspace preview">
-        <div class="split-toolbar">
-          <div class="split-tabs"><button class="selected" data-xaction="preview">◉ Preview</button><button data-xaction="dashboard" aria-label="Dashboard" title="Dashboard">${icon('grid',16)}</button><button data-xaction="saved" aria-label="My briefs" title="My briefs">${icon('folder',16)}</button><button data-xaction="blueprint" aria-label="IDE Blueprint" title="IDE Blueprint">${icon('code',16)}</button></div>
+        <div class="split-toolbar" style="flex-wrap:wrap;gap:8px">
+          <div class="split-tabs" style="flex-wrap:wrap;gap:4px">
+            <button class="selected" data-xaction="preview">◉ Preview</button>
+            <button type="button" data-xaction="copyPrompt" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Prompt</button>
+            <button type="button" data-xaction="copyQuestionnaire" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Questionnaire</button>
+            <button type="button" data-xaction="copyReadme" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy AI README</button>
+            <button type="button" data-xaction="downloadZip" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(185,169,255,0.4);background:rgba(185,169,255,0.16);color:inherit;cursor:pointer">Download ZIP</button>
+            <button type="button" data-xaction="plugins" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(140,225,205,0.35);background:rgba(140,225,205,0.12);color:inherit;cursor:pointer">Plugins</button>
+            <button data-xaction="dashboard" aria-label="Dashboard" title="Dashboard">${icon('grid',16)}</button>
+            <button data-xaction="saved" aria-label="My briefs" title="My briefs">${icon('folder',16)}</button>
+            <button data-xaction="blueprint" aria-label="IDE Blueprint" title="IDE Blueprint">${icon('code',16)}</button>
+          </div>
           <div class="split-address"><button data-xaction="device" aria-label="Toggle preview size" title="Toggle preview size">${icon('phone',15)}</button><span id="splitPath">/</span><button data-xaction="refresh" aria-label="Reload preview" title="Reload preview">${icon('activity',15)}</button><button data-xaction="fullscreen" aria-label="Fullscreen preview" title="Fullscreen preview">⛶</button></div>
           <button class="split-edit" data-xaction="edit">${icon('file',15)} Edit</button>
         </div>
@@ -316,7 +319,9 @@ async function startStudioAnalysis(){
     }
     if(!await advance(3))return;
     if(run!==processingRun)return;
-    state.brief=brief;state.demo=false;resetResults();log('Prepared a brief draft');
+    state.brief=brief;state.demo=false;resetResults();
+    if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
+    log('Analyzed & saved brief '+brief.request_id);
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
     studioMessages.push({role:'assistant',text:'Your draft is ready. '+brief.confirmed_items.length+' candidate requirements and '+(brief.missing_decisions||[]).length+' open decisions are available to review in the preview.'+(brief.provider_metadata?.provider==='local'?' This is a local first pass.':'')});
     paintStudioMessages();paintStudioWait();

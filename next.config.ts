@@ -35,7 +35,7 @@ const CSP_REPORT_ONLY = [
   "media-src 'self' blob:",
   `connect-src ${connectOrigins}`,
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
-  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
@@ -52,7 +52,7 @@ const nextConfig: NextConfig = {
             source: '/(.*)',
             headers: [
               { key: 'X-Content-Type-Options', value: 'nosniff' },
-              { key: 'X-Frame-Options', value: 'DENY' },
+              { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
               { key: 'Referrer-Policy', value: 'no-referrer' },
               { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
               {
@@ -72,6 +72,7 @@ const nextConfig: NextConfig = {
           {
             source: '/cms/:path*',
             headers: [
+              { key: 'X-Frame-Options', value: 'DENY' },
               { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
               { key: 'Cache-Control', value: 'no-store, private' },
             ],

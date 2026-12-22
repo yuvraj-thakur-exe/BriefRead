@@ -347,29 +347,61 @@ function startLandingMotion(){
     el.classList.add('will-reveal');el.style.setProperty('--reveal-delay',(i%3)*65+'ms');landingObserver.observe(el);
   });
 }
+let studioQuotedLine=null;
+function setStudioQuotedLine(line,refId=''){
+  const clean=String(line||'').trim().slice(0,1500);
+  if(!clean)return;
+  studioQuotedLine={text:clean,refId:String(refId||'')};
+  renderStudioQuotePill();
+  const input=$('splitInput');
+  if(input){
+    input.placeholder=refId?`Ask AI about ${refId}…`:'Ask AI about the selected line…';
+    input.focus();
+  }
+}
+window.setStudioQuotedLine=setStudioQuotedLine;
+function clearStudioQuotedLine(){
+  studioQuotedLine=null;
+  renderStudioQuotePill();
+  const input=$('splitInput');
+  if(input)input.placeholder='Ask anything, discuss a line, or paste a client request...';
+}
+function renderStudioQuotePill(){
+  const host=$('splitQuotePill');
+  if(!host)return;
+  if(!studioQuotedLine){host.hidden=true;host.innerHTML='';return;}
+  host.hidden=false;
+  const label=studioQuotedLine.refId?`Asking about ${studioQuotedLine.refId}`:'Selected line';
+  host.innerHTML=`<div class="chat-quote-pill"><div class="grow"><strong>${esc(label)}</strong><small>${esc(studioQuotedLine.text.slice(0,140))}${studioQuotedLine.text.length>140?'…':''}</small></div><button type="button" data-xaction="clearQuote" aria-label="Remove quoted line">×</button></div>`;
+}
+function buildChatBriefContext(b){
+  if(!b)return undefined;
+  return {
+    title:typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'',
+    project_type:b.decision_gate?.project_type||'',
+    request_excerpt:String(b.original_request||'').slice(0,2500),
+    requirements:active(b.confirmed_items).slice(0,12).map(x=>`[${x.id}] ${x.detail}`),
+    open_decisions:active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).slice(0,10).map(x=>x.field),
+    unclear_terms:active(b.unclear_items).slice(0,10).map(x=>`${x.term}: ${x.reason}`),
+    exclusions:typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).slice(0,8).map(x=>x.item):[],
+  };
+}
 function studioShell(){
+  const initialTitle=state.brief&&typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(state.brief):'New Session';
   return `<div class="split-studio">
     <header class="split-header">
       <button class="split-back" data-xaction="back">${STUDIO_SVGS.arrowLeft} Back</button>
-      <strong>BriefRead Studio</strong>
+      <button type="button" class="split-title-btn" data-xaction="renameTitle" title="Click to rename brief"><strong id="spHeaderTitle">${esc(initialTitle)}</strong></button>
       <div class="split-header-actions"><button type="button" data-xaction="report">Report</button><button type="button" data-xaction="share">Share</button><button type="button" data-xaction="export">Export</button><button type="button" data-xaction="settings" aria-label="Settings">${icon('settings',16)}</button></div>
     </header>
     <div class="split-layout">
       <aside class="split-chat" aria-label="Brief chat">
-        <div class="split-chat-head">${STUDIO_SVGS.spark}<strong>Brief assistant</strong><button data-xaction="clear" aria-label="Clear chat" title="Clear chat">${icon('plus',16)}</button></div>
+        <div class="split-chat-head">${STUDIO_SVGS.spark}<strong>BriefRead AI</strong><button data-xaction="clear" aria-label="New chat" title="New chat">${icon('plus',16)}</button></div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
-          <div class="split-suggestions" aria-label="Suggested questions">
-            <button data-xaction="ask" data-query="Summarize the brief">Summary</button>
-            <button data-xaction="ask" data-query="What is missing?">Missing items</button>
-            <button data-xaction="ask" data-query="What questions should I ask?">Questions</button>
-            <button data-xaction="ask" data-query="What is excluded?">Exclusions</button>
-            <button data-xaction="ask" data-query="Show risks">Risks</button>
-            <button data-xaction="ask" data-query="Option A vs B">Option A/B</button>
-            <button data-xaction="ask" data-query="Fetch client messages">Fetch Client</button>
-          </div>
+          <div id="splitQuotePill" hidden></div>
           <form id="splitForm">
-            <textarea id="splitInput" aria-label="Message brief assistant" placeholder="Ask a question, edit scope, or paste a client request..." maxlength="20000" rows="2"></textarea>
+            <textarea id="splitInput" aria-label="Message BriefRead AI" placeholder="Ask anything, discuss a line, or paste a client request..." maxlength="20000" rows="2"></textarea>
             <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span>Adaptive AI</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
           </form>
         </div>
@@ -709,40 +741,58 @@ function sendStudioMessage(text){
   text=text.trim();if(!text)return;
   const startedAt=performance.now();
   const q=text.toLowerCase();
-  const currentBrief=state.brief&&(!state.text.trim()||!state.brief.original_request||state.brief.original_request.trim().startsWith(state.text.trim()))?state.brief:null;
-  if(/^(hi|hello|hey|yo|sup|good morning|good evening)[!.?\s]*$/i.test(q)){
-    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
-    pushAssistantReply('Hi! What client request would you like to scope today?',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+  const quoted=studioQuotedLine?studioQuotedLine.text:'';
+  const quotedRef=studioQuotedLine?studioQuotedLine.refId:'';
+  clearStudioQuotedLine();
+  const userDisplay=quoted?`> ${quotedRef?quotedRef+': ':''}"${quoted.slice(0,120)}${quoted.length>120?'…':''}"\n${text}`:text;
+  const currentBrief=state.brief;
+
+  if(!quoted&&/^(hi|hello|hey|yo|sup|good morning|good evening)[!.?\s]*$/i.test(q)){
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});
+    pushAssistantReply('Hi! Paste a client request to analyze it, click "Ask AI" on any requirement line, or ask me anything about your brief.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
     return;
   }
+
+  // If the message is clearly a brand-new long client request and there is no quoted line / question mark, run full brief extraction
+  const looksLikeNewRequest=!quoted&&!q.endsWith('?')&&text.split(/\s+/).length>=16&&/\b(we need|i need|create|build|make|looking for|promotional|website|landing page|mobile app|video|logo)\b/i.test(text)&&!/\b(explain|rewrite|draft|compare|should we|how do|what if|why)\b/i.test(text);
+  if(looksLikeNewRequest){
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});paintStudioMessages();
+    state.text=text;state.files=[];startStudioAnalysis();
+    return;
+  }
+
+  studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});paintStudioMessages();
+
+  const runConversationalChat=async()=>{
+    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',meta:'BriefRead AI · Thinking…',text:'',streaming:true,feedback:null};
+    studioMessages.push(pendingMsg);paintStudioMessages();
+    if(state.api){
+      try{
+        const history=studioMessages
+          .filter(m=>m.id!==pendingMsg.id&&(m.text||m.fullText))
+          .slice(-8)
+          .map(m=>({role:m.role==='user'?'user':'assistant',text:String(m.fullText||m.text||'').slice(0,2000)}));
+        const res=await post('/api/ai/chat',{
+          message:text,
+          ...(quoted?{quoted_line:quoted}:{}),
+          history,
+          ...(currentBrief?{brief_context:buildChatBriefContext(currentBrief)}:{}),
+        });
+        if(res?.reply){
+          pendingMsg.meta=`BriefRead AI · ${res.model||res.provider||'Gemini'} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          streamMessageText(pendingMsg,res.reply);
+          return;
+        }
+      }catch{}
+    }
+    const localAnswer=briefChatAnswer(text,currentBrief);
+    pendingMsg.meta=`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+    streamMessageText(pendingMsg,localAnswer||(quoted?`About "${quoted.slice(0,120)}": clarify any unstated scope, acceptance criteria, or deadline before marking it approved.`:'I can discuss any line from your brief, propose edits, or analyze a pasted client request.'));
+  };
+
   if(window.briefreadChatAgent){
-    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});paintStudioMessages();
     void window.briefreadChatAgent.handleChatMessage(text).then(async handled=>{
       if(handled)return;
-      const answer=briefChatAnswer(text,currentBrief);
-      if(answer){
-        pushAssistantReply(answer,{meta:`Smart Router · Local Rules · 0 AI calls · Ran for ${formatElapsed(performance.now()-startedAt)}`});
-        return;
-      }
-      if(state.api && /\b(is this|check if|ready to quote|too vague|scope creep|risky|safe|injection|audit)\b/i.test(text)){
-        const triageMsg={id:'m'+(++msgSeq),role:'assistant',meta:'Smart Router · Decision Model Only · Running…',text:'',checklist:buildDynamicChecklist(text,[],'decision_only').map((s,i)=>({...s,status:i===0?'running':'pending'})),streaming:true,feedback:null};
-        studioMessages.push(triageMsg);paintStudioMessages();
-        try{
-          const triage=await post('/api/ai/route-intent',{text,has_active_brief:Boolean(currentBrief),task_hint:'triage',execute_decision_if_selected:true});
-          const sig=triage?.decision_2_signals;
-          if(sig){
-            triageMsg.checklist.forEach(s=>{s.status='done';});
-            triageMsg.meta=`Smart Router · Decision Model Only · Ran for ${formatElapsed(performance.now()-startedAt)}`;
-            streamMessageText(triageMsg,`Vague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Deliverables: ${Math.round((sig.p_deliverables||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`);
-            return;
-          }
-          studioMessages.pop();paintStudioMessages();
-        }catch{studioMessages.pop();paintStudioMessages();}
-      }
-      if(q.endsWith('?')&&!/^open /.test(q)){
-        pushAssistantReply('I can edit your brief/plan (e.g. "Set budget to $4,500", "Add exclusion: paid fonts", "Switch to Option A"), fetch imported client messages, or answer questions about the brief.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
-        return;
-      }
       const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
       const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['permissions','permissions'],['export','exports'],...(isOwner?[['vault','cms'],['cms','cms']]:[])];
       const command=commands.find(([phrase])=>q===phrase||q==='open '+phrase);
@@ -750,37 +800,13 @@ function sendStudioMessage(text){
         if(command[1]==='sample'){waitingForReview=false;paintStudioWait();sendToStudio('sample');}
         else showStudioPage(command[1]);
         pushAssistantReply('Opening '+command[0]+' in the preview.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
-      }else{
-        state.text=text;state.files=[];startStudioAnalysis();
+        return;
       }
+      await runConversationalChat();
     });
     return;
   }
-  const answer=briefChatAnswer(text,currentBrief);
-  if(answer){
-    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
-    pushAssistantReply(answer,{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
-    return;
-  }
-  if(q.endsWith('?')&&!/^open /.test(q)){
-    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
-    pushAssistantReply('I can summarize the active brief, list missing items, risks and client questions, or open a workspace tool. Try "What is missing?"',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
-    return;
-  }
-  const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['export','exports']];
-  const command=commands.find(([phrase])=>q===phrase||q==='open '+phrase);
-  if(command){
-    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
-    if(command[1]==='sample'){waitingForReview=false;paintStudioWait();sendToStudio('sample');}
-    else showStudioPage(command[1]);
-    pushAssistantReply('Opening that tool in the preview.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
-  }else{
-    if(state.text.trim()&&state.text!==text&&!confirm('Replace the current brief request with this message?'))return;
-    state.text=text;state.files=[];
-    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
-    startStudioAnalysis();
-  }
-  paintStudioMessages();
+  void runConversationalChat();
 }
 function splitNotice(text){
   const el=$('splitToast');if(!el)return;el.textContent=text;el.hidden=false;
@@ -825,6 +851,21 @@ document.addEventListener('click',async e=>{
   if(a==='landing-menu'){
     const nav=$('landingNav'),open=nav.classList.toggle('menu-open');
     b.setAttribute('aria-expanded',String(open));
+  }
+  if(a==='clearQuote'){clearStudioQuotedLine();return;}
+  if(a==='renameTitle'){
+    const current=state.brief&&typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(state.brief):'New Session';
+    const next=prompt('Rename this brief:',current);
+    if(next&&next.trim()){
+      const clean=next.trim().slice(0,80);
+      if(state.brief)state.brief.custom_title=clean;
+      if(window.briefreadStudioPreview)window.briefreadStudioPreview.state.customTitle=clean;
+      if($('spHeaderTitle'))$('spHeaderTitle').textContent=clean;
+      if(window.briefreadStudioPreview)window.briefreadStudioPreview.paint();
+      if(state.brief&&window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(state.brief,state.demo);
+      splitNotice('Brief renamed to '+clean);
+    }
+    return;
   }
   if(a==='back'){
     const target=typeof lastNonStudioPage==='string'&&lastNonStudioPage&&lastNonStudioPage!=='studio'?lastNonStudioPage:'new';

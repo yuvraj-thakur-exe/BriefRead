@@ -27,7 +27,8 @@
 
   function getBriefTitle(b) {
     if (spState.customTitle.trim()) return spState.customTitle.trim();
-    return `${title(b?.decision_gate?.project_type || 'project')} project`;
+    if (typeof generateSmartBriefTitle === 'function') return generateSmartBriefTitle(b);
+    return `${title(b?.decision_gate?.project_type || 'project')} brief`;
   }
 
   function getBriefSummary(b) {
@@ -189,6 +190,7 @@
               <div class="row" style="gap:6px;margin-bottom:4px">
                 ${tag(item.category || 'Requirement')}
                 <span class="sp-id">${esc(item.id)}</span>
+                <button type="button" class="sp-ask-btn" data-sp-ask-line="${esc(item.source_quote || item.detail)}" data-sp-ask-id="${esc(item.id)}" title="Ask AI about this line">Ask AI</button>
                 <button type="button" class="sp-chip-btn ${item.human_approved ? 'on' : ''}" data-sp-toggle-approve="${esc(item.id)}">${item.human_approved ? 'Approved' : 'Approve'}</button>
               </div>
               ${editing
@@ -398,6 +400,8 @@
     }
     const addr = $('splitPath');
     if (addr) addr.textContent = `/${tab}${spState.editMode ? ' · editing' : ''}`;
+    const hdrTitle = $('spHeaderTitle');
+    if (hdrTitle) hdrTitle.textContent = state.brief ? getBriefTitle(state.brief) : 'New Session';
 
     const b = state.brief;
     if (tab === 'preview') root.innerHTML = renderPreviewTab(b);
@@ -554,6 +558,12 @@
       paintStudioPane();
       return;
     }
+    if (btn.dataset.spAskLine) {
+      if (typeof window.setStudioQuotedLine === 'function') {
+        window.setStudioQuotedLine(btn.dataset.spAskLine, btn.dataset.spAskId || '');
+      }
+      return;
+    }
     if (btn.dataset.spToggleApprove && state.brief) {
       const item = (state.brief.confirmed_items || []).find((x) => x.id === btn.dataset.spToggleApprove);
       if (item && sourceMatches(state.brief, item)) {
@@ -647,7 +657,14 @@
   document.addEventListener('input', (e) => {
     const el = e.target;
     const b = state.brief;
-    if (el.dataset.spMeta) spState[el.dataset.spMeta] = el.value;
+    if (el.dataset.spMeta) {
+      spState[el.dataset.spMeta] = el.value;
+      if (el.dataset.spMeta === 'customTitle' && b) {
+        b.custom_title = el.value;
+        const hdr = $('spHeaderTitle');
+        if (hdr) hdr.textContent = el.value.trim() || getBriefTitle(b);
+      }
+    }
     if (el.dataset.spFlowTitle !== undefined) spState.flowchart[+el.dataset.spFlowTitle].title = el.value;
     if (el.dataset.spFlowSub !== undefined) spState.flowchart[+el.dataset.spFlowSub].sub = el.value;
     if (el.dataset.spReqDetail && b) {

@@ -1348,3 +1348,62 @@ body::-webkit-scrollbar-thumb:hover {
   min-width: 0;
   min-height: 0;
 }
+.split-title-btn {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px !important;
+  border-radius: 8px !important;
+  color: #f4f4f5 !important;
+  max-width: 42vw;
+}
+.split-title-btn strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.chat-quote-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(165, 180, 252, 0.35);
+  background: rgba(99, 102, 241, 0.12);
+}
+.chat-quote-pill strong {
+  display: block;
+  font-size: 12px;
+  color: #c7d2fe;
+}
+.chat-quote-pill small {
+  display: block;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+.chat-quote-pill button {
+  padding: 0 6px !important;
+  font-size: 16px !important;
+  line-height: 1.2;
+  color: #cbd5e1 !important;
+}
+.sp-ask-btn {
+  margin-left: auto;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(165, 180, 252, 0.32) !important;
+  background: rgba(99, 102, 241, 0.12) !important;
+  color: #c7d2fe !important;
+  font-size: 12px !important;
+}
+.sp-ask-btn:hover {
+  background: rgba(99, 102, 241, 0.24) !important;
+}
+.sp-ask-btn + .sp-chip-btn {
+  margin-left: 4px !important;
+}

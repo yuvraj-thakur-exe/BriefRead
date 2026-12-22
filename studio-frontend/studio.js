@@ -31,6 +31,52 @@ function icon(name,size=18){return `<svg width="${size}" height="${size}" viewBo
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const title=value=>String(value||'other').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+function generateSmartBriefTitle(brief){
+  if(!brief)return 'New Session';
+  if(brief.custom_title&&String(brief.custom_title).trim())return String(brief.custom_title).trim();
+  const req=String(brief.original_request||'').trim();
+  const lower=req.toLowerCase();
+  const stop=new Set(['we','need','want','create','build','make','for','our','the','and','that','this','with','can','will','have','some','few','more','into','from','should','would','could','able','very','just','also','too','now','new','good','modern','engaging','professional','cinematic','simple','clean','fast','quick','quickly','urgent','urgently','premium','great','best','awesome','hello','hi','please','help','us','me','my','a','an','to','of','in','on','at','by','it','is','are','be','as','or','like','about','they','them','their','there','what','which','where','when','who','how']);
+  const pt=String(brief.decision_gate?.project_type||'').replaceAll('_',' ').trim();
+  const has=(rx)=>rx.test(lower);
+  const pickSubject=()=>{
+    const patterns=[
+      /\bfor\s+(?:our|the|a|an|my)?\s*(?:new\s+)?([a-z0-9][a-z0-9\s-]{2,28}?)(?=[.,;!?]|\s+(?:with|that|where|and|to|it|we|so|which|in)\b|$)/i,
+      /\bwhere\s+([a-z0-9]+\s+(?:can\s+)?[a-z0-9]+(?:\s+[a-z0-9]+){0,2})/i,
+    ];
+    for(const rx of patterns){
+      const m=req.match(rx);
+      if(m){
+        const raw=(m[1]||'').trim();
+        const cleaned=raw.split(/\s+/).filter(w=>w.length>1&&!stop.has(w.toLowerCase())).slice(0,3);
+        if(cleaned.length)return cleaned.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join(' ');
+      }
+    }
+    return '';
+  };
+  let core='Project Brief';
+  if(has(/\be-?commerce|online store|shop\b/))core='E-Commerce Website';
+  else if(has(/\blanding page\b/))core='Landing Page';
+  else if(has(/\bportfolio\b/))core='Portfolio Website';
+  else if(has(/\bwebsite|web app|site\b/))core='Website';
+  else if(has(/\bpromotional video|promo video\b/))core='Promo Video';
+  else if(has(/\breels?|shorts?\b/))core='Social Reels';
+  else if(has(/\byoutube\b/)&&has(/\bvideo|edit\b/))core='YouTube Video';
+  else if(has(/\bvideo|trailer|film\b/))core='Video Production';
+  else if(has(/\bmobile app|ios|android|\bapp\b/))core='Mobile App';
+  else if(has(/\blogo\b/))core='Logo Design';
+  else if(has(/\bbrand(?:ing)?\b/))core='Brand Identity';
+  else if(has(/\bthumbnail\b/))core='Thumbnail Pack';
+  else if(has(/\bdashboard|admin panel\b/))core='Admin Dashboard';
+  else if(pt&&pt!=='other')core=title(pt);
+  const subject=pickSubject();
+  if(subject&&!core.toLowerCase().includes(subject.toLowerCase())){
+    return `${subject} ${core}`.replace(/\s+/g,' ').trim().slice(0,54);
+  }
+  const tokens=req.replace(/[^a-zA-Z0-9\s-]/g,' ').split(/\s+/).filter(w=>w.length>2&&!stop.has(w.toLowerCase()));
+  const unique=[...new Set(tokens.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()))].slice(0,4);
+  return unique.length?unique.join(' ').slice(0,54):core;
+}
 const samples=[
   {name:'E-commerce website',sub:'Online store · Website',icon:'globe',text:'We need a modern e-commerce website for our clothing brand. It should look premium, load quickly, and work well on mobile. Customers should be able to browse products and contact us. We want it launched soon. We will provide product photos and the logo.'},
   {name:'Promotional video',sub:'Campaign · Video',icon:'layers',text:'Create an engaging promotional video for our new cafe. Make it cinematic and professional. We need a few versions for social media and want it urgently. We can share some phone footage and the cafe logo.'},
@@ -463,7 +509,7 @@ async function serviceAction(action){
     }
     toast('Enhancing blueprint with AI in background…');
     try{
-      const enhanced=await post('/api/ai/generate-prompt',{brief:normalizeBriefForApi(state.brief),preset:'multi_file_zip',gate_mode:'allow_open_placeholders',stack:{},project_title:title(state.brief.decision_gate.project_type)+' project',prefer_ai:true});
+      const enhanced=await post('/api/ai/generate-prompt',{brief:normalizeBriefForApi(state.brief),preset:'multi_file_zip',gate_mode:'allow_open_placeholders',stack:{},project_title:generateSmartBriefTitle(state.brief),prefer_ai:true});
       state.blueprint=enhanced;
       log('AI-enhanced IDE Blueprint');
       if(target)target.innerHTML=enhancedBlueprintCards();
@@ -525,8 +571,8 @@ document.addEventListener('click',async event=>{
         if(confirm('Clear saved browser activity history?')){window.briefreadPersistence?.clearLocalHistory?.();state.events=[];render();toast('History cleared.');}
         break;
       }
-      case 'save':{const name=prompt('Project name',title(state.brief.decision_gate.project_type)+' project');if(name===null)return;
-        const cleanTitle=name.trim()||'Untitled project';
+      case 'save':{const smartName=generateSmartBriefTitle(state.brief);const name=prompt('Project name',smartName);if(name===null)return;
+        const cleanTitle=name.trim()||smartName;
         const cloudSaved=await window.briefreadPersistence?.saveBriefToCloud?.(state.brief,cleanTitle);
         const old=state.saved;state.saved=[{title:cleanTitle,savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo,storage:cloudSaved?'cloud':'browser'},...old].slice(0,60);
         if(!saveProjects()){state.saved=old;return;}log(cloudSaved?'Saved project to cloud DB':'Saved project locally');renderNav();toast(cloudSaved?'Saved to cloud DB & browser.':'Saved in this browser (auto-sync ready once DB env is set).');break;}

@@ -40,8 +40,9 @@
     autoSaveBrief(brief, demo = false) {
       if (!brief || typeof state === 'undefined') return;
       const existingIdx = state.saved.findIndex((s) => s.brief?.request_id === brief.request_id);
+      const smartTitle = typeof generateSmartBriefTitle === 'function' ? generateSmartBriefTitle(brief) : title(brief.decision_gate?.project_type || 'project') + ' Brief';
       const entry = {
-        title: title(brief.decision_gate?.project_type || 'project') + ' brief (' + (brief.request_id || 'local') + ')',
+        title: smartTitle,
         savedAt: new Date().toISOString(),
         brief: structuredClone(brief),
         demo: Boolean(demo),
@@ -97,7 +98,7 @@
       try {
         const res = await post('/api/briefs', {
           workspace_id: this.workspaceId,
-          title: customTitle || title(brief.decision_gate?.project_type || 'project') + ' brief',
+          title: customTitle || (typeof generateSmartBriefTitle === 'function' ? generateSmartBriefTitle(brief) : 'Project Brief'),
           brief: normalizeBriefForApi(brief),
           store_raw_request: false,
         });

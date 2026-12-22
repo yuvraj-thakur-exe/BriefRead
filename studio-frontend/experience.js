@@ -175,9 +175,23 @@ function studioShell(){
     <div class="split-layout">
       <aside class="split-chat" aria-label="Brief chat">
         <div class="split-chat-head"><span class="split-spark">✦</span><strong>Brief assistant</strong><button data-xaction="clear" aria-label="Clear chat" title="Clear chat">${icon('plus',16)}</button></div>
+        <div class="split-quickbar" role="toolbar" aria-label="Quick brief actions" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.08)">
+          <button type="button" data-xaction="copyPrompt" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Prompt</button>
+          <button type="button" data-xaction="copyQuestionnaire" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Questionnaire</button>
+          <button type="button" data-xaction="copyReadme" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy AI README</button>
+          <button type="button" data-xaction="downloadZip" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(185,169,255,0.35);background:rgba(185,169,255,0.14);color:inherit;cursor:pointer">Download ZIP</button>
+          <button type="button" data-xaction="plugins" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(140,225,205,0.3);background:rgba(140,225,205,0.1);color:inherit;cursor:pointer">Plugins</button>
+        </div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
-          <div class="split-suggestions" aria-label="Suggested questions"><button data-xaction="ask" data-query="Summarize the brief">Summary</button><button data-xaction="ask" data-query="What is missing?">Missing items</button><button data-xaction="ask" data-query="What questions should I ask?">Questions</button></div>
+          <div class="split-suggestions" aria-label="Suggested questions">
+            <button data-xaction="ask" data-query="Summarize the brief">Summary</button>
+            <button data-xaction="ask" data-query="What is missing?">Missing items</button>
+            <button data-xaction="ask" data-query="What questions should I ask?">Questions</button>
+            <button data-xaction="ask" data-query="What is excluded?">Exclusions</button>
+            <button data-xaction="ask" data-query="Show risks">Risks</button>
+            <button data-xaction="ask" data-query="Option A vs B">Option A/B</button>
+          </div>
           <form id="splitForm">
             <textarea id="splitInput" aria-label="Message brief assistant" placeholder="Ask a question or add a client request…" maxlength="20000" rows="2"></textarea>
             <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span>Brief tools</span><button class="split-send" type="submit" aria-label="Send message">↑</button></div>
@@ -314,18 +328,28 @@ function showStudioPage(page){
 }
 function briefChatAnswer(text,brief){
   const q=text.toLowerCase().trim();
-  if(/^(help|what can you do)[?.!]*$/.test(q))return 'I can summarize an analyzed brief, list missing decisions or client questions, and open workspace tools. Type “Open sample” to try the curated example.';
+  if(/^(help|what can you do)[?.!]*$/.test(q))return 'I can summarize your real analyzed brief, list missing decisions, questions, risks, exclusions, Option A vs B release trade-offs, and open Delivery or Client Plugin tools.';
   const kind=/^(summarize|summary|brief summary)/.test(q)?'summary':
     /^(what is missing|what's missing|missing items|open decisions)/.test(q)?'missing':
     /^(what questions|client questions|suggest questions)/.test(q)?'questions':
-    /^(what risks|show risks|list risks)/.test(q)?'risks':null;
+    /^(what risks|show risks|list risks)/.test(q)?'risks':
+    /^(what is excluded|exclusions|not included)/.test(q)?'exclusions':
+    /^(option a|options|option a vs b|lean)/.test(q)?'options':null;
   if(!kind)return null;
-  if(!brief)return 'There is no analyzed brief yet. Send a client request or type “Open sample” to explore a curated example.';
+  if(!brief)return 'There is no analyzed brief yet. Paste a client request to analyze it with the live API.';
+  if(kind==='exclusions'){
+    const list=typeof getEffectiveExclusions==='function'?getEffectiveExclusions(brief).filter(x=>!x.dismissed):[];
+    return list.length?list.map(x=>'• NOT INCLUDED: '+x.item).join('\n'):'No exclusions recorded.';
+  }
+  if(kind==='options'){
+    const opts=typeof buildLocalSolutionOptions==='function'?buildLocalSolutionOptions(brief):[];
+    return opts.length?opts.map(o=>'• '+o.label+': '+o.summary).join('\n'):'Run Task Plan to compare Option A vs Option B.';
+  }
   const items=kind==='summary'?(brief.confirmed_items||[]).map(x=>x.detail):
-    kind==='missing'?(brief.missing_decisions||[]).map(x=>x.field+': '+x.why_it_matters):
+    kind==='missing'?(brief.missing_decisions||[]).map(x=>x.field+': '+(x.resolved_value||x.why_it_matters||'To be confirmed')):
     kind==='questions'?(brief.client_questions||[]).map(x=>x.question):
     (brief.risk_alerts||[]).map(x=>x.title+': '+x.reason);
-  const clean=items.filter(Boolean).slice(0,5);
+  const clean=items.filter(Boolean).slice(0,6);
   return clean.length?clean.map(x=>'• '+x).join('\n'):'No items are recorded for that section of the active brief.';
 }
 function sendStudioMessage(text){
@@ -383,8 +407,13 @@ document.addEventListener('click',async e=>{
     const nav=$('landingNav'),open=nav.classList.toggle('menu-open');
     b.setAttribute('aria-expanded',String(open));
   }
-  if(a==='login'){if(activeLocalProfileName()){setupDraft=localSetup();go('account');}else{setupDraft=null;go('signin');}}
+  if(a==='login'){if(activeGoogleUser?.()||activeLocalProfileName()){setupDraft=localSetup();go('account');}else{setupDraft=null;go('signin');}}
   if(a==='ask')sendStudioMessage(b.dataset.query);
+  if(a==='copyPrompt'){if(!state.brief){splitNotice('Analyze a brief first.');return;}await copy(buildProjectPromptText(state.brief));splitNotice('Project prompt copied.');}
+  if(a==='copyQuestionnaire'){if(!state.brief){splitNotice('Analyze a brief first.');return;}await copy(buildQuestionnaireText(state.brief,'short_message'));splitNotice('Questionnaire copied.');}
+  if(a==='copyReadme'){if(!state.brief){splitNotice('Analyze a brief first.');return;}await copy(agentReadme(state.brief));splitNotice('AI README copied.');}
+  if(a==='downloadZip'){if(!state.brief){splitNotice('Analyze a brief first.');return;}download('briefread-project-handoff.zip',zip(handoffFiles(state.brief,false)));splitNotice('Project handoff ZIP downloaded.');}
+  if(a==='plugins'){showStudioPage('plugins');}
   if(a==='preview')showStudioPage(studioResultReady?'overview':'new');
   if(a==='edit'||a==='remix')showStudioPage('new');
   if(a==='dashboard'||a==='saved'||a==='blueprint'||a==='settings'||a==='export')showStudioPage(a==='export'?'exports':a);

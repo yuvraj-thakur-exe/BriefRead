@@ -169,7 +169,19 @@ try {
   const studioFrontendDir = path.join(rootDir, 'studio-frontend');
   if (fs.existsSync(studioFrontendDir)) {
     fs.cpSync(studioFrontendDir, outDir, { recursive: true, force: true });
-    console.log('Copied exact studio-frontend/ bundle into out/ (preserving /cms and subroutes).');
+    // Emit ONLY browser-safe NEXT_PUBLIC_FIREBASE_* values for real Google Sign-In
+    const firebasePublicConfig = {
+      apiKey: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_API_KEY ?? '',
+      authDomain: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? '',
+      projectId: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '',
+      appId: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_APP_ID ?? '',
+    };
+    fs.writeFileSync(
+      path.join(outDir, 'firebase-public-config.js'),
+      `window.__BRIEFREAD_FIREBASE_CONFIG__ = ${JSON.stringify(firebasePublicConfig)};\n`,
+      'utf8'
+    );
+    console.log('Copied exact studio-frontend/ bundle + public Firebase config into out/.');
   }
 } finally {
   cleanupTmpDir();

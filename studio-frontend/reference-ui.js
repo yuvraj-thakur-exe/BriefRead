@@ -14,7 +14,9 @@ function studioIcon(name,size=18){
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]||''}</svg>`;
 }
 function renderStudioNav(){
-  const profile=activeLocalProfileName();
+  const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+  const profile=gUser?.displayName||activeLocalProfileName();
+  const accountSub=gUser?esc(gUser.email):'Guest session · Sign in';
   const startPage=new URLSearchParams(location.search).has('preview')?'new':'welcome';
   const lookup=Object.fromEntries(groups.flatMap(([,items])=>items.map(item=>[item[0],item])));
   const item=id=>{const [,name,ic]=lookup[id];return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
@@ -32,7 +34,7 @@ function renderStudioNav(){
     <button id="searchTrigger" title="Search workspace (Ctrl K)" aria-label="Search workspace">${icon('search',17)}</button>
     <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
     <button data-nav="policies" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</button>
-  </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'B')}</span><span><strong>${esc(profile||'Guest workspace')}</strong><small>Local session</small></span></button></div>`;
+  </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span></button></div>`;
   $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
   $('searchTrigger').onclick=openCommand;
 }
@@ -63,7 +65,6 @@ function studioHome(){
       <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefRead logo"><img class="studio-emblem" src="mark.svg" alt=""></button><span>BRIEFING WORKSPACE</span></div>
       <h1>${headingText}</h1>
       <p class="composer-intro">Start with the client’s words. Review requirements, resolve open decisions and prepare a clear handoff.</p>
-      ${demoWorkspace?'<div class="workspace-welcome"><span>DEMO WORKSPACE</span><strong>Welcome, '+esc(demoWorkspace.name)+'</strong><small>'+esc(demoWorkspace.niche||demoWorkspace.role)+' · Your session is temporary</small></div>':''}
       <div class="studio-prompt">
         <label class="composer-label" for="request"><span>New client request</span><small>Enter to send · Shift + Enter for a new line</small></label>
         <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="What client request would you like to scope?">${esc(state.text)}</textarea>
@@ -85,9 +86,9 @@ function studioHome(){
       <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${suggestions.map(([ic,label,target])=>`<button class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div><button class="strip-next" id="stripNext" aria-label="Scroll suggestions">${studioIcon('next',18)}</button></div>
     </section>
     <section class="workspace-shortcuts" aria-label="Workspace shortcuts">
-      <button data-action="preview"><span>${icon('scan',20)}</span><div><strong>Preview a brief</strong><small>Explore a curated example</small></div>${icon('arrow',16)}</button>
-      <button data-nav="freelance"><span>${icon('file',20)}</span><div><strong>Freelance toolkit</strong><small>Prepare prompts and proposals</small></div>${icon('arrow',16)}</button>
-      <button data-nav="saved"><span>${icon('layers',20)}</span><div><strong>Saved briefs</strong><small>${state.saved.length} saved in this browser</small></div>${icon('arrow',16)}</button>
+      <button data-nav="${state.brief?'overview':'samples'}"><span>${icon('scan',20)}</span><div><strong>${state.brief?'Open active brief':'Sample gallery'}</strong><small>${state.brief?active(state.brief.confirmed_items).length+' requirement(s) ready':'Load real project templates'}</small></div>${icon('arrow',16)}</button>
+      <button data-nav="plugins"><span>${icon('chat',20)}</span><div><strong>Client plugins</strong><small>3-format drafts & reply matcher</small></div>${icon('arrow',16)}</button>
+      <button data-nav="freelance"><span>${icon('file',20)}</span><div><strong>Freelance toolkit</strong><small>Prompts, proposals & checks</small></div>${icon('arrow',16)}</button>
     </section>
     <section class="studio-gallery">
       <div class="gallery-heading"><div><span>LIBRARY</span><h2>Explore your workspace</h2></div></div>

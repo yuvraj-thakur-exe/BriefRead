@@ -160,7 +160,7 @@ async function analyse(){
     if($('analyse')){$('analyse').innerHTML=studioIcon('up',19);updateAnalyse();}
   }
 }
-function resetResults(){state.research=null;state.change=null;state.blueprint=null;state.gate=null;}
+function resetResults(){state.research=null;state.change=null;state.blueprint=null;state.gate=null;if(typeof deliveryState!=='undefined'){deliveryState.planKey='';deliveryState.planData=null;}}
 function preview(){state.brief=demoBrief();state.demo=true;state.text=state.brief.original_request;state.context='';state.files=[];resetResults();log('Opened curated sample');go('overview');toast('Curated sample loaded.');}
 function active(items){return (items||[]).filter(x=>!x.dismissed);}
 function heading(name,description,action=''){return `<div class="view-head"><div><div class="eyebrow">${independent.has(state.page)?'WORKSPACE':'BRIEF WORKSPACE'}</div><h1>${name}</h1><p>${description}</p></div>${action}</div>`;}
@@ -199,12 +199,13 @@ function briefView(b){
     case 'decision':return heading('Decision Gate','Review uncertainty and unresolved scope before committing.')+`<div class="view-stack"><div class="card panel"><h2>Scope signals</h2><div class="stack">${[['Budget',b.decision_gate.has_clear_budget],['Hard deadline',b.decision_gate.has_hard_deadline],['Target audience',b.decision_gate.has_target_audience],['Deliverables',b.decision_gate.has_deliverables]].map(([l,v])=>`<div class="row"><span class="grow">${l}</span>${tag(v?'Specified':'To be confirmed',!v)}</div>`).join('')}</div></div>
       <div class="card panel"><h2>Unclear language</h2>${unclear.map(u=>`<div class="quote"><strong>${esc(u.term)}</strong><p>${esc(u.reason)}</p></div>`).join('')||'<p class="muted">No unclear terms recorded.</p>'}</div>
       <div class="card panel"><h2>Missing decisions</h2>${missing.map(m=>`<div class="field"><label for="decision-${esc(m.id)}">${esc(m.field)}</label><input id="decision-${esc(m.id)}" data-decision="${esc(m.id)}" value="${esc(m.resolved_value||'')}" placeholder="To be confirmed"><small class="muted">${esc(m.why_it_matters||'')}</small></div>`).join('')}</div></div>`;
-    case 'tasks':case 'dod':return heading(state.page==='tasks'?'Task plan':'Definition of Done','Review acceptance items derived from the confirmed requirements.')+`<div class="stack">${active(b.definition_of_done).map(d=>`<label class="card panel check-line"><input type="checkbox" data-dod="${esc(d.id)}" ${d.checked?'checked':''}><span><strong>${esc(d.text)}</strong><small class="muted" style="display:block">Evidence: ${esc((d.derived_from_item_ids||[]).join(', '))}</small></span></label>`).join('')||'<div class="card empty">No acceptance items recorded.</div>'}</div>`;
-    case 'questions':return heading('Client questions','Clarify the open points before sharing a commitment.','<div class="row"><button class="primary" data-client-action="questions">Compose client message</button>'+btn('Copy questions','copyQuestions','copy')+'</div>')+`<div class="stack">${questions.map(q=>`<article class="card panel"><div class="row">${tag(title(q.priority),q.priority==='high')}<span class="muted">${esc(q.id)}</span></div><h2 style="margin-top:8px">${esc(q.question)}</h2><p class="muted">${esc(q.reason)}</p></article>`).join('')||'<div class="card empty">No open questions.</div>'}</div>`;
+    case 'tasks':return enhancedTaskPlanView(b);
+    case 'dod':return enhancedDodView(b);
+    case 'questions':return heading('Client questions','Clarify the open points before sharing a commitment.','<div class="row"><button class="primary" data-client-action="questions">Open Client Plugins</button>'+btn('Copy Questionnaire','copyQuestionnaire','copy')+'</div>')+`<div class="stack">${questions.map(q=>`<article class="card panel"><div class="row">${tag(title(q.priority),q.priority==='high')}<span class="muted">${esc(q.id)}</span></div><h2 style="margin-top:8px">${esc(q.question)}</h2><p class="muted">${esc(q.reason)}</p></article>`).join('')||'<div class="card empty">No open questions.</div>'}</div>`;
     case 'research':return heading('Web research','Search for external context. Research stays separate from client evidence.')+`<div class="card panel"><form id="researchForm" class="toolbar"><input name="query" required placeholder="Search a research topic" aria-label="Research query"><button class="primary">Search</button></form></div><div id="researchOutput" class="stack" style="margin-top:12px">${researchCards()}</div>`;
-    case 'changes':return heading('Change orders','Compare a follow-up request against the current baseline without changing it.')+`<div class="card panel"><form id="changeForm" class="stack"><div class="field"><label for="followup">Follow-up request</label><textarea id="followup" required placeholder="Paste the proposed change…"></textarea></div><button class="primary">Compare request</button></form></div><div id="changeOutput">${state.change?jsonPanel(state.change):''}</div>`;
-    case 'blueprint':return heading('IDE Blueprint','Generate a structured implementation pack from the current brief.')+`<div class="card panel"><p class="muted">The connected service generates the pack using the reviewed brief and its open decisions.</p><button class="primary" style="margin-top:12px" data-action="blueprint">${icon('code',16)} Generate blueprint</button></div><div id="blueprintOutput" class="stack" style="margin-top:12px">${state.blueprint?blueprintCards():''}</div>`;
-    case 'exports':return handoffView(b);
+    case 'changes':return enhancedChangeOrderView(b);
+    case 'blueprint':return heading('IDE Blueprint','Generate a structured 17-file implementation pack from the current brief.')+`<div class="card panel"><p class="muted">Generates PRD, TRD, Architecture, API, Database, Security, Testing, and IDE prompt docs from your reviewed brief.</p><button class="primary" style="margin-top:12px" data-action="blueprint">${icon('code',16)} Generate blueprint</button></div><div id="blueprintOutput" class="stack" style="margin-top:12px">${state.blueprint?enhancedBlueprintCards():''}</div>`;
+    case 'exports':return enhancedExportView(b);
     default:return '';
   }
 }
@@ -215,7 +216,7 @@ function researchCards(){
   const results=state.research.results||[];
   return results.map(r=>{let url='';try{const u=new URL(r.url||r.link);if(['http:','https:'].includes(u.protocol))url=u.href;}catch{}return `<article class="card panel"><h2>${esc(r.title||'Research result')}</h2><p class="muted">${esc(r.snippet||r.description||'')}</p>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open source ↗</a>`:''}</article>`;}).join('')||'<div class="card empty">No results returned.</div>';
 }
-function blueprintCards(){return `<div class="notice">Gate verdict · ${esc(state.blueprint.gate_verdict||'Review required')}</div>${(state.blueprint.sections||[]).map((s,i)=>`<article class="card panel"><h2>${esc(s.title)}</h2><p class="muted">${esc(s.summary)}</p><pre>${esc(s.content)}</pre><button class="secondary" data-blueprint-file="${i}">Download file</button></article>`).join('')}${btn('Download pack ZIP','blueprintZip','download')}`;}
+function blueprintCards(){return enhancedBlueprintCards();}
 
 function markdown(includeSource=false){
   const b=state.brief;
@@ -359,8 +360,8 @@ document.addEventListener('submit',async event=>{
   }
   if(form.id==='changeForm'){
     event.preventDefault();const followup=$('followup').value.trim();if(!followup)return;
-    const output=$('changeOutput');output.innerHTML='<div class="notice" style="margin-top:12px">Comparing request…</div>';
-    try{state.change=await post('/api/change-order',{baseline:normalizeBriefForApi(state.brief),followup_request:followup,persist:false});log('Compared a follow-up request');output.innerHTML=jsonPanel(state.change);}
+    const output=$('changeOutput');output.innerHTML='<div class="notice" style="margin-top:12px">Comparing against baseline…</div>';
+    try{state.change=await post('/api/change-order',{baseline:normalizeBriefForApi(state.brief),followup_request:followup,persist:false});log('Compared a follow-up request');output.innerHTML=renderChangeOrderResult(state.change);}
     catch(e){output.innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}
   }
 });

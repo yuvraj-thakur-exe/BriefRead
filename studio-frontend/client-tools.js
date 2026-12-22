@@ -109,7 +109,7 @@ function openClientQuestions() {
 
 function channelNote(type) {
   return type === 'whatsapp' || type === 'email'
-    ? 'Opening the channel passes this draft to the app. BriefReady never sends messages automatically.'
+    ? 'Opening the channel passes this draft to the app. BriefRead never sends messages automatically.'
     : 'Draft copies to clipboard first, then opens the chat so you can review and paste manually.';
 }
 

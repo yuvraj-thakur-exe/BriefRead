@@ -195,11 +195,11 @@ function studioShell(){
         <div class="split-toolbar" style="flex-wrap:wrap;gap:8px">
           <div class="split-tabs" style="flex-wrap:wrap;gap:4px">
             <button class="selected" data-xaction="preview">◉ Preview</button>
-            <button type="button" data-xaction="copyPrompt" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Prompt</button>
-            <button type="button" data-xaction="copyQuestionnaire" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy Questionnaire</button>
-            <button type="button" data-xaction="copyReadme" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer">Copy AI README</button>
-            <button type="button" data-xaction="downloadZip" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(185,169,255,0.4);background:rgba(185,169,255,0.16);color:inherit;cursor:pointer">Download ZIP</button>
-            <button type="button" data-xaction="plugins" style="font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(140,225,205,0.35);background:rgba(140,225,205,0.12);color:inherit;cursor:pointer">Plugins</button>
+            <button type="button" class="split-quick-btn" data-xaction="copyPrompt">Copy Prompt</button>
+            <button type="button" class="split-quick-btn" data-xaction="copyQuestionnaire">Copy Questionnaire</button>
+            <button type="button" class="split-quick-btn" data-xaction="copyReadme">Copy AI README</button>
+            <button type="button" class="split-quick-btn split-quick-btn--primary" data-xaction="downloadZip">Download ZIP</button>
+            <button type="button" class="split-quick-btn split-quick-btn--mint" data-xaction="plugins">Plugins</button>
             <button data-xaction="dashboard" aria-label="Dashboard" title="Dashboard">${icon('grid',16)}</button>
             <button data-xaction="saved" aria-label="My briefs" title="My briefs">${icon('folder',16)}</button>
             <button data-xaction="blueprint" aria-label="IDE Blueprint" title="IDE Blueprint">${icon('code',16)}</button>

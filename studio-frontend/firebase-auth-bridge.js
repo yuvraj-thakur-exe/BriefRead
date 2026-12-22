@@ -35,6 +35,19 @@
         localStorage.setItem(AUTH_STATE_KEY, JSON.stringify(user));
         localStorage.setItem('briefread.studio.profile', JSON.stringify(user.displayName));
         localStorage.setItem('briefread.studio.profile.active', JSON.stringify(true));
+        void (async () => {
+          try {
+            const origin = (window.state?.api || 'https://briefread-api.vercel.app').replace(/\/+$/, '');
+            const ctx = authPromise ? await authPromise : null;
+            const token = ctx?.auth?.currentUser ? await ctx.auth.currentUser.getIdToken() : null;
+            if (!token) return;
+            await fetch(origin + '/api/auth/bootstrap', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({}),
+            });
+          } catch {}
+        })();
       } else {
         localStorage.removeItem(AUTH_STATE_KEY);
       }

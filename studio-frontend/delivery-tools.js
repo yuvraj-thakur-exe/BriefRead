@@ -215,6 +215,7 @@ function calcEstimateMarkup() {
       <div class="quote"><small class="muted">By % of original quote</small><div id="calcPctOut" style="font-size:20px;font-weight:700;margin-top:4px">${byPct !== null ? esc(cur + ' ' + byPct.toLocaleString()) : 'Enter quote & %'}</div></div>
       <div class="quote"><small class="muted">By hourly rate × extra hours</small><div id="calcHrsOut" style="font-size:20px;font-weight:700;margin-top:4px">${byHrs !== null ? esc(cur + ' ' + byHrs.toLocaleString()) : 'Enter rate & hours'}</div></div>
     </div>
+    <div class="row"><button type="button" class="secondary" data-action="verifyEstimate">Verify via /api/estimate/change-order</button><small id="calcApiStatus" class="muted"></small></div>
   </section>`;
 }
 
@@ -386,7 +387,7 @@ function enhancedExportView(brief) {
         <div class="row">${btn('Copy Questionnaire', 'copyQuestionnaire', 'copy')}<button type="button" class="secondary" data-nav="plugins">Open Client Plugins</button></div>
       </section>
       <section class="card panel stack">
-        <div class="row"><div class="grow"><h2>Explicit Exclusions — Not Included (${excl.filter((x) => !x.dismissed).length})</h2><p class="muted">Prevent unstated work from slipping into scope.</p></div>${btn('Add exclusion', 'addExclusion', 'plus')}</div>
+        <div class="row"><div class="grow"><h2>Explicit Exclusions — Not Included (${excl.filter((x) => !x.dismissed).length})</h2><p class="muted">Prevent unstated work from slipping into scope.</p></div>${btn('Sync API', 'syncBoundaries', 'activity')}${btn('Add exclusion', 'addExclusion', 'plus')}</div>
         <div class="stack">${excl.map((ex) => `<div class="quote row" style="margin:0;opacity:${ex.dismissed ? 0.55 : 1}"><div class="grow"><strong>${esc(ex.item)}</strong><p class="muted">${esc(ex.reason || '')}</p></div><button type="button" class="secondary" data-toggle-excl="${esc(ex.id)}">${ex.dismissed ? 'Restore' : 'Dismiss'}</button></div>`).join('')}</div>
       </section>
       <section class="card panel stack">
@@ -477,6 +478,39 @@ document.addEventListener('click', async (event) => {
         await copy(state.blueprint.sections.map((s) => `# ${s.filename || s.title}\n\n${s.content || ''}`).join('\n\n---\n\n'));
       }
       break;
+    case 'verifyEstimate': {
+      const payload = {
+        currency: (deliveryState.calcCurrency || 'USD').toUpperCase(),
+        ...(deliveryState.calcQuote !== '' ? { original_quote: Number(deliveryState.calcQuote) } : {}),
+        ...(deliveryState.calcPct !== '' ? { scope_increase_percent: Number(deliveryState.calcPct) } : {}),
+        ...(deliveryState.calcRate !== '' ? { hourly_rate: Number(deliveryState.calcRate) } : {}),
+        ...(deliveryState.calcHours !== '' ? { estimated_extra_hours: Number(deliveryState.calcHours) } : {}),
+      };
+      try {
+        const res = await post('/api/estimate/change-order', payload);
+        if ($('calcPctOut') && res.by_percentage !== null) $('calcPctOut').textContent = `${res.currency} ${Number(res.by_percentage).toLocaleString()}`;
+        if ($('calcHrsOut') && res.by_hours !== null) $('calcHrsOut').textContent = `${res.currency} ${Number(res.by_hours).toLocaleString()}`;
+        if ($('calcApiStatus')) $('calcApiStatus').textContent = 'Verified by API (' + res.request_id + ')';
+        toast('Estimate verified by server.');
+      } catch (err) {
+        if ($('calcApiStatus')) $('calcApiStatus').textContent = err?.message || 'API check failed.';
+      }
+      break;
+    }
+    case 'syncBoundaries': {
+      if (!state.brief) return;
+      try {
+        const res = await post('/api/boundaries', { brief: normalizeBriefForApi(state.brief) });
+        if (Array.isArray(res.exclusions)) state.brief.exclusions = res.exclusions;
+        if (Array.isArray(res.boundary_clauses)) state.brief.boundary_clauses = res.boundary_clauses;
+        log('Synced exclusions & clauses via /api/boundaries');
+        render();
+        toast('Boundaries synced from server.');
+      } catch (err) {
+        toast(err?.message || 'Could not sync boundaries.');
+      }
+      break;
+    }
   }
 });
 

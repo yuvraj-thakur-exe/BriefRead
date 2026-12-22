@@ -181,6 +181,42 @@ try {
       `window.__BRIEFREAD_FIREBASE_CONFIG__ = ${JSON.stringify(firebasePublicConfig)};\n`,
       'utf8'
     );
+    // Bundle all studio-frontend CSS into one fast stylesheet (14 requests -> 1 request!)
+    const indexHtmlPath = path.join(outDir, 'index.html');
+    if (fs.existsSync(indexHtmlPath)) {
+      let html = fs.readFileSync(indexHtmlPath, 'utf8');
+      const cssMatches = [...html.matchAll(/<link\s+rel="stylesheet"\s+href="([^"?]+)(?:\?[^"]*)?">/g)];
+      if (cssMatches.length > 1) {
+        const bundledCssParts = [];
+        for (const m of cssMatches) {
+          const cssFile = path.join(outDir, m[1]);
+          if (fs.existsSync(cssFile)) {
+            const raw = fs.readFileSync(cssFile, 'utf8');
+            const minified = raw
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .replace(/\s*\n\s*/g, ' ')
+              .replace(/\s{2,}/g, ' ')
+              .trim();
+            bundledCssParts.push(minified);
+          }
+        }
+        fs.writeFileSync(
+          path.join(outDir, 'studio-bundle.min.css'),
+          bundledCssParts.join('\n'),
+          'utf8'
+        );
+        html = html.replace(
+          /<link\s+rel="stylesheet"\s+href="[^"]+">\s*/g,
+          ''
+        );
+        html = html.replace(
+          '</head>',
+          '  <link rel="stylesheet" href="studio-bundle.min.css?v=20261223-p2">\n</head>'
+        );
+        fs.writeFileSync(indexHtmlPath, html, 'utf8');
+        console.log(`Bundled ${cssMatches.length} CSS files into single out/studio-bundle.min.css.`);
+      }
+    }
     console.log('Copied exact studio-frontend/ bundle + public Firebase config into out/.');
   }
 } finally {

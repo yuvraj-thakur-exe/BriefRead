@@ -244,15 +244,29 @@ document.addEventListener('click', async (event) => {
     case 'open': {
       const contact = c.contacts.find((x) => x.id === c.contactId);
       if (!contact || !c.draft.trim()) return;
-      if (contact.type === 'instagram' || contact.type === 'telegram') {
-        await copy(c.draft);
+      let targetUrl = contactLink(contact.type, contact.address, c.draft);
+      let copyFirst = contact.type === 'instagram' || contact.type === 'telegram';
+      if (state.api) {
+        try {
+          const check = await post('/api/client-plugins/validate-contact', {
+            channel: contact.type,
+            address: contact.address,
+            message: c.draft,
+          });
+          if (check?.valid && check.safe_url) {
+            targetUrl = check.safe_url;
+            copyFirst = Boolean(check.copy_first_required);
+          }
+        } catch {
+          // Keep safe client-validated fallback URL
+        }
       }
-      const url = contactLink(contact.type, contact.address, c.draft);
-      if (!url) return;
+      if (copyFirst) await copy(c.draft);
+      if (!targetUrl) return;
       const link = document.createElement('a');
-      link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.href = targetUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
       document.body.append(link); link.click(); link.remove();
-      log('Opened ' + channelTypes[contact.type].name + ' contact route');
+      log('Validated & opened ' + channelTypes[contact.type].name + ' contact route');
       toast('Draft opened in ' + channelTypes[contact.type].name + '. Review and send manually.');
       break;
     }

@@ -108,7 +108,7 @@ function freelanceView(){
         <section class="card panel stack"><h2>Compare delivery notes</h2><p class="muted">Paste delivery notes to check whether each deliverable is mentioned. This text comparison cannot verify the actual work.</p>
           <textarea aria-label="Delivery notes" data-freelance-notes placeholder="Paste delivery notes…">${esc(f.workNotes)}</textarea>
           <button class="secondary" data-freelance-action="review">Compare notes</button>
-          ${f.review?`<div id="freelanceReviewResult">${f.review.length?f.review.map(r=>`<div class="freelance-check"><span>${esc(r.text)}</span><small>${r.mentioned?'Mentioned':'Not mentioned'}</small></div>`).join(''):'<p class="muted">Add one deliverable per line to compare.</p>'}</div>`:''}
+          ${f.review?`<div id="freelanceReviewResult" class="stack">${f.reviewCoverage!==undefined?`<div class="row"><strong class="grow">Text Mention Coverage</strong>${tag(f.reviewCoverage+'%',f.reviewCoverage<100)}</div>`:''}${f.review.length?f.review.map(r=>`<div class="freelance-check"><span>${esc(r.text)}</span><small>${r.status==='partial_review'?'Partial — review':r.mentioned?'Mentioned':'Not mentioned'}</small></div>`).join(''):'<p class="muted">Add one deliverable per line to compare.</p>'}${f.reviewFollowup?`<div class="quote stack" style="margin:0"><small class="muted">Draft client follow-up</small><p style="white-space:pre-wrap;margin:4px 0">${esc(f.reviewFollowup)}</p><button type="button" class="secondary" data-freelance-action="copyFollowup">Copy follow-up draft</button></div>`:''}</div>`:''}
         </section>
       </div>
     </div>`;
@@ -143,6 +143,17 @@ document.addEventListener('submit',async event=>{
       if(freelanceState.analysis?.deliverables?.length && !freelanceState.deliverables.trim()){
         freelanceState.deliverables=freelanceState.analysis.deliverables.map(d=>d.name||d.title||d.description).filter(Boolean).join('\n');
       }
+      if(freelanceState.analysis){
+        try{
+          const promptRes=await post('/api/universal/prompt',{
+            analysis:freelanceState.analysis,
+            title:freelanceTypes[freelanceState.type]?.label||'Freelance project',
+          });
+          if(promptRes?.spec?.compiled_prompt_markdown){
+            freelanceState.prompt=promptRes.spec.compiled_prompt_markdown;
+          }
+        }catch{}
+      }
       log('Ran Universal V2 freelance analysis');
     }
   }catch(err){
@@ -159,9 +170,29 @@ document.addEventListener('click',async event=>{
     if(freelanceState.request&&!confirm('Replace the client request in this form with the current brief?'))return;
     freelanceState.request=state.brief.original_request||'';markFreelanceDirty();render();toast('Current brief copied into the request field.');
   }
-  if(action==='review'){freelanceState.review=freelanceReview(freelanceState.deliverables,freelanceState.workNotes);render();}
+  if(action==='review'){
+    try{
+      if(state.api && freelanceState.deliverables.trim()){
+        const res=await post('/api/freelance/delivery-check',{
+          deliverables:freelanceState.deliverables,
+          delivery_notes:freelanceState.workNotes,
+          project_title:freelanceTypes[freelanceState.type]?.label||'Project',
+        });
+        freelanceState.review=(res.checks||[]).map(c=>({text:c.deliverable,mentioned:c.mentioned,status:c.status}));
+        freelanceState.reviewFollowup=res.draft_followup_message||'';
+        freelanceState.reviewCoverage=res.coverage_percent;
+        log('Ran /api/freelance/delivery-check ('+res.coverage_percent+'% mentioned)');
+        render();
+        toast('Delivery check complete ('+res.coverage_percent+'% mentioned).');
+        return;
+      }
+    }catch{}
+    freelanceState.review=freelanceReview(freelanceState.deliverables,freelanceState.workNotes);
+    render();
+  }
   if(freelanceState.dirty&&['copyPrompt','copyProposal','download'].includes(action))return;
   if(action==='copyPrompt')await copy(freelanceState.prompt);
   if(action==='copyProposal')await copy(freelanceState.proposal);
+  if(action==='copyFollowup'&&freelanceState.reviewFollowup)await copy(freelanceState.reviewFollowup);
   if(action==='download')download('freelance-project-prompt.md',freelanceState.prompt,'text/markdown');
 });

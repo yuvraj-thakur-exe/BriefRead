@@ -1,0 +1,95 @@
+/* Additive UI/UX polish for BriefRead Studio (faster, cleaner, sharper dark hierarchy). */
+.split-toolbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 8px 12px !important;
+  background: rgba(16, 20, 31, 0.88) !important;
+  backdrop-filter: blur(12px) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.split-toolbar .split-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.split-toolbar .split-tabs button {
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease !important;
+  white-space: nowrap !important;
+}
+
+.split-toolbar .split-tabs button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(185, 169, 255, 0.5) !important;
+}
+
+.split-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 5px 11px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #f8fafc !important;
+  cursor: pointer;
+}
+
+.split-quick-btn--primary {
+  border-color: rgba(185, 169, 255, 0.45) !important;
+  background: rgba(185, 169, 255, 0.18) !important;
+  color: #ece8ff !important;
+}
+
+.split-quick-btn--mint {
+  border-color: rgba(140, 225, 205, 0.4) !important;
+  background: rgba(140, 225, 205, 0.14) !important;
+  color: #ccf7ec !important;
+}
+
+.card,
+.metric {
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.card:hover {
+  border-color: rgba(185, 169, 255, 0.24);
+}
+
+.metric b {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #b9a9ff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-toolbar .split-tabs button,
+  .card,
+  .metric {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .split-toolbar .split-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+}

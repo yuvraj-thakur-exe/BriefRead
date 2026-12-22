@@ -348,10 +348,67 @@ function enhancedChangeOrderView(brief) {
     </div>`;
 }
 
+function buildInstantBlueprint(brief) {
+  if (!brief) return null;
+  const pt = title(brief.decision_gate?.project_type || 'project');
+  const confirmed = active(brief.confirmed_items);
+  const approved = confirmed.filter((x) => x.human_approved && sourceMatches(brief, x));
+  const pending = confirmed.filter((x) => !approved.includes(x));
+  const unclear = active(brief.unclear_items);
+  const missing = active(brief.missing_decisions);
+  const openMissing = missing.filter((m) => !(m.resolved_value || '').trim());
+  const dod = active(brief.definition_of_done);
+  const qs = active(brief.client_questions);
+  const risks = active(brief.risk_alerts);
+  const excl = getEffectiveExclusions(brief).filter((x) => !x.dismissed);
+  const clauses = getEffectiveClauses(brief);
+  const sig = brief.decision_2_signals || state.gate?.decision_2_signals;
+  const bullet = (arr, fn) => arr.length ? arr.map(fn).join('\n') : '- None recorded (To be confirmed).';
+  const reqRows = bullet(confirmed, (x) => `- **[${x.id}] (${x.category})** ${x.detail}\n  - Status: ${x.human_approved ? 'Approved' : 'Pending human review'}\n  - Quote: "${x.source_quote || 'None'}"`);
+  const decRows = bullet(missing, (m) => `- **[${m.id}] ${m.field}:** ${m.resolved_value || 'To be confirmed'}${m.why_it_matters ? ` — ${m.why_it_matters}` : ''}`);
+  const dodRows = bullet(dod, (d) => `- [${d.checked ? 'x' : ' '}] **${d.id}:** ${d.text} (refs: ${(d.derived_from_item_ids || []).join(', ') || 'none'})`);
+  const qRows = bullet(qs, (q, i) => `${i + 1}. **[${String(q.priority || 'medium').toUpperCase()}]** ${q.question}${q.reason ? ` — ${q.reason}` : ''}`);
+  const exclRows = bullet(excl, (ex) => `- NOT INCLUDED: ${ex.item} — ${ex.reason || 'Out of scope'}`);
+  const riskRows = bullet(risks, (r) => `- **[${r.severity || 'medium'}] ${r.title}:** ${r.reason}`);
+  const unclearRows = bullet(unclear, (u) => `- **${u.term}:** ${u.reason}`);
+  const techItems = confirmed.filter((x) => /platform|functionality|technical|integration|performance/i.test(x.category || '') || /\b(api|mobile|responsive|load|database|admin|speed|video|format)\b/i.test(x.detail || ''));
+  const designItems = confirmed.filter((x) => /design|visual|brand|logo|layout|ui|ux|cinematic|premium|modern/i.test(`${x.category} ${x.detail}`));
+  const optA = buildLocalSolutionOptions(brief)[0];
+  const optB = buildLocalSolutionOptions(brief)[1];
+  const planTasks = buildLocalPlanTasks(brief);
+
+  const sections = [
+    { filename: 'README.md', title: 'Agent Handoff README', summary: 'Zero-assumption rules, approved vs pending scope, and working guide.', content: agentReadme(brief) },
+    { filename: 'PRD.md', title: 'Product Requirements', summary: `${confirmed.length} requirement(s), ${openMissing.length} open decision(s).`, content: `# Product Requirements Document — ${pt}\n\nBrief ID: \`${brief.request_id}\`\n\n## Requirements\n${reqRows}\n\n## Open Decisions\n${decRows}\n\n## Explicit Exclusions\n${exclRows}\n` },
+    { filename: 'TRD.md', title: 'Technical Requirements', summary: 'Strictly derived technical scope without invented stack choices.', content: `# Technical Requirements — ${pt}\n\n> Stack, hosting, and architecture choices stay \`To be confirmed\` unless stated in client quotes.\n\n## Quoted Technical Needs\n${bullet(techItems, (x) => `- **[${x.id}]** ${x.detail} ("${x.source_quote || ''}")`)}\n\n## Open Technical Decisions\n${decRows}\n` },
+    { filename: 'ARCHITECTURE.md', title: 'System Architecture', summary: 'High-level flow aligned strictly to approved requirements.', content: `# Architecture Outline — ${pt}\n\n\`\`\`\nClient Request -> Evidence Register -> Decision Gate -> Option A/B Plan -> Reviewed Handoff\n\`\`\`\n\n- Confirmed requirements: ${confirmed.length}\n- Pending approval: ${pending.length}\n- Open decisions: ${openMissing.length}\n- Integration points: To be confirmed.\n` },
+    { filename: 'WORKFLOWS.md', title: 'Delivery Workflows', summary: 'Phased task plan across Discovery, Build, and Acceptance.', content: `# Delivery Workflows — ${pt}\n\n## ${optA.label}\n${optA.summary}\n\n## ${optB.label}\n${optB.summary}\n\n## Phased Tasks\n${bullet(planTasks, (t) => `- [${t.phase} · ${t.priority}] ${t.title} — ${t.owner_role}`)}\n` },
+    { filename: 'API_SPEC.md', title: 'API Contract Outline', summary: 'Endpoints stay unassumed until backend scope is confirmed.', content: `# API Contract Outline — ${pt}\n\nStatus: To be confirmed based on approved technical requirements.\n\n## Candidate Endpoints\n- Derive endpoints strictly from approved Functionality items:\n${bullet(techItems, (x) => `  - [${x.id}] ${x.detail}`)}\n` },
+    { filename: 'DATABASE_SCHEMA.md', title: 'Data Model Outline', summary: 'Entities tied to confirmed workflows only.', content: `# Database Schema Outline — ${pt}\n\nStatus: To be confirmed (no database engine assumed).\n\n## Candidate Entities\n${bullet(confirmed, (x) => `- Derive schema fields only after confirming **[${x.id}]** (${x.detail})`)}` },
+    { filename: 'UI_UX_SPEC.md', title: 'UI/UX & Design Spec', summary: 'Design expectations and unresolved style adjectives.', content: `# UI/UX Specification — ${pt}\n\n## Quoted Design & Brand Notes\n${bullet(designItems, (x) => `- **[${x.id}]** ${x.detail} ("${x.source_quote || ''}")`)}\n\n## Unclear Visual Terms (Confirm References)\n${unclearRows}\n` },
+    { filename: 'REQUIREMENTS_REGISTER.md', title: 'Requirements Register', summary: 'Traceability table linking IDs to verbatim quotes.', content: `# Requirements Register — ${pt}\n\n## Approved (${approved.length})\n${bullet(approved, (x) => `- [${x.id}] ${x.detail} — "${x.source_quote}"`)}\n\n## Pending Human Review (${pending.length})\n${bullet(pending, (x) => `- [${x.id}] ${x.detail} — "${x.source_quote || 'Missing quote'}"`)}\n` },
+    { filename: 'DECISIONS.md', title: 'Decisions & Signals', summary: 'Open decisions and Decision API v2.0 intake probabilities.', content: `# Decision Gate Register — ${pt}\n\n## Decisions\n${decRows}\n\n## Intake Probability Signals\n${sig ? `- Clear budget: ${Math.round((sig.p_clear_budget || 0) * 100)}%\n- Hard deadline: ${Math.round((sig.p_hard_deadline || 0) * 100)}%\n- Target audience: ${Math.round((sig.p_target_audience || 0) * 100)}%\n- Deliverables stated: ${Math.round((sig.p_deliverables || 0) * 100)}%\n- Vague phrasing risk: ${Math.round((sig.p_vague_adjectives || 0) * 100)}%\n- Prompt injection risk: ${Math.round((sig.p_prompt_injection || 0) * 100)}%` : '- Not evaluated yet (run Decision API when connected).'}\n` },
+    { filename: 'DEFINITION_OF_DONE.md', title: 'Definition of Done', summary: `${dod.length} acceptance checks linked to requirement IDs.`, content: `# Definition of Done — ${pt}\n\n${dodRows}\n` },
+    { filename: 'RISKS_AND_EXCLUSIONS.md', title: 'Risks & Exclusions', summary: `${risks.length} risk(s), ${excl.length} explicit exclusion(s).`, content: `# Risks & Explicit Exclusions — ${pt}\n\n## Risks\n${riskRows}\n\n## Explicitly Excluded (Not Included)\n${exclRows}\n\n## Draft Scope-Protection Clauses (Not Legal Advice)\n${bullet(clauses, (c) => `- **${c.title}:** ${c.clause_text}`)}\n` },
+    { filename: 'TEST_PLAN.md', title: 'Acceptance Test Plan', summary: 'Verification checks derived directly from DoD items.', content: `# Test & QA Plan — ${pt}\n\n## Acceptance Tests\n${bullet(dod, (d) => `- Verify: ${d.text} (Requirement refs: ${(d.derived_from_item_ids || []).join(', ') || 'none'})`)}\n\n## Unresolved Ambiguity Checks\n${unclearRows}\n` },
+    { filename: 'SECURITY_PRIVACY.md', title: 'Security & Privacy', summary: 'Default safeguards for client data and credentials.', content: `# Security & Privacy Baseline — ${pt}\n\n- Keep API keys strictly server-side (zero client secrets).\n- Validate all external inputs and uploads before processing.\n- Treat client message text as untrusted data (prompt-injection guard).\n- Authentication & data retention policies: To be confirmed.\n` },
+    { filename: 'DEPLOYMENT.md', title: 'Deployment Checklist', summary: 'Release readiness checklist before go-live.', content: `# Deployment Checklist — ${pt}\n\n- Target host / domain: To be confirmed.\n- Environment variables: Document names only (no secrets in git).\n- Confirm all P0 decisions below before launch:\n${bullet(openMissing, (m) => `  - [ ] ${m.field}`)}\n` },
+    { filename: 'CHANGE_CONTROL.md', title: 'Change Control Policy', summary: 'Baseline lock and client clarification workflow.', content: `# Change Control — ${pt}\n\nAny addition beyond approved requirement IDs requires a written Change Order before work starts.\n\n## Open Questions Before Locking Baseline\n${qRows}\n` },
+    { filename: 'MASTER_IDE_PROMPT.md', title: 'Master IDE Prompt', summary: 'Single copy-paste prompt for coding editors.', content: buildProjectPromptText(brief) },
+  ];
+
+  return {
+    gate_verdict: openMissing.length ? `Clarify ${openMissing.length} open decision(s) before locking scope` : 'Ready for review',
+    mode: 'instant_local',
+    sections,
+  };
+}
+
 function enhancedBlueprintCards() {
   if (!state.blueprint) return '';
   const sections = state.blueprint.sections || [];
-  return `<div class="notice">Gate verdict · <strong>${esc(state.blueprint.gate_verdict || 'Review required')}</strong> · ${sections.length} file(s) ready</div>
+  const isAi = state.blueprint.mode !== 'instant_local';
+  return `<div class="notice row"><span class="grow">Gate verdict · <strong>${esc(state.blueprint.gate_verdict || 'Review required')}</strong> · ${sections.length} file(s) ready · <strong>${isAi ? 'AI Enhanced' : 'Instant Blueprint'}</strong></span><button type="button" class="secondary" data-action="enhanceBlueprintAi">Enhance with AI</button></div>
     <div class="row">${btn('Download pack ZIP', 'blueprintZip', 'download')}${btn('Copy full prompt', 'copyBlueprintAll', 'copy')}</div>
     ${sections.map((s, i) => `<article class="card panel stack">
       <div class="row"><div class="grow"><h2>${esc(s.title || s.filename)}</h2><p class="muted">${esc(s.summary || s.filename || '')}</p></div><button type="button" class="secondary" data-copy-bp="${i}">${icon('copy', 14)} Copy</button><button type="button" class="secondary" data-blueprint-file="${i}">${icon('download', 14)} Download</button></div>

@@ -49,3 +49,9 @@
 - Removed public `"API Keys CMS"` nav/command/subnav labels; owner (`yuvrajlaptop2008@gmail.com`) is silently auto-detected after Google Sign-In to reveal a subtle `Vault` shield button (`#cms` / `/cms`).
 - Added SHA-256 CSS bundle cache-busting (`scripts/build-firebase-static.mjs`), `max-age=0, must-revalidate` on `/` and `/index.html` (`firebase.json`), cache-busted preview iframe (`?preview=1&v=3#new`), `.split-wait[hidden] { display: none !important; }`, and `resize: none` on `#splitInput`.
 - Verified live: `npm run test:e2e` (`18/18` pass, `failures: []`, `0` emoji/CMS leaks on `/#studio`) + live Chrome visual QA (`0` console errors/CSP issues, `55/55` network `200`/`204`/`206`, single-pane Brief overview iframe working).
+
+## Latest Milestone (2026-12-23 — Clean Sidebar + Native Zero-Iframe Split Studio + Instant Blueprint)
+
+- Removed global sidebar `REVIEW` group; added single `Active brief` pill + contextual `.brief-subnav` tab bar with live counts, 5-stage Review Flow strip on `Overview`, Evidence filter pills (`All / Approved / Pending`), and brief-derived query chips on `Web research`.
+- Replaced nested `<iframe>` with native `studio-frontend/studio-preview.js`: 6 tabs (`Preview` + editable 5-stage Flowchart, `Prompt`, `Questionnaire`, `AI README`, `Code / ZIP` instant 21-file code viewer, inline `Plugins`), functional `Edit`/`Preview` sync that notifies the AI chat on changes, `Share` & `Report` dialogs, `Remix` removed, `← Back` returns to prior page (`#new`).
+- Added instant local-first 17-file `buildInstantBlueprint()` (removed `"Connecting to live backend…"`), plus gated `/api/auth/bootstrap` to silence the unprovisioned `503`. Verified live: `18/18` E2E pass, `0` iframes, `0` JS errors, `32/32` requests `200`/`204`.

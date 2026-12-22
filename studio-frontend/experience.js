@@ -350,9 +350,9 @@ function startLandingMotion(){
 function studioShell(){
   return `<div class="split-studio">
     <header class="split-header">
-      <button class="split-back" data-xnav="welcome">${STUDIO_SVGS.arrowLeft} Back to start</button>
+      <button class="split-back" data-xaction="back">${STUDIO_SVGS.arrowLeft} Back</button>
       <strong>BriefRead Studio</strong>
-      <div class="split-header-actions"><button data-xaction="remix">Remix</button><button data-xaction="share">Share</button><button data-xaction="export">Export</button><button data-xaction="settings" aria-label="Settings">${icon('settings',16)}</button></div>
+      <div class="split-header-actions"><button type="button" data-xaction="report">Report</button><button type="button" data-xaction="share">Share</button><button type="button" data-xaction="export">Export</button><button type="button" data-xaction="settings" aria-label="Settings">${icon('settings',16)}</button></div>
     </header>
     <div class="split-layout">
       <aside class="split-chat" aria-label="Brief chat">
@@ -375,27 +375,26 @@ function studioShell(){
         </div>
       </aside>
       <section class="split-preview" aria-label="Workspace preview">
-        <div class="split-toolbar" style="flex-wrap:wrap;gap:8px">
-          <div class="split-tabs" style="flex-wrap:wrap;gap:4px">
-            <button class="selected" data-xaction="preview">${STUDIO_SVGS.eye} Preview</button>
-            <button type="button" class="split-quick-btn" data-xaction="copyPrompt">Copy Prompt</button>
-            <button type="button" class="split-quick-btn" data-xaction="copyQuestionnaire">Copy Questionnaire</button>
-            <button type="button" class="split-quick-btn" data-xaction="copyReadme">Copy AI README</button>
-            <button type="button" class="split-quick-btn split-quick-btn--primary" data-xaction="downloadZip">Download ZIP</button>
-            <button type="button" class="split-quick-btn split-quick-btn--mint" data-xaction="plugins">Plugins</button>
-            <button data-xaction="dashboard" aria-label="Dashboard" title="Dashboard">${icon('grid',16)}</button>
-            <button data-xaction="saved" aria-label="My briefs" title="My briefs">${icon('folder',16)}</button>
-            <button data-xaction="blueprint" aria-label="IDE Blueprint" title="IDE Blueprint">${icon('code',16)}</button>
+        <div class="split-toolbar">
+          <div class="split-tabs" role="tablist" aria-label="Preview views">
+            <button type="button" class="selected" data-sp-tab="preview">${STUDIO_SVGS.eye} Preview</button>
+            <button type="button" class="split-quick-btn" data-sp-tab="prompt">Prompt</button>
+            <button type="button" class="split-quick-btn" data-sp-tab="questionnaire">Questionnaire</button>
+            <button type="button" class="split-quick-btn" data-sp-tab="readme">AI README</button>
+            <button type="button" class="split-quick-btn split-quick-btn--primary" data-sp-tab="code">${icon('code',14)} Code / ZIP</button>
+            <button type="button" class="split-quick-btn split-quick-btn--mint" data-sp-tab="plugins">Plugins</button>
           </div>
-          <div class="split-address"><button data-xaction="device" aria-label="Toggle preview size" title="Toggle preview size">${icon('phone',15)}</button><span id="splitPath">/</span><button data-xaction="refresh" aria-label="Reload preview" title="Reload preview">${icon('activity',15)}</button><button data-xaction="fullscreen" aria-label="Fullscreen preview" title="Fullscreen preview">${STUDIO_SVGS.maximize}</button></div>
-          <button class="split-edit" data-xaction="edit">${icon('file',15)} Edit</button>
+          <div class="split-address"><button type="button" data-xaction="device" aria-label="Toggle preview width" title="Toggle mobile/desktop width">${icon('phone',15)}</button><span id="splitPath">/preview</span><button type="button" data-xaction="refresh" aria-label="Refresh preview" title="Refresh preview">${icon('activity',15)}</button><button type="button" data-xaction="fullscreen" aria-label="Fullscreen preview" title="Fullscreen preview">${STUDIO_SVGS.maximize}</button></div>
+          <button type="button" class="split-edit" id="spEditToggle" data-xaction="edit">${icon('file',15)} Edit</button>
         </div>
         <div class="split-stage" id="splitStage">
           <div class="split-wait" id="splitWait"></div>
-          <div class="split-frame-wrap" id="splitFrameWrap" hidden><iframe id="splitFrame" title="BriefRead workspace preview"></iframe></div>
+          <div class="sp-native-pane" id="spNativePane" hidden></div>
         </div>
       </section>
     </div>
+    <dialog id="spShareDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Share brief snapshot</strong><button type="button" data-xaction="closeShare" aria-label="Close">Close</button></div><div id="spShareBody"></div></dialog>
+    <dialog id="spReportDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Executive scope report</strong><button type="button" data-xaction="closeReport" aria-label="Close">Close</button></div><div id="spReportBody"></div></dialog>
     <div class="split-toast" id="splitToast" role="status" hidden></div>
   </div>`;
 }
@@ -423,9 +422,7 @@ function syncExperience(page){
   if(!active){stopTipTimer();if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;return;}
   if(studioMounted)return;
   studioMounted=true;root.innerHTML=studioShell();
-  const frame=$('splitFrame');
-  frame.onload=()=>sendToStudio('hydrate',{brief:state.brief,text:state.text,context:state.context,files:state.files,demo:state.demo,page:studioResultReady?'overview':null});
-  frame.src='?preview=1&v=3#new';
+  if(state.brief){waitingForReview=false;studioResultReady=true;}
   if(!studioMessages.length){
     studioMessages.push({
       id:'m'+(++msgSeq),
@@ -436,12 +433,30 @@ function syncExperience(page){
       feedback:null
     });
   }
-  paintStudioMessages();paintStudioWait();startTipTimer();
+  paintStudioMessages();paintStudioWait();
+  if(window.briefreadStudioPreview&&!waitingForReview)window.briefreadStudioPreview.paint();
+  if(waitingForReview)startTipTimer();
 }
 let previewReady=false;
 function sendToStudio(action,value){
-  const frame=$('splitFrame');
-  if(frame?.contentWindow)frame.contentWindow.postMessage({type:'briefread-studio-command',action,value},location.origin);
+  if(action==='loadDraft'&&value?.brief){
+    state.brief=value.brief;
+    if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(value.brief);
+    if(window.briefreadStudioPreview){
+      window.briefreadStudioPreview.resetForNewBrief();
+      if(!waitingForReview)window.briefreadStudioPreview.paint();
+    }
+    return;
+  }
+  if(action==='navigate'&&value&&window.briefreadStudioPreview){
+    const map={overview:'preview',blueprint:'code',exports:'code',plugins:'plugins',questions:'questionnaire'};
+    window.briefreadStudioPreview.openTab(map[value]||'preview');
+    return;
+  }
+  if(action==='sample'){
+    state.brief=demoBrief();state.demo=true;state.text=state.brief.original_request;
+    if(window.briefreadStudioPreview){window.briefreadStudioPreview.resetForNewBrief();window.briefreadStudioPreview.openTab('preview');}
+  }
 }
 function sendStudioSnapshot(){
   window.parent.postMessage({type:'briefread-studio-snapshot',brief:state.brief,text:state.text,context:state.context,files:state.files,demo:state.demo,page:state.page},location.origin);
@@ -480,9 +495,14 @@ function paintStudioMessages(){
   log.scrollTop=log.scrollHeight;
 }
 function paintStudioWait(){
-  const wait=$('splitWait');if(!wait)return;
-  wait.hidden=!waitingForReview;$('splitFrameWrap').hidden=waitingForReview;
-  if(!waitingForReview){stopTipTimer();return;}
+  const wait=$('splitWait'),pane=$('spNativePane');if(!wait)return;
+  wait.hidden=!waitingForReview;
+  if(pane)pane.hidden=waitingForReview;
+  if(!waitingForReview){
+    stopTipTimer();
+    if(window.briefreadStudioPreview)window.briefreadStudioPreview.paint();
+    return;
+  }
   const total=studioTips.length;
   const prev=studioTips[(tipIndex-1+total)%total];
   const curr=studioTips[tipIndex];
@@ -629,6 +649,8 @@ async function startStudioAnalysis(){
     await processingPause();
     if(run!==processingRun)return;
     state.brief=brief;state.demo=false;resetResults();
+    if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(brief);
+    if(window.briefreadStudioPreview)window.briefreadStudioPreview.resetForNewBrief();
     if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
     log('Analyzed & saved brief '+brief.request_id);
     if(activeMsg.checklist)activeMsg.checklist.forEach(s=>{s.status='done';});
@@ -640,7 +662,7 @@ async function startStudioAnalysis(){
     const replyText=`Your draft is ready. Found ${brief.confirmed_items.length} requirement(s) and ${(brief.missing_decisions||[]).length} open decision(s) to review in the preview.${isOffline?' (Offline fallback draft)':''}`;
     paintStudioMessages();paintStudioWait();
     streamMessageText(activeMsg,replyText);
-    sendToStudio('loadDraft',{brief,text:state.text,context:state.context,files:state.files});
+    if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab('preview');
   }catch{
     if(run!==processingRun)return;
     studioProcessing=false;waitingForReview=true;paintStudioWait();
@@ -650,8 +672,12 @@ async function startStudioAnalysis(){
 }
 function showStudioPage(page){
   if(studioProcessing){processingRun++;studioProcessing=false;}
-  waitingForReview=false;paintStudioWait();sendToStudio('navigate',page);
-  if($('splitPath'))$('splitPath').textContent='/'+page;
+  waitingForReview=false;paintStudioWait();
+  if(window.briefreadStudioPreview){
+    const tabMap={overview:'preview',preview:'preview',prompt:'prompt',questions:'questionnaire',questionnaire:'questionnaire',readme:'readme',code:'code',blueprint:'code',exports:'code',plugins:'plugins'};
+    if(tabMap[page]){window.briefreadStudioPreview.openTab(tabMap[page]);return;}
+  }
+  go(page);
 }
 function briefChatAnswer(text,brief){
   const q=text.toLowerCase().trim();
@@ -800,22 +826,32 @@ document.addEventListener('click',async e=>{
     const nav=$('landingNav'),open=nav.classList.toggle('menu-open');
     b.setAttribute('aria-expanded',String(open));
   }
+  if(a==='back'){
+    const target=typeof lastNonStudioPage==='string'&&lastNonStudioPage&&lastNonStudioPage!=='studio'?lastNonStudioPage:'new';
+    go(target);
+    return;
+  }
   if(a==='login'){if(activeGoogleUser?.()||activeLocalProfileName()){setupDraft=localSetup();go('account');}else{setupDraft=null;go('signin');}}
   if(a==='ask')sendStudioMessage(b.dataset.query);
   if(a==='copyPrompt'){if(!state.brief){splitNotice('Analyze a brief first.');return;}await copy(buildProjectPromptText(state.brief));splitNotice('Project prompt copied.');}
   if(a==='copyQuestionnaire'){if(!state.brief){splitNotice('Analyze a brief first.');return;}await copy(buildQuestionnaireText(state.brief,'short_message'));splitNotice('Questionnaire copied.');}
   if(a==='copyReadme'){if(!state.brief){splitNotice('Analyze a brief first.');return;}await copy(agentReadme(state.brief));splitNotice('AI README copied.');}
-  if(a==='downloadZip'){if(!state.brief){splitNotice('Analyze a brief first.');return;}download('briefread-project-handoff.zip',zip(handoffFiles(state.brief,false)));splitNotice('Project handoff ZIP downloaded.');}
-  if(a==='plugins'){showStudioPage('plugins');}
-  if(a==='preview')showStudioPage(studioResultReady?'overview':'new');
-  if(a==='edit'||a==='remix')showStudioPage('new');
-  if(a==='dashboard'||a==='saved'||a==='blueprint'||a==='settings'||a==='export')showStudioPage(a==='export'?'exports':a);
-  if(a==='refresh'){$('splitFrame').src='?preview=1&reload='+Date.now()+'#new';}
-  if(a==='device')$('splitFrameWrap').classList.toggle('mobile');
+  if(a==='downloadZip'){if(!state.brief){splitNotice('Analyze a brief first.');return;}download('briefread-project-handoff.zip',zip(window.briefreadStudioPreview?window.briefreadStudioPreview.getAllZipFiles(state.brief):handoffFiles(state.brief,false)));splitNotice('Project handoff ZIP downloaded.');}
+  if(a==='plugins'){window.briefreadStudioPreview?.openTab('plugins');}
+  if(a==='preview'){window.briefreadStudioPreview?.openTab('preview');}
+  if(a==='edit'){window.briefreadStudioPreview?.toggleEdit();return;}
+  if(a==='report'){window.briefreadStudioPreview?.openReport();return;}
+  if(a==='closeReport'){$('spReportDialog')?.close();return;}
+  if(a==='share'){window.briefreadStudioPreview?.openShare();return;}
+  if(a==='closeShare'){$('spShareDialog')?.close();return;}
+  if(a==='export'){window.briefreadStudioPreview?.openTab('code');return;}
+  if(a==='settings'){go('settings');return;}
+  if(a==='dashboard'||a==='saved'||a==='blueprint'){go(a);return;}
+  if(a==='refresh'){if(window.briefreadStudioPreview){window.briefreadStudioPreview.paint();splitNotice('Preview refreshed.');}return;}
+  if(a==='device'){if(window.briefreadStudioPreview){window.briefreadStudioPreview.state.mobileView=!window.briefreadStudioPreview.state.mobileView;window.briefreadStudioPreview.paint();}return;}
   if(a==='fullscreen'){try{if(document.fullscreenElement)await document.exitFullscreen();else await $('splitStage').requestFullscreen();}catch{splitNotice('Fullscreen is unavailable in this browser.');}}
   if(a==='attach')$('splitFile').click();
   if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;pushAssistantReply('Chat cleared. Paste a new client request or ask about the active brief.',{meta:'BriefRead Studio · Ready',stream:false});}
-  if(a==='share'){try{await navigator.clipboard.writeText(location.origin+location.pathname+'#studio');splitNotice('Studio link copied. Brief data stays local.');}catch{splitNotice('Copy the studio address from your browser.');}}
 });
 document.addEventListener('submit',e=>{
   if(e.target.id==='splitForm'){e.preventDefault();const input=$('splitInput');const text=input.value;input.value='';sendStudioMessage(text);}
@@ -844,7 +880,7 @@ if(embeddedPreview){
       bar.insertAdjacentElement('afterend',nav);
     }
     const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-    const items=[['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],['questions','Questions'],['tasks','Task Plan'],['dod','DoD'],['changes','Changes'],['blueprint','Blueprint'],['exports','Exports'],['plugins','Plugins'],['freelance','Freelance'],['permissions','Permissions'],...(isOwner?[['cms','Vault']]:[]),['settings','Settings']];
+    const items=[['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],['questions','Questions'],['research','Research'],['tasks','Task Plan'],['dod','DoD'],['changes','Changes'],['blueprint','Blueprint'],['exports','Exports'],['plugins','Plugins'],['freelance','Freelance'],['permissions','Permissions'],...(isOwner?[['cms','Vault']]:[]),['settings','Settings']];
     nav.innerHTML=items.map(([id,label])=>`<button type="button" data-nav="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('');
   };
   setTimeout(mountPreviewSubnav,0);

@@ -37,7 +37,16 @@
         localStorage.setItem('briefread.studio.profile.active', JSON.stringify(true));
         void (async () => {
           try {
+            if (sessionStorage.getItem('briefread.auth.bootstrap.skip') === '1') return;
             const origin = (window.state?.api || 'https://briefread-api.vercel.app').replace(/\/+$/, '');
+            const healthRes = await fetch(origin + '/api/health', { cache: 'no-store' });
+            if (healthRes.ok) {
+              const health = await healthRes.json();
+              if (!health?.auth?.supabase_configured && !health?.auth?.firebase_configured) {
+                sessionStorage.setItem('briefread.auth.bootstrap.skip', '1');
+                return;
+              }
+            }
             const ctx = authPromise ? await authPromise : null;
             const token = ctx?.auth?.currentUser ? await ctx.auth.currentUser.getIdToken() : null;
             if (!token) return;

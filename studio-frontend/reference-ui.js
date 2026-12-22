@@ -21,11 +21,12 @@ function renderStudioNav(){
   const lookup=Object.fromEntries(groups.flatMap(([,items])=>items.map(item=>[item[0],item])));
   const item=id=>{const [,name,ic]=lookup[id];return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
   const delivery=['tasks','dod','changes','blueprint','exports'];
+  const reviewPages=new Set(['overview','evidence','decision','questions','research']);
   const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+  const activeBriefRow=state.brief?`<button class="nav-item nav-active-brief ${reviewPages.has(state.page)?'active':''}" data-nav="overview" title="Active brief" aria-label="Open active brief" ${reviewPages.has(state.page)?'aria-current="page"':''}>${icon('scan',17)}<span>Active brief</span><b class="nav-live-badge">${active(state.brief.confirmed_items).length}</b></button>`:'';
   $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefRead Studio home"><img src="mark.svg" alt=""><strong>BriefRead Studio</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
   <nav class="nav-scroll" aria-label="Workspace navigation">
-    <div class="nav-group"><div class="nav-label">WORKSPACE</div>${['new','saved','samples','dashboard'].map(item).join('')}</div>
-    <div class="nav-group"><div class="nav-label">REVIEW</div>${['overview','evidence','decision','questions','research'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">WORKSPACE</div>${['new','saved','samples','dashboard'].map(item).join('')}${activeBriefRow}</div>
     <div class="nav-group"><div class="nav-label">TOOLS</div>${['plugins','freelance','permissions'].map(item).join('')}</div>
     <details class="delivery-nav" ${delivery.includes(state.page)?'open':''}><summary>${icon('layers',17)}<span>Delivery tools</span></summary>${delivery.map(item).join('')}</details>
   </nav>
@@ -42,7 +43,7 @@ function renderStudioNav(){
 }
 const suggestions=[
   ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
-  ['scan','Review evidence','evidence'],['gauge','Check decisions','decision'],['list','Plan deliverables','tasks'],['chat','Client questions','questions'],['code','IDE Blueprint','blueprint']
+  ['chat','Client plugins','plugins'],['file','Freelance toolkit','freelance'],['folder','My briefs','saved'],['grid','Dashboard','dashboard']
 ];
 function galleryArt(index){
   const layouts=[

@@ -98,6 +98,7 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
         textLen: (document.body?.innerText || '').trim().length,
         hasSnippet: (document.body?.innerText || '').toLowerCase().includes(${JSON.stringify(expectedSnippet.toLowerCase())}),
         hasPublicCmsLabel: (document.body?.innerText || '').toLowerCase().includes('api keys cms'),
+        hasSidebarReviewGroup: Array.from(document.querySelectorAll('#sidebar .nav-label')).some((el) => (el.textContent || '').trim().toUpperCase() === 'REVIEW'),
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
         hasEmoji: /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/u.test(document.body?.innerText || ''),
@@ -127,6 +128,7 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       clientWidth: data.clientWidth,
       hasEmoji: Boolean(data.hasEmoji),
       hasPublicCmsLabel: Boolean(data.hasPublicCmsLabel),
+      hasSidebarReviewGroup: Boolean(data.hasSidebarReviewGroup),
       consoleErrors,
       exceptions,
       bodySample: data.bodySample,
@@ -222,6 +224,9 @@ async function main() {
       }
       if (rc.hasPublicCmsLabel) {
         failures.push(`Route ${rc.route} @ ${rc.viewport} leaked public "API Keys CMS" label`);
+      }
+      if (rc.hasSidebarReviewGroup) {
+        failures.push(`Route ${rc.route} @ ${rc.viewport} still renders global sidebar REVIEW group`);
       }
       if ((rc.route === '/cms' || rc.route === '/#studio') && rc.hasEmoji) {
         failures.push(`Route ${rc.route} @ ${rc.viewport} rendered emoji characters`);

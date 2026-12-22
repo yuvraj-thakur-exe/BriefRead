@@ -101,7 +101,15 @@ const COLLECTION_SPECS: readonly CollectionSpec[] = [
           change_order_id: { bsonType: ['string', 'null'] },
           stage: {
             bsonType: 'string',
-            enum: ['intake_gate', 'extraction_verify', 'change_order_gate', 'baseline_lock'],
+            enum: [
+              'intake_gate',
+              'extraction_verify',
+              'claim_entailment_audit',
+              'change_order_gate',
+              'prompt_boundary_audit',
+              'universal_analysis_gate',
+              'baseline_lock',
+            ],
           },
           decision: {
             bsonType: 'string',
@@ -271,6 +279,125 @@ const COLLECTION_SPECS: readonly CollectionSpec[] = [
           source_sha256: { bsonType: 'string', minLength: 64 },
           analysis_mode: { bsonType: 'string', enum: ['llm', 'heuristic_fallback'] },
           status: { bsonType: 'string', enum: ['completed', 'heuristic_fallback', 'failed'] },
+          decision_signals: { bsonType: ['object', 'null'] },
+          entailment_summary: { bsonType: ['object', 'null'] },
+        },
+      },
+    },
+  },
+  {
+    name: 'decision_evaluations',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['id', 'stage', 'model', 'input_sha256', 'verdict', 'created_at'],
+        properties: {
+          id: { bsonType: 'string', minLength: 1 },
+          workspace_id: { bsonType: ['string', 'null'] },
+          brief_id: { bsonType: ['string', 'null'] },
+          stage: {
+            bsonType: 'string',
+            enum: [
+              'intake_gate',
+              'extraction_verify',
+              'claim_entailment_audit',
+              'change_order_gate',
+              'prompt_boundary_audit',
+              'universal_analysis_gate',
+              'baseline_lock',
+            ],
+          },
+          model: { bsonType: 'string', minLength: 1 },
+          input_sha256: { bsonType: 'string', minLength: 64 },
+          verdict: { bsonType: 'string', enum: ['allow', 'clarify', 'block', 'quarantine'] },
+          created_at: { bsonType: 'date' },
+          raw_request: { not: {} },
+          original_request: { not: {} },
+          followup_input_raw: { not: {} },
+          source_text: { not: {} },
+        },
+      },
+    },
+  },
+  {
+    name: 'decision_workflow_meta',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['brief_id', 'project_name', 'source_sha256', 'input_revision', 'decision_revision', 'updated_at'],
+        properties: {
+          brief_id: { bsonType: 'string', minLength: 1 },
+          workspace_id: { bsonType: ['string', 'null'] },
+          project_name: { bsonType: 'string', minLength: 1 },
+          source_sha256: { bsonType: 'string', minLength: 64 },
+          input_revision: { bsonType: 'int', minimum: 1 },
+          decision_revision: { bsonType: 'int', minimum: 1 },
+          updated_at: { bsonType: 'string', minLength: 1 },
+        },
+      },
+    },
+  },
+  {
+    name: 'idempotency_records',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['scope', 'idempotency_key', 'request_sha256', 'status_code', 'expires_at'],
+        properties: {
+          scope: { bsonType: 'string', minLength: 1 },
+          idempotency_key: { bsonType: 'string', minLength: 1 },
+          request_sha256: { bsonType: 'string', minLength: 64 },
+          status_code: { bsonType: 'int' },
+          expires_at: { bsonType: 'date' },
+        },
+      },
+    },
+  },
+  {
+    name: 'api_key_pool_entries',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['id', 'pool', 'slot', 'ciphertext', 'iv', 'auth_tag', 'masked_suffix'],
+        properties: {
+          id: { bsonType: 'string', minLength: 1 },
+          pool: { bsonType: 'string', enum: ['decision', 'extraction', 'prompt_gen', 'openrouter', 'groq'] },
+          slot: { bsonType: 'int', minimum: 1, maximum: 20 },
+          ciphertext: { bsonType: 'string', minLength: 1 },
+          iv: { bsonType: 'string', minLength: 1 },
+          auth_tag: { bsonType: 'string', minLength: 1 },
+          key_dedup_hash: { bsonType: ['string', 'null'] },
+          masked_suffix: { bsonType: 'string', minLength: 1 },
+        },
+      },
+    },
+  },
+  {
+    name: 'api_key_pool_policies',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['pool', 'target_slots', 'strategy'],
+        properties: {
+          pool: { bsonType: 'string', enum: ['decision', 'extraction', 'prompt_gen', 'openrouter', 'groq'] },
+          target_slots: { bsonType: 'int', minimum: 1, maximum: 20 },
+          strategy: { bsonType: 'string', enum: ['round_robin', 'lru', 'least_errors'] },
+        },
+      },
+    },
+  },
+  {
+    name: 'api_key_rotation_events',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['id', 'ts', 'pool', 'fingerprint', 'event_type'],
+        properties: {
+          id: { bsonType: 'string', minLength: 1 },
+          ts: { bsonType: 'string', minLength: 1 },
+          pool: { bsonType: 'string', enum: ['decision', 'extraction', 'prompt_gen', 'openrouter', 'groq'] },
+          fingerprint: { bsonType: 'string', minLength: 1 },
+          event_type: { bsonType: 'string', minLength: 1 },
         },
       },
     },
@@ -406,6 +533,43 @@ export async function ensureMongoIndexesAndValidators(db: Db): Promise<void> {
     { key: { id: 1 }, name: 'universal_analyses_id_uniq', unique: true },
     { key: { project_id: 1, analysis_revision: 1 }, name: 'universal_analyses_project_rev_uniq', unique: true },
     { key: { project_id: 1, source_sha256: 1, status: 1 }, name: 'universal_analyses_source_sha_idx' },
+  ]);
+
+  await db.collection('decision_evaluations').createIndexes([
+    { key: { id: 1 }, name: 'decision_evaluations_id_uniq', unique: true },
+    { key: { workspace_id: 1, created_at: -1 }, name: 'decision_evaluations_workspace_created_idx' },
+    { key: { brief_id: 1, created_at: -1 }, name: 'decision_evaluations_brief_created_idx' },
+    { key: { input_sha256: 1 }, name: 'decision_evaluations_input_sha_idx' },
+  ]);
+
+  await db.collection('decision_workflow_meta').createIndexes([
+    { key: { brief_id: 1 }, name: 'decision_workflow_meta_brief_uniq', unique: true },
+    { key: { workspace_id: 1, brief_id: 1 }, name: 'decision_workflow_meta_workspace_brief_idx' },
+  ]);
+
+  await db.collection('idempotency_records').createIndexes([
+    { key: { scope: 1, idempotency_key: 1 }, name: 'idempotency_records_scope_key_uniq', unique: true },
+    { key: { expires_at: 1 }, name: 'idempotency_records_expires_ttl', expireAfterSeconds: 0 },
+  ]);
+
+  await db.collection('api_key_pool_entries').createIndexes([
+    { key: { id: 1 }, name: 'api_key_pool_entries_id_uniq', unique: true },
+    { key: { pool: 1, slot: 1 }, name: 'api_key_pool_entries_pool_slot_uniq', unique: true },
+    {
+      key: { pool: 1, key_dedup_hash: 1 },
+      name: 'api_key_pool_entries_pool_dedup_uniq',
+      unique: true,
+      partialFilterExpression: { key_dedup_hash: { $type: 'string' } },
+    },
+  ]);
+
+  await db.collection('api_key_pool_policies').createIndexes([
+    { key: { pool: 1 }, name: 'api_key_pool_policies_pool_uniq', unique: true },
+  ]);
+
+  await db.collection('api_key_rotation_events').createIndexes([
+    { key: { id: 1 }, name: 'api_key_rotation_events_id_uniq', unique: true },
+    { key: { ts: -1 }, name: 'api_key_rotation_events_ts_idx' },
   ]);
 }
 

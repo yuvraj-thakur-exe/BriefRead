@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
+import {
+  requireAuthenticatedUser,
+  type AuthenticatedUser,
+} from '@/lib/auth/request-auth';
 import { buildCorsHeaders, withCors } from '@/lib/http/cors';
 import { enforceRateLimit, type RateLimitResult, type RateLimitTier } from '@/lib/rate-limit';
 
 export const DEFAULT_MAX_JSON_BODY_BYTES = 512 * 1024;
+const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9_.:-]{8,128}$/;
 
 export function resolveRequestId(request: Request): string {
   const header = request.headers.get('x-request-id')?.trim();
@@ -12,6 +17,37 @@ export function resolveRequestId(request: Request): string {
     return header;
   }
   return `req_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+
+/**
+ * Validates optional `Idempotency-Key` header format so malformed/oversized keys
+ * cannot pollute database unique indexes.
+ */
+export function resolveIdempotencyKey(request: Request): string | undefined {
+  const raw = request.headers.get('idempotency-key')?.trim();
+  if (!raw) return undefined;
+  if (!IDEMPOTENCY_KEY_REGEX.test(raw)) {
+    throw new BriefReadyError({
+      code: 'INVALID_REQUEST',
+      message: 'Idempotency-Key must be 8–128 ASCII characters (letters, digits, _, ., :, -).',
+      status: 400,
+      retryable: false,
+    });
+  }
+  return raw;
+}
+
+/**
+ * Resolves an authenticated user ONLY when an `Authorization` header is present.
+ * Allows guest routes to stay transient while rejecting malformed/expired bearer tokens strictly.
+ */
+export async function tryResolveAuthenticatedUser(
+  request: Request
+): Promise<AuthenticatedUser | null> {
+  if (!request.headers.get('authorization')?.trim()) {
+    return null;
+  }
+  return requireAuthenticatedUser(request);
 }
 
 export function applyStandardSecurityAndTraceHeaders<T extends Response>(
@@ -23,6 +59,7 @@ export function applyStandardSecurityAndTraceHeaders<T extends Response>(
   withCors(request, response);
   response.headers.set('X-Request-Id', requestId);
   response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('Cache-Control', 'no-store');
   if (extraHeaders) {
     for (const [k, v] of Object.entries(extraHeaders)) {
@@ -30,6 +67,48 @@ export function applyStandardSecurityAndTraceHeaders<T extends Response>(
     }
   }
   return response;
+}
+
+export function buildApiErrorResponse(
+  request: Request,
+  requestId: string,
+  error: unknown,
+  fallbackMessage: string,
+  extraHeaders?: Record<string, string>
+): NextResponse {
+  const safeErr =
+    error instanceof BriefReadyError
+      ? error
+      : new BriefReadyError({
+          code: 'INTERNAL_ERROR',
+          message: fallbackMessage,
+          status: 500,
+          retryable: false,
+        });
+
+  const body: Record<string, unknown> = {
+    error: {
+      code: safeErr.code,
+      message: safeErr.message,
+      retryable: safeErr.retryable,
+      request_id: requestId,
+    },
+  };
+  if (safeErr.latestVersion !== undefined) {
+    body.latest_version = safeErr.latestVersion;
+  }
+  if (safeErr.details?.blocking_workspaces !== undefined) {
+    body.blocking_workspaces = safeErr.details.blocking_workspaces;
+  } else if (safeErr.details) {
+    body.details = safeErr.details;
+  }
+
+  return applyStandardSecurityAndTraceHeaders(
+    request,
+    NextResponse.json(body, { status: safeErr.status }),
+    requestId,
+    extraHeaders
+  );
 }
 
 export async function readBoundedJsonBody(
@@ -101,6 +180,7 @@ export async function guardRateLimit(input: {
           ...rl.headers,
           'X-Request-Id': input.requestId,
           'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
           'Cache-Control': 'no-store',
         },
       }

@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse, createRequestId } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser } from '@/lib/auth/request-auth';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
+  guardRateLimit,
+  resolveRequestId,
+} from '@/lib/http/guard';
 import { UUIDSchema } from '@/lib/schemas/persistence';
 import { getPersistenceService } from '@/services/persistence.service';
 
@@ -13,46 +18,16 @@ export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-function errorResponse(request: Request, requestId: string, error: unknown) {
-  if (error instanceof BriefReadyError) {
-    return withCors(
-      request,
-      NextResponse.json(
-        {
-          ...buildErrorResponse(error, requestId),
-          ...(error.latestVersion !== undefined ? { latest_version: error.latestVersion } : {}),
-          ...(error.details?.blocking_workspaces !== undefined
-            ? { blocking_workspaces: error.details.blocking_workspaces }
-            : {}),
-        },
-        { status: error.status }
-      )
-    );
-  }
-  return withCors(
-    request,
-    NextResponse.json(
-      buildErrorResponse(
-        new BriefReadyError({
-          code: 'INTERNAL_ERROR',
-          message: 'Failed to load decision gate events.',
-          status: 500,
-          retryable: false,
-        }),
-        requestId
-      ),
-      { status: 500 }
-    )
-  );
-}
-
 export async function GET(
   request: Request,
   context: { params: Promise<{ briefId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'read', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const { briefId } = await context.params;
     const url = new URL(request.url);
     const workspaceIdRaw = url.searchParams.get('workspace_id');
@@ -75,8 +50,18 @@ export async function GET(
       briefId,
       Number.isFinite(limit) ? limit : 50
     );
-    return withCors(request, NextResponse.json({ events }, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json({ events }, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Failed to load decision gate events.'
+    );
   }
 }

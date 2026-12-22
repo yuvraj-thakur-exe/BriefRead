@@ -76,7 +76,8 @@ export async function POST(request: Request) {
     if (parsed.data.custom_category) {
       const cc = parsed.data.custom_category;
       const escaped = cc.keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      registerServiceCategory({
+      try {
+        registerServiceCategory({
         id: cc.id,
         label: cc.label,
         shortLabel: cc.label.slice(0, 20),
@@ -124,6 +125,17 @@ export async function POST(request: Request) {
           { id: 'deliverables', title: 'Deliverables & Acceptance' },
         ],
       });
+      } catch (regErr) {
+        throw new BriefReadyError({
+          code: 'INVALID_REQUEST',
+          message:
+            regErr instanceof Error
+              ? regErr.message
+              : 'Custom service category cannot overwrite a built-in category.',
+          status: 400,
+          retryable: false,
+        });
+      }
     }
 
     const record = await runUnifiedUniversalAnalysis({

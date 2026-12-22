@@ -18,3 +18,14 @@
 
 - **Optimistic Concurrency Control (OCC):** Every saved brief carries an incrementing `version` integer; stale writes receive `409 CONFLICT` without overwriting teammate edits.
 - **Deletion Saga:** Deleting an account marks the profile `deleting`, logs a durable `private.outbox_events` job, purges personal-workspace MongoDB collections, removes Supabase workspace/membership rows, and deletes the `auth.users` identity.
+
+## Phase 7 Database Integrity Upgrades (`007_decision_signals_and_integrity.sql` + MongoDB)
+
+- **Supabase Migration `007_decision_signals_and_integrity.sql`:**
+  - `public.decision_evaluations` — zero-raw-text Decisions API audit log (64-char `input_sha256`, `noul_signals`, `choice_signals`, `rubric_scores`, `prompt_feedback`, `thresholds_applied`, `token_usage`, `verdict`, RLS member-select only, `anon` revoked).
+  - `public.idempotency_keys` — cross-instance durable idempotency store (service-role only, RLS locked).
+  - Additive columns on `public.requirement_decisions` (`decision_confidence`, `rubric_score`, `is_bimodal`) and `public.universal_analyses` (`decision_signals`, `entailment_summary`).
+- **MongoDB Collections & Validators (`scripts/mongo/indexes.ts`):**
+  - Added `decision_evaluations` (forbids `raw_request`, `original_request`, `followup_input_raw`, `source_text`), `decision_workflow_meta` (persists `project_name`, `source_sha256`, `input_revision`, `decision_revision`, `requirements_approved_at` cleanly outside the `briefs` validator), and `idempotency_records` (TTL index on `expires_at`).
+  - Expanded `decision_gate_events.stage` enum with `claim_entailment_audit`, `prompt_boundary_audit`, and `universal_analysis_gate`.
+- **Connection Pooling & Concurrency:** MongoDB and Supabase client caches use full SHA-256 hashes (eliminating truncated-prefix collisions); MongoDB `E11000` duplicate-key races on `creation_request_id` resolve cleanly to the existing idempotent document; Universal V2.1 `source_sha256` cache lookups also verify matching `prompt_version`.

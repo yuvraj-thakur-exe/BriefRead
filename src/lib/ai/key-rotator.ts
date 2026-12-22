@@ -89,20 +89,20 @@ export const POOL_DEFAULTS: Record<
 > = {
   decision: {
     label: 'Decision Making Model',
-    description: '2 rotating API keys dedicated to Gemini Decision 2 pre-checks and risk scoring.',
-    targetSlots: 2,
+    description: '3 rotating API keys dedicated to Gemini Decision 2 intake, claim entailment, and boundary checks.',
+    targetSlots: 3,
     strategy: 'round_robin',
   },
   extraction: {
     label: 'Primary LLM (Extraction)',
-    description: '4 rotating API keys for structured brief extraction, change-orders, and Universal V2.',
-    targetSlots: 4,
+    description: '5 rotating API keys for structured brief extraction, change-orders, and Universal V2/V2.1.',
+    targetSlots: 5,
     strategy: 'round_robin',
   },
   prompt_gen: {
     label: 'Blueprint & Prompt LLM',
-    description: '4 rotating API keys for 30-section implementation prompts and 17-file IDE packs.',
-    targetSlots: 4,
+    description: '5 rotating API keys for 30-section implementation prompts and 17-file IDE Blueprint packs.',
+    targetSlots: 5,
     strategy: 'round_robin',
   },
   openrouter: {
@@ -263,6 +263,12 @@ export function recordRotationEvent(
   return entry;
 }
 
+export function replaceRotationEventsForHydration(events: CmsRotationEvent[]): void {
+  const log = getEventLog();
+  log.length = 0;
+  log.push(...events.slice(0, MAX_ROTATION_EVENTS));
+}
+
 export function getRotationEvents(limit = 50): CmsRotationEvent[] {
   return getEventLog().slice(0, Math.max(1, Math.min(limit, MAX_ROTATION_EVENTS)));
 }
@@ -335,9 +341,13 @@ export function resolvePoolKeys(pool: CmsPoolName): string[] {
   return resolvePoolEntries(pool).map((e) => e.apiKey);
 }
 
-export function maskKeyFingerprint(pool: CmsPoolName, index: number, apiKey: string): string {
+export function maskKeyFingerprint(pool: CmsPoolName, slotIndexZeroBased: number, apiKey: string): string {
   const suffix = apiKey.length >= 4 ? apiKey.slice(-4) : 'xxxx';
-  return `${pool}:key_#${index + 1}_...${suffix}`;
+  return `${pool}:key_#${slotIndexZeroBased + 1}_...${suffix}`;
+}
+
+export function entryFingerprint(entry: Pick<RuntimeVaultKeyEntry, 'pool' | 'slot' | 'apiKey'>): string {
+  return maskKeyFingerprint(entry.pool, Math.max(0, entry.slot - 1), entry.apiKey);
 }
 
 function stateKey(pool: CmsPoolName, fingerprint: string): string {
@@ -512,7 +522,9 @@ export async function acquireHealthyKey(
 
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]!;
-    const fingerprint = maskKeyFingerprint(pool, i, entry.apiKey);
+    // Always derive fingerprint from entry.slot (NOT array index) so pausing/deleting
+    // Slot #1 never shifts cooldown or telemetry keys for Slots #2..#5!
+    const fingerprint = entryFingerprint(entry);
     if (excludeFingerprints.has(fingerprint)) continue;
 
     const st = getOrInitState(pool, fingerprint);
@@ -589,7 +601,8 @@ export async function reportKeySuccess(lease: RotatedKeyLease, nowMs = Date.now(
 export async function reportKeyFailure(
   lease: RotatedKeyLease,
   reason: 'rate_limit' | 'unavailable' | 'timeout' | 'auth_rejected',
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  retryAfterMsOverride?: number
 ): Promise<void> {
   const st = getOrInitState(lease.pool, lease.fingerprint);
   const policy = getPoolPolicy(lease.pool);
@@ -622,8 +635,11 @@ export async function reportKeyFailure(
   const multiplier =
     BACKOFF_MULTIPLIERS[Math.min(st.failureCount - 1, BACKOFF_MULTIPLIERS.length - 1)] ?? 1;
   const baseMs = Math.max(5_000, policy.base_cooldown_seconds * 1000);
-  const cooldownMs =
-    poolSize <= 1 ? 300 : computeJitteredMs(baseMs * multiplier);
+  const computedMs =
+    retryAfterMsOverride !== undefined && Number.isFinite(retryAfterMsOverride) && retryAfterMsOverride >= 1_000
+      ? Math.min(retryAfterMsOverride, 300_000)
+      : computeJitteredMs(baseMs * multiplier);
+  const cooldownMs = poolSize <= 1 ? 300 : computedMs;
   st.status = 'cooling_down';
   st.cooldownUntilMs = nowMs + cooldownMs;
   if (poolSize > 1) {
@@ -710,8 +726,9 @@ export async function runWithRotatedKey<T>(
   }
 
   const policy = getPoolPolicy(pool);
+  // Try ALL healthy keys in the pool (never cap at 4, so 5-key LLM pools fail over cleanly to slot #5!).
   const requestedAttempts =
-    options.maxKeyAttempts ?? (policy.auto_rotate_on_limit ? Math.min(keys.length, 4) : 1);
+    options.maxKeyAttempts ?? (policy.auto_rotate_on_limit ? keys.length : 1);
   const maxAttempts = Math.min(Math.max(requestedAttempts, 1), keys.length);
   const tried = new Set<string>();
   let lastError: unknown = null;
@@ -731,7 +748,9 @@ export async function runWithRotatedKey<T>(
       if (!reason) {
         throw error;
       }
-      await reportKeyFailure(lease, reason);
+      const retryAfterOverride =
+        error instanceof BriefReadyError ? error.retryAfterMs : undefined;
+      await reportKeyFailure(lease, reason, Date.now(), retryAfterOverride);
       if (!policy.auto_rotate_on_limit) break;
     }
   }
@@ -740,23 +759,40 @@ export async function runWithRotatedKey<T>(
     throw lastError;
   }
 
+  // Compute earliest cooldown recovery so callers receive an accurate Retry-After hint.
+  const entries = resolvePoolEntries(pool);
+  const nowMs = Date.now();
+  let earliestRemainingMs: number | undefined;
+  for (const e of entries) {
+    const fp = entryFingerprint(e);
+    const st = getOrInitState(pool, fp);
+    if (st.cooldownUntilMs > nowMs) {
+      const rem = st.cooldownUntilMs - nowMs;
+      earliestRemainingMs =
+        earliestRemainingMs === undefined ? rem : Math.min(earliestRemainingMs, rem);
+    }
+  }
+
   throw new BriefReadyError({
     code: 'AI_PROVIDER_UNAVAILABLE',
-    message: `All healthy keys in "${pool}" pool are cooling down or unavailable. Please retry shortly.`,
+    message: earliestRemainingMs
+      ? `All keys in "${pool}" pool are cooling down. Earliest recovery in ${Math.ceil(earliestRemainingMs / 1000)}s.`
+      : `All healthy keys in "${pool}" pool are cooling down or unavailable. Please retry shortly.`,
     status: 503,
     retryable: true,
+    ...(earliestRemainingMs !== undefined ? { retryAfterMs: earliestRemainingMs } : {}),
   });
 }
 
 export function getKeyPoolsSummary(nowMs = Date.now()): KeyPoolStatusSummary[] {
   return (['decision', 'extraction', 'prompt_gen'] as const).map((pool) => {
-    const keys = resolvePoolKeys(pool);
+    const entries = resolvePoolEntries(pool);
     let healthyCount = 0;
     let coolingCount = 0;
     let degradedCount = 0;
 
-    const fingerprints = keys.map((apiKey, index) => {
-      const fp = maskKeyFingerprint(pool, index, apiKey);
+    const fingerprints = entries.map((entry) => {
+      const fp = entryFingerprint(entry);
       const st = getOrInitState(pool, fp);
       if (st.status !== 'healthy' && nowMs >= st.cooldownUntilMs) {
         st.status = 'healthy';
@@ -776,7 +812,7 @@ export function getKeyPoolsSummary(nowMs = Date.now()): KeyPoolStatusSummary[] {
 
     return {
       pool,
-      configured_count: keys.length,
+      configured_count: entries.length,
       healthy_count: healthyCount,
       cooling_down_count: coolingCount,
       degraded_count: degradedCount,

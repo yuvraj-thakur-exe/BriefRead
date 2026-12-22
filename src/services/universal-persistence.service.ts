@@ -29,7 +29,8 @@ export interface UniversalPersistenceRepo {
   findLatestAnalysis(projectId: string): Promise<UniversalAnalysisRecord | null>;
   findAnalysisBySourceHash(
     projectId: string,
-    sourceSha256: string
+    sourceSha256: string,
+    promptVersion?: string
   ): Promise<UniversalAnalysisRecord | null>;
 }
 
@@ -102,15 +103,22 @@ export class MongoUniversalRepo implements UniversalPersistenceRepo {
 
   public async findAnalysisBySourceHash(
     projectId: string,
-    sourceSha256: string
+    sourceSha256: string,
+    promptVersion?: string
   ): Promise<UniversalAnalysisRecord | null> {
     const db = await getMongoDb();
+    const filter: Record<string, unknown> = {
+      project_id: projectId,
+      source_sha256: sourceSha256,
+      status: 'completed',
+      analysis_mode: 'llm',
+    };
+    if (promptVersion) {
+      filter.prompt_version = promptVersion;
+    }
     const doc = await db
       .collection<UniversalAnalysisRecord>('universal_analyses')
-      .find(
-        { project_id: projectId, source_sha256: sourceSha256, status: 'completed', analysis_mode: 'llm' },
-        { projection: { _id: 0 } }
-      )
+      .find(filter, { projection: { _id: 0 } })
       .sort({ analysis_revision: -1 })
       .limit(1)
       .next();
@@ -197,7 +205,8 @@ export class InMemoryUniversalRepo implements UniversalPersistenceRepo {
 
   public async findAnalysisBySourceHash(
     projectId: string,
-    sourceSha256: string
+    sourceSha256: string,
+    promptVersion?: string
   ): Promise<UniversalAnalysisRecord | null> {
     const list = Array.from(this.analyses.values())
       .filter(
@@ -205,7 +214,8 @@ export class InMemoryUniversalRepo implements UniversalPersistenceRepo {
           r.project_id === projectId &&
           r.source_sha256 === sourceSha256 &&
           r.status === 'completed' &&
-          r.analysis_mode === 'llm'
+          r.analysis_mode === 'llm' &&
+          (!promptVersion || r.prompt_version === promptVersion)
       )
       .sort((a, b) => b.analysis_revision - a.analysis_revision);
     return list[0] ? structuredClone(list[0]) : null;
@@ -429,6 +439,11 @@ export class UniversalAssetService {
     };
     await this.repo.upsertAsset(completed);
     return completed;
+  }
+
+  public async findAssetOwnerWorkspaceId(assetId: string): Promise<string | null> {
+    const asset = await this.repo.findAssetById(assetId);
+    return asset?.workspace_id ?? null;
   }
 
   public async listProjectAssets(

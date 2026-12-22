@@ -59,6 +59,8 @@ export const GenerateBlueprintRequestSchema = z.object({
   stack: BlueprintStackOverridesSchema.default({}),
   project_title: z.string().trim().max(180).optional(),
   prefer_ai: z.boolean().default(true),
+  preferred_provider: z.enum(['gemini', 'groq', 'openrouter']).optional(),
+  allow_cloud_fallback: z.boolean().optional(),
 });
 export type GenerateBlueprintRequest = z.infer<typeof GenerateBlueprintRequestSchema>;
 
@@ -109,6 +111,8 @@ export const DecisionApiResponseSchema = z.object({
   open_decisions: z.array(z.string()),
   precheck: DecideResponseSchema,
   decision_2_signals: DecideResponseSchema.shape.decision_2_signals.optional(),
+  recommended_action: z.enum(['proceed', 'clarify_first', 'block_safety', 'review_injection']).optional(),
+  deterministic_first_applied: z.boolean().optional(),
   duration_ms: z.number().int().min(0),
 });
 export type DecisionApiResponse = z.infer<typeof DecisionApiResponseSchema>;

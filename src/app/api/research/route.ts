@@ -1,8 +1,16 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { searchDuckDuckGoFree } from '@/lib/domain/web-research';
-import { createRequestId } from '@/lib/ai/extract-service';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
+  guardRateLimit,
+  readBoundedJsonBody,
+  resolveRequestId,
+  tryResolveAuthenticatedUser,
+} from '@/lib/http/guard';
+import { BriefReadyError } from '@/lib/ai/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,43 +25,44 @@ const ResearchRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
+  let userId: string | null = null;
+  try {
+    const user = await tryResolveAuthenticatedUser(request);
+    userId = user?.id ?? null;
+  } catch (error) {
+    return buildApiErrorResponse(request, requestId, error, 'Authentication failed.');
+  }
+
+  const rl = await guardRateLimit({ request, requestId, tier: 'read', userId });
+  if (!rl.ok) return rl.response;
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return withCors(
+    body = await readBoundedJsonBody(request, 64 * 1024);
+  } catch (error) {
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(
-        {
-          error: {
-            code: 'INVALID_REQUEST',
-            message: 'Request body must be valid JSON.',
-            retryable: false,
-            request_id: requestId,
-          },
-        },
-        { status: 400 }
-      )
+      requestId,
+      error,
+      'Request body must be valid JSON.',
+      rl.rateLimit.headers
     );
   }
 
   const parsed = ResearchRequestSchema.safeParse(body);
   if (!parsed.success) {
-    return withCors(
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(
-        {
-          error: {
-            code: 'INVALID_REQUEST',
-            message: parsed.error.issues[0]?.message ?? 'Invalid research query.',
-            retryable: false,
-            request_id: requestId,
-          },
-        },
-        { status: 400 }
-      )
+      requestId,
+      new BriefReadyError({
+        code: 'INVALID_REQUEST',
+        message: parsed.error.issues[0]?.message ?? 'Invalid research query.',
+        status: 400,
+        retryable: false,
+      }),
+      'Invalid research query.',
+      rl.rateLimit.headers
     );
   }
 
@@ -62,5 +71,10 @@ export async function POST(request: Request) {
     parsed.data.max_results ?? 6
   );
 
-  return withCors(request, NextResponse.json(result, { status: 200 }));
+  return applyStandardSecurityAndTraceHeaders(
+    request,
+    NextResponse.json(result, { status: 200 }),
+    requestId,
+    rl.rateLimit.headers
+  );
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
 import { corsPreflightResponse } from '@/lib/http/cors';
+import { PRIVATE_CMS_HEADERS, handleCmsError } from '@/lib/http/cms-response';
 import {
   applyStandardSecurityAndTraceHeaders,
   guardRateLimit,
@@ -15,13 +16,6 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const PRIVATE_CMS_HEADERS = {
-  'Cache-Control': 'no-store, private',
-  'X-Robots-Tag': 'noindex, nofollow',
-  'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'no-referrer',
-};
 
 export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
@@ -53,25 +47,6 @@ export async function POST(request: Request) {
       { ...PRIVATE_CMS_HEADERS, ...rl.rateLimit.headers }
     );
   } catch (err) {
-    if (err instanceof BriefReadyError) {
-      return applyStandardSecurityAndTraceHeaders(
-        request,
-        NextResponse.json(
-          { error: { code: err.code, message: err.message, retryable: err.retryable, request_id: requestId } },
-          { status: err.status }
-        ),
-        requestId,
-        PRIVATE_CMS_HEADERS
-      );
-    }
-    return applyStandardSecurityAndTraceHeaders(
-      request,
-      NextResponse.json(
-        { error: { code: 'INTERNAL_ERROR', message: 'Rotation action failed.', retryable: false, request_id: requestId } },
-        { status: 500 }
-      ),
-      requestId,
-      PRIVATE_CMS_HEADERS
-    );
+    return handleCmsError(request, requestId, err, 'Rotation action failed.');
   }
 }

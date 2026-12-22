@@ -7,7 +7,7 @@ import {
 import { extractBearerToken } from '@/lib/auth/request-auth';
 import { constantTimeTokenMatch } from '@/lib/security/key-vault';
 
-export const DEFAULT_CMS_OWNER_EMAIL = 'yuvrajlaptop2000@gmail.com';
+export const DEFAULT_CMS_OWNER_EMAIL = 'yuvrajlaptop2008@gmail.com';
 
 const FIREBASE_JWKS_URL = new URL(
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
@@ -87,7 +87,7 @@ async function verifyFirebaseJwtViaGoogleJwks(
 /**
  * Strictly fail-closed authorization gate for the private API Key CMS.
  * ONLY permits:
- *   1. Verified Firebase Google account matching CMS_OWNER_EMAIL (default: yuvrajlaptop2000@gmail.com)
+ *   1. Verified Firebase Google account matching CMS_OWNER_EMAIL (default: yuvrajlaptop2008@gmail.com)
  *      with email_verified === true.
  *   2. Optional server-side CMS_ADMIN_TOKEN header (constant-time comparison) for headless CLI ops.
  * Never falls back to anonymous read/write access.

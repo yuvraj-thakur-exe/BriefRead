@@ -7,7 +7,7 @@ Evidence-linked, zero-assumption project scoping & specification platform built 
 - **Repository:** [`https://github.com/yuvraj-thakur-exe/BriefRead`](https://github.com/yuvraj-thakur-exe/BriefRead)
 - **Live Frontend (Firebase Spark):** [`https://briefready-unitycodes.web.app`](https://briefready-unitycodes.web.app) (project `briefready-6356c`, default site `briefready-6356c.web.app`)
 - **Live Server API (Vercel):** [`https://briefread-api.vercel.app`](https://briefread-api.vercel.app)
-- **Docs:** [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Refactoring Roadmap](docs/02-technical/REFACTORING_ROADMAP.md)
+- **Docs:** [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Three Improvements](docs/04-quality/THREE_IMPROVEMENTS.md) · [Planned vs Built](docs/04-quality/PLANNED_VS_BUILT.md) · [Eval Report](docs/04-quality/EVAL_REPORT.md) · [Disclosures & Contributions](docs/04-quality/DISCLOSURE_AND_CONTRIBUTIONS.md) · [Accessibility & Responsible Design](docs/04-quality/ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md) · [User Testing Log](docs/04-quality/USER_TESTING_LOG.md)
 
 ## Key Capabilities
 
@@ -19,14 +19,15 @@ Evidence-linked, zero-assumption project scoping & specification platform built 
 - **Universal Freelancer Studio V2/V2.1 (`/freelancer`):** 10+ dynamic service categories (video/thumbnails, graphic design, web/software, social/marketing, branding, 3D/animation, audio/podcast, writing/docs, AI/data/automation, consulting/other), multi-workstream detection, Quote Readiness 2.0 anti-inflation, Scope Change-Order comparator, 9×4 draft-only client messages, LLM-backed unified analysis with honest `heuristic_fallback`, and zero-dependency R2/S3/Firebase Storage signed-URL adapters with magic-byte checks.
 - **Deterministic Quote Verifier & DoD Traceability:** Exact and normalized substring matching with verbatim source highlights, strict `\b` word-boundary budget/timeline checks, DoD pruning from confirmed IDs, Evidence Search/Filter bar, and human audit trail.
 - **Free DuckDuckGo Web Research (`/api/research`):** Zero-API-key industry checklist lookup with PII/budget sanitization and external-reference quarantine.
-- **Hybrid Auth & Workspaces (Opt-in):** Transient guest sandbox by default; optional Firebase Google Sign-In or Supabase Email Auth backed by Supabase Postgres RLS (`001`–`005`) + MongoDB briefs/snapshots.
+- **Hybrid Auth & Workspaces (Opt-in):** Transient guest sandbox by default; optional Firebase Google Sign-In or Supabase Email Auth backed by Supabase Postgres RLS (`001`–`008`) + MongoDB briefs/snapshots.
 
 ## Routes & API Surface
 
 | Surface | Endpoints / Pages | Purpose |
 |---|---|---|
-| Pages | `/`, `/freelancer`, `/briefs/[briefId]/{decisions,generate,prompt}` | Main Studio + Intake, Universal Freelancer Studio, Decision Gate, Prompt Generator, and 30-Section Editor. |
-| Core & AI | `GET /api/health`, `POST /api/decide`, `POST /api/ai/decision`, `POST /api/extract`, `POST /api/change-order`, `POST /api/ai/generate-prompt`, `POST /api/research`, `POST /api/studio` | Health diagnostics, Decision Gate, brief extraction, change orders, 17-file IDE Blueprint pack, DuckDuckGo research. |
+| Pages | `/`, `/freelancer`, `/cms`, `/briefs/[briefId]/{decisions,generate,prompt}` | Main Studio + Intake, Universal Freelancer Studio, Private Key Vault CMS, Decision Gate, Prompt Generator, and 30-Section Editor. |
+| Core & AI | `GET /api/health`, `POST /api/decide`, `POST /api/ai/decision`, `POST /api/extract`, `POST /api/change-order`, `POST /api/plan`, `POST /api/questionnaire`, `POST /api/questionnaire/apply-reply`, `POST /api/ai/generate-prompt`, `POST /api/research`, `POST /api/studio` | Health diagnostics (`+ ?deep=1`), Decisions API v2.0, brief extraction (`exclusions` + boundary clauses), change orders (3-tone pushback scripts), Option A/B planner, 3-format questionnaire & quote-verified reply matcher, 17-file IDE Blueprint pack, DuckDuckGo research (`40/40` routes rate-limited). |
+| Private CMS Vault | `GET/POST /api/cms/keys`, `POST /api/cms/keys/{bulk,rotate,test}`, `PATCH/DELETE /api/cms/keys/[keyId]` | Owner-only AES-256-GCM encrypted key vault (3 Decision / 5 LLM slots, HMAC dedup, bulk import, parallel pool probes, `no-store`/`noindex`). |
 | Decision Workflow | `GET/PUT /api/briefs/[briefId]/decisions`, `POST /api/briefs/[briefId]/requirements`, `GET/PATCH /api/briefs/[briefId]/prompts`, `POST /api/briefs/[briefId]/prompts/generate` | Persistent Decision Gate, custom requirements, explicit approvals, prompt versions & validation. |
 | Universal V2/V2.1 | `POST /api/universal/{analyze,change-order,communication,prompt}`, `GET /api/universal/assets`, `POST /api/universal/assets/{upload-intent,complete,[assetId]/analyze}`, `GET/DELETE /api/universal/assets/[assetId]` | Multi-workstream LLM analysis, creative change-orders, drafts, and direct signed asset lifecycle. |
 | Auth & Teams | `POST /api/auth/{bootstrap,account-delete}`, `GET/POST /api/workspaces`, `GET/POST/PATCH/DELETE /api/workspaces/[workspaceId]/members`, `POST /api/workspaces/[workspaceId]/transfer-ownership` | Firebase + Supabase identity sync, workspace RBAC (`owner`/`admin`/`editor`/`viewer`), invites, ownership transfer, cascade delete. |
@@ -45,7 +46,9 @@ npm run dev
 Open `http://127.0.0.1:3000`. Project memory, decisions, architecture notes, and handoff docs live inside `memory/obsidian-vault/` (read `00-dashboard/PROJECT_MEMORY.md`, `CURRENT_STATE.md`, `SESSION_HANDOFF.md`, and `01-decisions/DECISION_LOG.md` before coding).
 
 ```bash
-npm run check           # security:scan + lint + typecheck + test (16 suites, 86 tests)
+npm run check           # security:scan + lint + typecheck + test (21 suites, 122 tests)
+npm run eval:corpus     # Deterministic 12-case guardrail evaluation harness
+npm run test:e2e        # Zero-dependency headless Chrome E2E & security-header smoke check
 npm run build           # Next.js production server build
 npm run build:firebase  # Static Firebase Spark export (out/)
 ```

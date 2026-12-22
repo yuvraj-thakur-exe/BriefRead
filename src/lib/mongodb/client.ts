@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { MongoClient, type Db } from 'mongodb';
 import { BriefReadyError } from '@/lib/ai/types';
 
@@ -9,6 +10,10 @@ const globalForMongo = globalThis as unknown as {
 function resolveMongoUri(): string | null {
   const uri = (process.env.MONGODB_URI ?? '').trim();
   return uri.length > 0 ? uri : null;
+}
+
+export function computeCacheKeyHash(secret: string): string {
+  return createHash('sha256').update(secret, 'utf8').digest('hex');
 }
 
 export function isMongoConfigured(): boolean {
@@ -31,7 +36,8 @@ export async function getMongoClient(): Promise<MongoClient> {
     });
   }
 
-  const uriKey = `${uri.length}:${uri.slice(0, 18)}`;
+  // Full SHA-256 hash avoids truncated-prefix collisions across connection strings.
+  const uriKey = computeCacheKeyHash(uri);
   if (
     globalForMongo.__briefreadyMongoClientPromise &&
     globalForMongo.__briefreadyMongoUriHash === uriKey
@@ -42,7 +48,11 @@ export async function getMongoClient(): Promise<MongoClient> {
   const client = new MongoClient(uri, {
     serverSelectionTimeoutMS: 3000,
     connectTimeoutMS: 3000,
+    socketTimeoutMS: 10_000,
     maxPoolSize: 10,
+    minPoolSize: 0,
+    retryWrites: true,
+    retryReads: true,
   });
 
   const promise = client.connect().catch((error: unknown) => {
@@ -69,4 +79,34 @@ export async function getMongoClient(): Promise<MongoClient> {
 export async function getMongoDb(): Promise<Db> {
   const client = await getMongoClient();
   return client.db(resolveMongoDbName());
+}
+
+/**
+ * Lightweight readiness ping for diagnostics. Never returns URIs or upstream messages.
+ */
+export async function pingMongo(timeoutMs = 2_000): Promise<{ ok: boolean; latency_ms: number }> {
+  if (!isMongoConfigured()) return { ok: false, latency_ms: 0 };
+  const started = Date.now();
+  try {
+    const db = await Promise.race([
+      getMongoDb(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('MONGO_PING_TIMEOUT')), timeoutMs)
+      ),
+    ]);
+    await Promise.race([
+      db.command({ ping: 1 }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('MONGO_PING_TIMEOUT')), timeoutMs)
+      ),
+    ]);
+    return { ok: true, latency_ms: Math.max(0, Date.now() - started) };
+  } catch {
+    return { ok: false, latency_ms: Math.max(0, Date.now() - started) };
+  }
+}
+
+export function isMongoDuplicateKeyError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  return (error as { code?: unknown }).code === 11000;
 }

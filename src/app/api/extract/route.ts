@@ -8,12 +8,15 @@ import {
   prepareUploadedAttachments,
   validateClientFiles,
 } from '@/lib/domain/attachments';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
 import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
+  readBoundedJsonBody,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
 
 export const runtime = 'nodejs';
@@ -25,7 +28,15 @@ export async function OPTIONS(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
-  const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
+  let userId: string | null = null;
+  try {
+    const user = await tryResolveAuthenticatedUser(request);
+    userId = user?.id ?? null;
+  } catch (error) {
+    return buildApiErrorResponse(request, requestId, error, 'Authentication failed.');
+  }
+
+  const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract', userId });
   if (!rl.ok) return rl.response;
   await ensureCmsKeysHydrated();
 
@@ -39,20 +50,17 @@ export async function POST(request: Request) {
     try {
       formData = await request.formData();
     } catch {
-      return withCors(
+      return buildApiErrorResponse(
         request,
-        NextResponse.json(
-          buildErrorResponse(
-            new BriefReadyError({
-              code: 'INVALID_REQUEST',
-              message: 'Could not read uploaded form data.',
-              status: 400,
-              retryable: false,
-            }),
-            requestId
-          ),
-          { status: 400 }
-        )
+        requestId,
+        new BriefReadyError({
+          code: 'INVALID_REQUEST',
+          message: 'Could not read uploaded form data.',
+          status: 400,
+          retryable: false,
+        }),
+        'Could not read uploaded form data.',
+        rl.rateLimit.headers
       );
     }
 
@@ -64,38 +72,32 @@ export async function POST(request: Request) {
 
     const fileError = validateClientFiles(files);
     if (fileError) {
-      return withCors(
+      return buildApiErrorResponse(
         request,
-        NextResponse.json(
-          buildErrorResponse(
-            new BriefReadyError({
-              code: fileError.message.includes('limit') ? 'REQUEST_TOO_LARGE' : 'INVALID_REQUEST',
-              message: `${fileError.fileName}: ${fileError.message}`,
-              status: fileError.message.includes('limit') ? 413 : 400,
-              retryable: false,
-            }),
-            requestId
-          ),
-          { status: fileError.message.includes('limit') ? 413 : 400 }
-        )
+        requestId,
+        new BriefReadyError({
+          code: fileError.message.includes('limit') ? 'REQUEST_TOO_LARGE' : 'INVALID_REQUEST',
+          message: `${fileError.fileName}: ${fileError.message}`,
+          status: fileError.message.includes('limit') ? 413 : 400,
+          retryable: false,
+        }),
+        'Invalid attachment upload.',
+        rl.rateLimit.headers
       );
     }
 
     if (pastedText.trim().length === 0 && files.length === 0) {
-      return withCors(
+      return buildApiErrorResponse(
         request,
-        NextResponse.json(
-          buildErrorResponse(
-            new BriefReadyError({
-              code: 'INVALID_REQUEST',
-              message: 'Please paste a client request or attach at least one supported file.',
-              status: 400,
-              retryable: false,
-            }),
-            requestId
-          ),
-          { status: 400 }
-        )
+        requestId,
+        new BriefReadyError({
+          code: 'INVALID_REQUEST',
+          message: 'Please paste a client request or attach at least one supported file.',
+          status: 400,
+          retryable: false,
+        }),
+        'Empty request.',
+        rl.rateLimit.headers
       );
     }
 
@@ -120,42 +122,29 @@ export async function POST(request: Request) {
         },
       };
     } catch {
-      return withCors(
+      return buildApiErrorResponse(
         request,
-        NextResponse.json(
-          buildErrorResponse(
-            new BriefReadyError({
-              code: 'INVALID_REQUEST',
-              message:
-                'Failed to read one of the attached files. Check that it is a valid, unencrypted PDF, DOCX, text, image, or audio file.',
-              status: 400,
-              retryable: false,
-            }),
-            requestId
-          ),
-          { status: 400 }
-        )
+        requestId,
+        new BriefReadyError({
+          code: 'INVALID_REQUEST',
+          message:
+            'Failed to read one of the attached files. Check that it is a valid, unencrypted PDF, DOCX, text, image, or audio file.',
+          status: 400,
+          retryable: false,
+        }),
+        'Failed to read attached files.',
+        rl.rateLimit.headers
       );
     }
   } else {
     try {
-      body = await request.json();
-    } catch {
-      return applyStandardSecurityAndTraceHeaders(
+      body = await readBoundedJsonBody(request);
+    } catch (error) {
+      return buildApiErrorResponse(
         request,
-        NextResponse.json(
-          buildErrorResponse(
-            new BriefReadyError({
-              code: 'INVALID_REQUEST',
-              message: 'Request body must be valid JSON or multipart/form-data.',
-              status: 400,
-              retryable: false,
-            }),
-            requestId
-          ),
-          { status: 400 }
-        ),
         requestId,
+        error,
+        'Request body must be valid JSON or multipart/form-data.',
         rl.rateLimit.headers
       );
     }

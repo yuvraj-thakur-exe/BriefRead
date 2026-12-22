@@ -1,4 +1,11 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 export interface EncryptedSecretPayload {
   ciphertext: string;
@@ -34,6 +41,15 @@ function resolveVaultKey(): Buffer {
   return globalForVault.__briefreadyEphemeralVaultKey;
 }
 
+/**
+ * Computes a server-keyed HMAC-SHA256 digest solely for duplicate-key detection
+ * within a pool without storing or comparing plaintext secrets outside memory.
+ */
+export function hashApiKeyForDedup(plaintext: string): string {
+  const trimmed = plaintext.trim();
+  return createHmac('sha256', resolveVaultKey()).update(trimmed, 'utf8').digest('hex');
+}
+
 export function encryptApiKey(plaintext: string): EncryptedSecretPayload {
   const trimmed = plaintext.trim();
   if (!trimmed) {
@@ -58,6 +74,10 @@ export function decryptApiKey(payload: EncryptedSecretPayload): string {
   const iv = Buffer.from(payload.iv, 'base64');
   const authTag = Buffer.from(payload.authTag, 'base64');
   const encrypted = Buffer.from(payload.ciphertext, 'base64');
+
+  if (iv.length !== 12 || authTag.length !== 16) {
+    throw new Error('Invalid encrypted secret envelope parameters.');
+  }
 
   const decipher = createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(authTag);

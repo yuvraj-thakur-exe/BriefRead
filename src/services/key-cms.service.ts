@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { getAllCircuitSnapshots } from '@/lib/ai/circuit-breaker';
 import {
   ALL_CMS_POOLS,
+  entryFingerprint,
   getKeyTelemetry,
   getPoolPolicy,
   getRotationEvents,
   getVaultRuntimeKeys,
   maskKeyFingerprint,
   recordRotationEvent,
+  replaceRotationEventsForHydration,
   resetKeyCooldown,
   resetPoolCooldowns,
   resolveEnvPoolKeys,
@@ -26,12 +28,15 @@ import type {
   CmsDashboardResponse,
   CmsPoolKeyView,
   CmsPoolName,
+  CmsPoolProbeResultItem,
   CmsPoolSummary,
+  CmsRotationEvent,
   RotationStrategy,
 } from '@/lib/schemas/key-cms';
 import {
   decryptApiKey,
   encryptApiKey,
+  hashApiKeyForDedup,
   isVaultEncryptionConfigured,
   maskSecretSuffix,
 } from '@/lib/security/key-vault';
@@ -46,6 +51,7 @@ interface PersistedKeyRow {
   iv: string;
   auth_tag: string;
   key_version: string;
+  key_dedup_hash?: string | null;
   masked_suffix: string;
   fingerprint: string;
   enabled: boolean;
@@ -149,6 +155,15 @@ export async function ensureCmsKeysHydrated(force = false): Promise<void> {
           cursor_index: p.cursor_index ?? 0,
         });
       }
+
+      const { data: persistedEvents } = await supabase
+        .from('api_key_rotation_events')
+        .select('id, ts, pool, slot, fingerprint, event_type, reason, actor')
+        .order('ts', { ascending: false })
+        .limit(50);
+      if (Array.isArray(persistedEvents) && persistedEvents.length > 0) {
+        replaceRotationEventsForHydration(persistedEvents as CmsRotationEvent[]);
+      }
       globalForCms.__briefreadyCmsHydratedAtMs = now;
     } catch {
       // Fall through cleanly without exposing secrets
@@ -208,9 +223,65 @@ export async function ensureCmsKeysHydrated(force = false): Promise<void> {
           cursor_index: Number(p.cursor_index ?? 0),
         });
       }
+
+      const evDocs = await db
+        .collection<CmsRotationEvent>('api_key_rotation_events')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ ts: -1 })
+        .limit(50)
+        .toArray();
+      if (evDocs.length > 0) {
+        replaceRotationEventsForHydration(evDocs);
+      }
       globalForCms.__briefreadyCmsHydratedAtMs = now;
     } catch {
       // Non-fatal
+    }
+  }
+}
+
+async function persistRotationEvent(event: CmsRotationEvent): Promise<void> {
+  const { mode } = resolveCmsStorageMode();
+  if (mode === 'runtime_memory') return;
+  try {
+    if (mode === 'supabase') {
+      const supabase = getSupabaseAdminClient();
+      await supabase.from('api_key_rotation_events').insert(event);
+      return;
+    }
+    const db = await getMongoDb();
+    await db.collection<CmsRotationEvent>('api_key_rotation_events').insertOne({ ...event });
+  } catch {
+    // Non-fatal: event remains recorded in memory
+  }
+}
+
+async function emitAndPersistRotationEvent(
+  event: Omit<CmsRotationEvent, 'id' | 'ts'> & { id?: string; ts?: string }
+): Promise<CmsRotationEvent> {
+  const entry = recordRotationEvent(event);
+  await persistRotationEvent(entry);
+  return entry;
+}
+
+function assertNoDuplicateKeyInPool(
+  pool: CmsPoolName,
+  candidateApiKey: string,
+  excludeSlot?: number,
+  excludeKeyId?: string
+): void {
+  const candidateHash = hashApiKeyForDedup(candidateApiKey);
+  const existing = getVaultRuntimeKeys(pool);
+  for (const entry of existing) {
+    if (excludeSlot !== undefined && entry.slot === excludeSlot) continue;
+    if (excludeKeyId !== undefined && entry.id === excludeKeyId) continue;
+    if (hashApiKeyForDedup(entry.apiKey) === candidateHash) {
+      throw new BriefReadyError({
+        code: 'CONFLICT',
+        message: `This API key is already assigned to Slot #${entry.slot} in "${pool}". Use distinct keys for real rotation redundancy.`,
+        status: 409,
+        retryable: false,
+      });
     }
   }
 }
@@ -220,7 +291,7 @@ async function persistKeyRow(entry: RuntimeVaultKeyEntry, actor: string): Promis
   if (mode === 'runtime_memory') return;
 
   const encrypted = encryptApiKey(entry.apiKey);
-  const fingerprint = maskKeyFingerprint(entry.pool, Math.max(0, entry.slot - 1), entry.apiKey);
+  const fingerprint = entryFingerprint(entry);
   const row: PersistedKeyRow = {
     id: entry.id,
     pool: entry.pool,
@@ -230,6 +301,7 @@ async function persistKeyRow(entry: RuntimeVaultKeyEntry, actor: string): Promis
     iv: encrypted.iv,
     auth_tag: encrypted.authTag,
     key_version: encrypted.keyVersion,
+    key_dedup_hash: hashApiKeyForDedup(entry.apiKey),
     masked_suffix: maskSecretSuffix(entry.apiKey),
     fingerprint,
     enabled: entry.enabled,
@@ -243,6 +315,15 @@ async function persistKeyRow(entry: RuntimeVaultKeyEntry, actor: string): Promis
       .from('api_key_pool_entries')
       .upsert(row, { onConflict: 'pool,slot' });
     if (error) {
+      // Fallback safely if migration 008 (key_dedup_hash) has not yet been applied
+      if (String(error.message ?? '').includes('key_dedup_hash')) {
+        const legacyRow = { ...row };
+        delete legacyRow.key_dedup_hash;
+        const retry = await supabase
+          .from('api_key_pool_entries')
+          .upsert(legacyRow, { onConflict: 'pool,slot' });
+        if (!retry.error) return;
+      }
       throw new BriefReadyError({
         code: 'PERSISTENCE_UNAVAILABLE',
         message: 'Failed to persist encrypted API key entry.',
@@ -331,8 +412,8 @@ function buildPoolSummary(pool: CmsPoolName, nowMs = Date.now()): CmsPoolSummary
   let totalRequests = 0;
   let totalRateLimitHits = 0;
 
-  const keys: CmsPoolKeyView[] = combined.map((entry, idx) => {
-    const fp = maskKeyFingerprint(pool, idx, entry.apiKey);
+  const keys: CmsPoolKeyView[] = combined.map((entry) => {
+    const fp = entryFingerprint(entry);
     const telemetry = getKeyTelemetry(pool, fp, nowMs);
     const status = !entry.enabled ? 'paused' : telemetry.status;
 
@@ -411,6 +492,7 @@ export async function addOrReplaceCmsKey(
     apiKey: string;
     replaceSlot?: boolean;
     enabled?: boolean;
+    verifyBeforeSave?: boolean;
   },
   actor: string
 ): Promise<CmsPoolSummary> {
@@ -427,11 +509,26 @@ export async function addOrReplaceCmsKey(
   const slotEntry = existing.find((e) => e.slot === targetSlot);
   if (slotEntry && !input.replaceSlot) {
     throw new BriefReadyError({
-      code: 'INVALID_REQUEST',
+      code: 'CONFLICT',
       message: `Slot #${targetSlot} in "${input.pool}" is already occupied. Enable replaceSlot or use Replace Key.`,
       status: 409,
       retryable: false,
     });
+  }
+
+  const cleanKey = input.apiKey.trim();
+  assertNoDuplicateKeyInPool(input.pool, cleanKey, input.replaceSlot ? targetSlot : undefined);
+
+  if (input.verifyBeforeSave) {
+    const probe = await probeCmsApiKey({ pool: input.pool, apiKey: cleanKey }, actor);
+    if (!probe.ok) {
+      throw new BriefReadyError({
+        code: 'INVALID_REQUEST',
+        message: `Key verification failed before saving: ${probe.message}`,
+        status: 422,
+        retryable: false,
+      });
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -440,7 +537,7 @@ export async function addOrReplaceCmsKey(
     pool: input.pool,
     slot: targetSlot,
     label: input.label,
-    apiKey: input.apiKey.trim(),
+    apiKey: cleanKey,
     enabled: input.enabled ?? true,
     source: 'cms',
     updatedAt: nowIso,
@@ -448,12 +545,17 @@ export async function addOrReplaceCmsKey(
 
   await persistKeyRow(nextEntry, actor);
 
+  if (slotEntry) {
+    resetKeyCooldown(input.pool, entryFingerprint(slotEntry), actor);
+  }
+  resetKeyCooldown(input.pool, entryFingerprint(nextEntry), actor);
+
   const updatedList = existing.filter((e) => e.slot !== targetSlot);
   updatedList.push(nextEntry);
   setVaultRuntimeKeys(input.pool, updatedList);
 
-  const fp = maskKeyFingerprint(input.pool, targetSlot - 1, nextEntry.apiKey);
-  recordRotationEvent({
+  const fp = entryFingerprint(nextEntry);
+  await emitAndPersistRotationEvent({
     pool: input.pool,
     slot: targetSlot,
     fingerprint: fp,
@@ -463,6 +565,183 @@ export async function addOrReplaceCmsKey(
   });
 
   return buildPoolSummary(input.pool);
+}
+
+/**
+ * Parses newline, comma, semicolon, or whitespace-separated API keys from a bulk paste box,
+ * strips quotes/comments, preserves order, and removes in-batch duplicates.
+ */
+export function parseBulkApiKeysText(rawText: string): { keys: string[]; duplicateCount: number } {
+  const tokens = rawText
+    .split(/[\r\n,;]+/)
+    .map((line) => line.replace(/^#.*$/, '').trim())
+    .map((line) => line.replace(/^[A-Za-z0-9_-]+=\s*/, '').replace(/^["']|["']$/g, '').trim())
+    .filter((token) => token.length >= 8 && token.length <= 400);
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  let duplicateCount = 0;
+
+  for (const token of tokens) {
+    const hash = hashApiKeyForDedup(token);
+    if (seen.has(hash)) {
+      duplicateCount += 1;
+      continue;
+    }
+    seen.add(hash);
+    unique.push(token);
+  }
+
+  return { keys: unique, duplicateCount };
+}
+
+export async function bulkImportCmsKeys(
+  input: {
+    pool: CmsPoolName;
+    mode: 'fill_empty' | 'replace_pool' | 'append';
+    rawKeysText: string;
+    labelPrefix?: string;
+    verifyBeforeSave?: boolean;
+  },
+  actor: string
+): Promise<{
+  pool: CmsPoolSummary;
+  imported_count: number;
+  skipped_duplicate_count: number;
+  replaced_count: number;
+}> {
+  await ensureCmsKeysHydrated();
+  const { keys: parsedKeys, duplicateCount: inBatchDupes } = parseBulkApiKeysText(input.rawKeysText);
+  if (parsedKeys.length === 0) {
+    throw new BriefReadyError({
+      code: 'INVALID_REQUEST',
+      message: 'No valid API keys found (each key must be 8–400 characters).',
+      status: 400,
+      retryable: false,
+    });
+  }
+  if (parsedKeys.length > 20) {
+    throw new BriefReadyError({
+      code: 'INVALID_REQUEST',
+      message: 'Bulk import supports up to 20 keys per pool at once.',
+      status: 400,
+      retryable: false,
+    });
+  }
+
+  if (input.verifyBeforeSave) {
+    const checks = await Promise.all(
+      parsedKeys.map((apiKey) => probeCmsApiKey({ pool: input.pool, apiKey }, actor))
+    );
+    const failedIdx = checks.findIndex((c) => !c.ok);
+    if (failedIdx >= 0) {
+      throw new BriefReadyError({
+        code: 'INVALID_REQUEST',
+        message: `Bulk import aborted: key #${failedIdx + 1} failed verification (${checks[failedIdx]?.message}). Existing pool keys were left untouched.`,
+        status: 422,
+        retryable: false,
+      });
+    }
+  }
+
+  const existing = getVaultRuntimeKeys(input.pool);
+  const policy = getPoolPolicy(input.pool);
+  const prefix = input.labelPrefix?.trim() || `${policy.label} Key`;
+  const nowIso = new Date().toISOString();
+
+  let nextList: RuntimeVaultKeyEntry[] = [];
+  let replacedCount = 0;
+  let skippedDupes = inBatchDupes;
+  let importedCount = 0;
+
+  if (input.mode === 'replace_pool') {
+    for (const old of existing) {
+      await deletePersistedKeyRow(old.id);
+      resetKeyCooldown(input.pool, entryFingerprint(old), actor);
+      replacedCount += 1;
+    }
+
+    for (let idx = 0; idx < parsedKeys.length; idx += 1) {
+      const slot = idx + 1;
+      const apiKey = parsedKeys[idx]!;
+      const entry: RuntimeVaultKeyEntry = {
+        id: `ck_${randomUUID().replace(/-/g, '').slice(0, 14)}`,
+        pool: input.pool,
+        slot,
+        label: `${prefix} #${slot}`,
+        apiKey,
+        enabled: true,
+        source: 'cms',
+        updatedAt: nowIso,
+      };
+      await persistKeyRow(entry, actor);
+      resetKeyCooldown(input.pool, entryFingerprint(entry), actor);
+      nextList.push(entry);
+      importedCount += 1;
+    }
+  } else {
+    nextList = [...existing];
+    const existingHashes = new Set(existing.map((e) => hashApiKeyForDedup(e.apiKey)));
+    const usedSlots = new Set(existing.map((e) => e.slot));
+
+    for (const apiKey of parsedKeys) {
+      const h = hashApiKeyForDedup(apiKey);
+      if (existingHashes.has(h)) {
+        skippedDupes += 1;
+        continue;
+      }
+
+      let targetSlot = 1;
+      if (input.mode === 'append') {
+        targetSlot = existing.reduce((m, e) => Math.max(m, e.slot), 0) + 1;
+        while (usedSlots.has(targetSlot)) targetSlot += 1;
+      } else {
+        while (usedSlots.has(targetSlot)) targetSlot += 1;
+      }
+      if (targetSlot > 20) break;
+
+      usedSlots.add(targetSlot);
+      existingHashes.add(h);
+
+      const entry: RuntimeVaultKeyEntry = {
+        id: `ck_${randomUUID().replace(/-/g, '').slice(0, 14)}`,
+        pool: input.pool,
+        slot: targetSlot,
+        label: `${prefix} #${targetSlot}`,
+        apiKey,
+        enabled: true,
+        source: 'cms',
+        updatedAt: nowIso,
+      };
+      await persistKeyRow(entry, actor);
+      resetKeyCooldown(input.pool, entryFingerprint(entry), actor);
+      nextList.push(entry);
+      importedCount += 1;
+    }
+  }
+
+  setVaultRuntimeKeys(input.pool, nextList);
+  updatePoolPolicy(input.pool, {
+    cursor_index: 0,
+    ...(nextList.length > policy.target_slots ? { target_slots: Math.min(20, nextList.length) } : {}),
+  });
+  await persistPoolPolicy(input.pool);
+
+  await emitAndPersistRotationEvent({
+    pool: input.pool,
+    slot: null,
+    fingerprint: `${input.pool}:bulk`,
+    event_type: 'bulk_imported',
+    reason: `mode=${input.mode}, imported=${importedCount}, skipped_dupes=${skippedDupes}`,
+    actor,
+  });
+
+  return {
+    pool: buildPoolSummary(input.pool),
+    imported_count: importedCount,
+    skipped_duplicate_count: skippedDupes,
+    replaced_count: replacedCount,
+  };
 }
 
 function findEntryById(keyId: string): { pool: CmsPoolName; entry: RuntimeVaultKeyEntry } | null {
@@ -476,7 +755,7 @@ function findEntryById(keyId: string): { pool: CmsPoolName; entry: RuntimeVaultK
 export async function patchCmsKey(
   keyId: string,
   patch:
-    | { action: 'replace'; apiKey: string; label?: string }
+    | { action: 'replace'; apiKey: string; label?: string; verifyBeforeSave?: boolean }
     | { action: 'toggle'; enabled: boolean }
     | { action: 'reset_cooldown' }
     | { action: 'update'; label?: string; slot?: number },
@@ -527,24 +806,38 @@ export async function patchCmsKey(
   };
 
   if (patch.action === 'replace') {
-    nextEntry.apiKey = patch.apiKey.trim();
+    const cleanKey = patch.apiKey.trim();
+    assertNoDuplicateKeyInPool(pool, cleanKey, entry.slot, entry.id);
+    if (patch.verifyBeforeSave) {
+      const probe = await probeCmsApiKey({ pool, apiKey: cleanKey }, actor);
+      if (!probe.ok) {
+        throw new BriefReadyError({
+          code: 'INVALID_REQUEST',
+          message: `Replacement aborted: ${probe.message}`,
+          status: 422,
+          retryable: false,
+        });
+      }
+    }
+    resetKeyCooldown(pool, entryFingerprint(entry), actor);
+    nextEntry.apiKey = cleanKey;
     if (patch.label) nextEntry.label = patch.label;
     nextEntry.enabled = true;
-    resetKeyCooldown(pool, maskKeyFingerprint(pool, entry.slot - 1, nextEntry.apiKey), actor);
-    recordRotationEvent({
+    resetKeyCooldown(pool, entryFingerprint(nextEntry), actor);
+    await emitAndPersistRotationEvent({
       pool,
       slot: nextEntry.slot,
-      fingerprint: maskKeyFingerprint(pool, nextEntry.slot - 1, nextEntry.apiKey),
+      fingerprint: entryFingerprint(nextEntry),
       event_type: 'key_replaced',
       reason: 'Key rotated/replaced via CMS',
       actor,
     });
   } else if (patch.action === 'toggle') {
     nextEntry.enabled = patch.enabled;
-    recordRotationEvent({
+    await emitAndPersistRotationEvent({
       pool,
       slot: nextEntry.slot,
-      fingerprint: maskKeyFingerprint(pool, nextEntry.slot - 1, nextEntry.apiKey),
+      fingerprint: entryFingerprint(nextEntry),
       event_type: patch.enabled ? 'key_resumed' : 'key_paused',
       actor,
     });
@@ -559,6 +852,7 @@ export async function patchCmsKey(
           retryable: false,
         });
       }
+      resetKeyCooldown(pool, entryFingerprint(entry), actor);
       nextEntry.slot = patch.slot;
     }
   }
@@ -583,14 +877,43 @@ export async function deleteCmsKey(keyId: string, actor: string): Promise<CmsPoo
   await deletePersistedKeyRow(keyId);
   const remaining = getVaultRuntimeKeys(found.pool).filter((e) => e.id !== keyId);
   setVaultRuntimeKeys(found.pool, remaining);
-  recordRotationEvent({
+  await emitAndPersistRotationEvent({
     pool: found.pool,
     slot: found.entry.slot,
-    fingerprint: maskKeyFingerprint(found.pool, found.entry.slot - 1, found.entry.apiKey),
+    fingerprint: entryFingerprint(found.entry),
     event_type: 'key_removed',
     actor,
   });
   return buildPoolSummary(found.pool);
+}
+
+export async function probeCmsPool(
+  pool: CmsPoolName,
+  actor: string
+): Promise<{ pool: CmsPoolName; results: CmsPoolProbeResultItem[]; healthy_count: number; total_count: number }> {
+  await ensureCmsKeysHydrated();
+  const summary = buildPoolSummary(pool);
+  const probes = await Promise.all(
+    summary.keys.map(async (k): Promise<CmsPoolProbeResultItem> => {
+      const res = await probeCmsApiKey({ keyId: k.id, pool }, actor);
+      return {
+        key_id: k.id,
+        slot: k.slot,
+        label: k.label,
+        fingerprint: k.fingerprint,
+        ok: res.ok,
+        status_code: res.status_code,
+        latency_ms: res.latency_ms,
+        message: res.message,
+      };
+    })
+  );
+  return {
+    pool,
+    results: probes,
+    healthy_count: probes.filter((p) => p.ok).length,
+    total_count: probes.length,
+  };
 }
 
 export async function handlePoolRotationAction(
@@ -617,7 +940,7 @@ export async function handlePoolRotationAction(
   } else if (input.action === 'update_policy' && input.policy) {
     updatePoolPolicy(input.pool, input.policy);
     await persistPoolPolicy(input.pool);
-    recordRotationEvent({
+    await emitAndPersistRotationEvent({
       pool: input.pool,
       slot: null,
       fingerprint: `${input.pool}:policy`,
@@ -700,7 +1023,7 @@ export async function probeCmsApiKey(
           ? `Rejected (HTTP ${res.status}). Check key validity or permissions.`
           : `Provider returned HTTP ${res.status}.`;
 
-    recordRotationEvent({
+    await emitAndPersistRotationEvent({
       pool: targetPool,
       slot: slotNum,
       fingerprint,
@@ -712,7 +1035,7 @@ export async function probeCmsApiKey(
     return { ok, status_code: res.status, latency_ms: latencyMs, message, fingerprint };
   } catch {
     const latencyMs = Math.max(1, Date.now() - started);
-    recordRotationEvent({
+    await emitAndPersistRotationEvent({
       pool: targetPool,
       slot: slotNum,
       fingerprint,

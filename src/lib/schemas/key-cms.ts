@@ -25,6 +25,15 @@ export const AddCmsKeySchema = z.object({
   apiKey: z.string().trim().min(8).max(400),
   replaceSlot: z.boolean().optional(),
   enabled: z.boolean().optional(),
+  verifyBeforeSave: z.boolean().optional(),
+});
+
+export const BulkCmsKeysSchema = z.object({
+  pool: CmsPoolNameSchema,
+  mode: z.enum(['fill_empty', 'replace_pool', 'append']).default('replace_pool'),
+  rawKeysText: z.string().min(8).max(16_000),
+  labelPrefix: z.string().trim().min(1).max(40).optional(),
+  verifyBeforeSave: z.boolean().optional(),
 });
 
 export const PatchCmsKeySchema = z.discriminatedUnion('action', [
@@ -32,6 +41,7 @@ export const PatchCmsKeySchema = z.discriminatedUnion('action', [
     action: z.literal('replace'),
     apiKey: z.string().trim().min(8).max(400),
     label: z.string().trim().min(1).max(80).optional(),
+    verifyBeforeSave: z.boolean().optional(),
   }),
   z.object({
     action: z.literal('toggle'),
@@ -63,6 +73,9 @@ export const RotateCmsPoolSchema = z.object({
 });
 
 export const TestCmsKeySchema = z.union([
+  z.object({
+    testPool: CmsPoolNameSchema,
+  }),
   z.object({
     keyId: z.string().trim().min(1).max(120),
     pool: CmsPoolNameSchema.optional(),
@@ -119,6 +132,7 @@ export interface CmsRotationEvent {
     | 'key_added'
     | 'key_replaced'
     | 'key_rotated'
+    | 'bulk_imported'
     | 'rate_limit_hit'
     | 'cooldown_reset'
     | 'key_degraded'
@@ -144,6 +158,17 @@ export interface CmsPoolSummary {
   total_requests: number;
   total_rate_limit_hits: number;
   keys: CmsPoolKeyView[];
+}
+
+export interface CmsPoolProbeResultItem {
+  key_id: string;
+  slot: number;
+  label: string;
+  fingerprint: string;
+  ok: boolean;
+  status_code: number;
+  latency_ms: number;
+  message: string;
 }
 
 export interface CmsDashboardResponse {

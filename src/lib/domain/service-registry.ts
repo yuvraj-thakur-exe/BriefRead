@@ -25,6 +25,7 @@ export interface ServiceCategoryDefinition {
 }
 
 const CUSTOM_REGISTRY = new Map<string, ServiceCategoryDefinition>();
+const MAX_CUSTOM_CATEGORIES = 50;
 
 export const BASE_SERVICE_CATEGORIES: ServiceCategoryDefinition[] = [
   {
@@ -382,7 +383,18 @@ export const BASE_SERVICE_CATEGORIES: ServiceCategoryDefinition[] = [
   },
 ];
 
-export function registerServiceCategory(definition: ServiceCategoryDefinition): void {
+export function registerServiceCategory(
+  definition: ServiceCategoryDefinition,
+  options?: { allowOverride?: boolean }
+): void {
+  const isBuiltIn = BASE_SERVICE_CATEGORIES.some((c) => c.id === definition.id);
+  if (isBuiltIn && !options?.allowOverride) {
+    throw new Error(`Cannot overwrite built-in service category "${definition.id}".`);
+  }
+  if (!CUSTOM_REGISTRY.has(definition.id) && CUSTOM_REGISTRY.size >= MAX_CUSTOM_CATEGORIES) {
+    const oldest = CUSTOM_REGISTRY.keys().next().value;
+    if (oldest) CUSTOM_REGISTRY.delete(oldest);
+  }
   CUSTOM_REGISTRY.set(definition.id, definition);
 }
 

@@ -1,5 +1,5 @@
 export const CMS_OWNER_EMAIL = (
-  process.env.NEXT_PUBLIC_CMS_OWNER_EMAIL ?? 'yuvrajlaptop2000@gmail.com'
+  process.env.NEXT_PUBLIC_CMS_OWNER_EMAIL ?? 'yuvrajlaptop2008@gmail.com'
 )
   .trim()
   .toLowerCase();

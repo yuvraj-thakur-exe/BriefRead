@@ -12,8 +12,7 @@ import type {
 export const OPEN_UNRESOLVED_LABEL = 'Unresolved — requires human decision';
 
 /**
- * Pure deterministic SHA-256 helper usable in both Node.js and browsers.
- * Falls back cleanly only if crypto.subtle is unavailable in an exotic test runtime.
+ * Pure deterministic SHA-256 helper using standard Web Crypto (Node 18+ & browsers).
  */
 export async function computeSourceSha256(text: string): Promise<string> {
   const normalized = text.trim();
@@ -24,9 +23,7 @@ export async function computeSourceSha256(text: string): Promise<string> {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   }
-  // Node.js fallback (dynamic check avoids bundler warnings)
-  const { createHash } = await import('node:crypto');
-  return createHash('sha256').update(normalized, 'utf8').digest('hex');
+  throw new Error('Web Crypto SHA-256 (crypto.subtle) is required in this runtime.');
 }
 
 function makeId(prefix: string): string {

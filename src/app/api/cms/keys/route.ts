@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
 import { corsPreflightResponse } from '@/lib/http/cors';
 import {
+  PRIVATE_CMS_HEADERS,
+  handleCmsError,
+} from '@/lib/http/cms-response';
+import {
   applyStandardSecurityAndTraceHeaders,
   guardRateLimit,
   readBoundedJsonBody,
@@ -16,50 +20,6 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const PRIVATE_CMS_HEADERS = {
-  'Cache-Control': 'no-store, private',
-  'X-Robots-Tag': 'noindex, nofollow',
-  'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'no-referrer',
-};
-
-function handleCmsError(request: Request, requestId: string, err: unknown) {
-  if (err instanceof BriefReadyError) {
-    return applyStandardSecurityAndTraceHeaders(
-      request,
-      NextResponse.json(
-        {
-          error: {
-            code: err.code,
-            message: err.message,
-            retryable: err.retryable,
-            request_id: requestId,
-          },
-        },
-        { status: err.status }
-      ),
-      requestId,
-      PRIVATE_CMS_HEADERS
-    );
-  }
-  return applyStandardSecurityAndTraceHeaders(
-    request,
-    NextResponse.json(
-      {
-        error: {
-          code: 'INTERNAL_ERROR',
-          message: 'Private CMS operation failed.',
-          retryable: false,
-          request_id: requestId,
-        },
-      },
-      { status: 500 }
-    ),
-    requestId,
-    PRIVATE_CMS_HEADERS
-  );
-}
 
 export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);

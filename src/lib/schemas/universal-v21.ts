@@ -88,6 +88,8 @@ export const UniversalAnalysisRecordSchema = z.object({
   fallback_reason: z.string().max(500).nullable().optional(),
   cache_hit: z.boolean().default(false),
   validation_errors: z.array(z.string()).default([]),
+  decision_signals: z.record(z.string(), z.unknown()).nullable().optional(),
+  entailment_summary: z.record(z.string(), z.unknown()).nullable().optional(),
   structured_requirements: z.array(StructuredUniversalRequirementSchema).default([]),
   result: UniversalAnalysisResultSchema,
   created_at: z.string(),

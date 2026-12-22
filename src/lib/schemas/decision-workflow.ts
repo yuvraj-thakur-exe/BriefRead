@@ -293,6 +293,20 @@ export const PromptVersionSchema = z.object({
   sections: z.array(GeneratedPromptSectionSchema),
   full_markdown: z.string().min(1).max(200_000),
   edited_by_human: z.boolean().default(false),
+  decision_boundary_audit: z
+    .object({
+      model: z.string(),
+      p_leaked_secrets: z.number().min(0).max(1),
+      p_invented_facts: z.number().min(0).max(1),
+      p_vague_filler: z.number().min(0).max(1),
+      p_missing_open_tags: z.number().min(0).max(1),
+      quality_score: z.number().min(0),
+      quality_confidence: z.number().min(0).max(1),
+      is_bimodal: z.boolean(),
+      blocked: z.boolean(),
+      duration_ms: z.number().int().min(0),
+    })
+    .optional(),
   updated_at: z.string(),
 });
 export type PromptVersion = z.infer<typeof PromptVersionSchema>;

@@ -94,7 +94,26 @@ Request constraints:
 
 ## Error code catalogue
 
-`INVALID_REQUEST`, `REQUEST_TOO_LARGE`, `RATE_LIMITED`, `AI_PROVIDER_UNAVAILABLE`, `AI_PROVIDER_TIMEOUT`, `AI_PROVIDER_REJECTED`, `MODEL_OUTPUT_INVALID`, `QUOTE_VALIDATION_FAILED`, `STUDIO_DISABLED`, `INTERNAL_ERROR`.
+`INVALID_REQUEST`, `REQUEST_TOO_LARGE`, `RATE_LIMITED`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `SOLE_OWNER_TRANSFER_REQUIRED`, `PERSISTENCE_UNAVAILABLE`, `AI_PROVIDER_UNAVAILABLE`, `AI_PROVIDER_TIMEOUT`, `AI_PROVIDER_REJECTED`, `MODEL_OUTPUT_INVALID`, `QUOTE_VALIDATION_FAILED`, `SAFETY_BLOCKED`, `STUDIO_DISABLED`, `INTERNAL_ERROR`.
+
+## Phase 7 Backend, Security & Decisions API Contract Updates (Backward-Compatible)
+
+- **Standard Headers on All API Routes:** `X-Request-Id`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cache-Control: no-store`, origin-locked CORS, and `X-RateLimit-*` / `Retry-After` on rate-limited endpoints.
+- **Strict Body Bounds & Idempotency:** JSON routes read bodies via `readBoundedJsonBody` (default `512 KB`, `1 MB` on brief/prompt/change-order payloads, `64 KB` on workspace/research routes). `Idempotency-Key` headers are validated against `^[A-Za-z0-9_.:-]{8,128}$`.
+- **Workspace IDOR Enforcement:**
+  - `POST /api/ai/decision` requires authentication and workspace membership before writing `decision_gate_events` or `decision_evaluations` whenever `workspace_id` is supplied.
+  - `/api/briefs/[briefId]/{decisions,requirements,prompts,prompts/generate}` and `/api/universal/assets/{complete,[assetId],[assetId]/analyze}` resolve the stored record's `workspace_id` server-side and enforce RBAC even if the caller omits `workspace_id`.
+- **Additive Decisions API Fields (`decision_2_signals`):** `in_scope_probability`, `p_has_conflicting_statements`, `p_has_assets_or_content_plan`, `p_has_acceptance_or_revisions`, `ambiguity_score`, `quote_readiness_score`, `scope_risk_score` (with `is_bimodal`), `prompt_feedback`, `usage`, `claim_entailment`, `calibrated_thresholds`, `multimodal_included`.
+- **`POST /api/ai/decision` Additive Fields:** `recommended_action` (`proceed` | `clarify_first` | `block_safety` | `review_injection`) and `deterministic_first_applied: true`.
+- **`GET /api/health` Additive Fields:** `prompt_version`, `decision_api` (model, `supported_primitives`, `multimodal_enabled`, calibrated `thresholds` — zero secrets or key fingerprints), plus optional `?deep=1` database readiness ping (`mongodb_ping`, `supabase_ping`).
+- **Additive Blueprint Fields:** `POST /api/ai/generate-prompt` accepts optional `preferred_provider` and `allow_cloud_fallback`, routes via `routeStructuredGeneration`, and applies deterministic + Decisions API boundary guards.
+
+## Phase 8 Key Rotation Pool & Private CMS Endpoints (3 Decision / 5 LLM)
+
+- **Default Pool Capacities (`src/lib/ai/key-rotator.ts` & `008_key_pool_3_5_and_dedup.sql`):** `decision`: `3` slots, `extraction`: `5` slots, `prompt_gen`: `5` slots, `openrouter`: `2` slots, `groq`: `2` slots. Failover tries **all** healthy keys in the pool (fixed previous 4-attempt cap), uses deterministic slot-based fingerprints (`entry.slot`), honors upstream `Retry-After`, and returns earliest-recovery `retryAfterMs` when all keys cool down.
+- **`POST /api/cms/keys/bulk` (Owner-only):** Accepts `{ pool, mode: 'replace_pool' | 'fill_empty' | 'append', rawKeysText, labelPrefix?, verifyBeforeSave? }`; strips quotes/comments/`KEY=` prefixes, deduplicates in-batch and against existing pool entries via keyed HMAC-SHA256 (`hashApiKeyForDedup`), optionally probes all keys before mutating the pool, encrypts with AES-256-GCM, and logs a masked `bulk_imported` audit event.
+- **`POST /api/cms/keys/test` (Owner-only):** Now also accepts `{ testPool }` to probe every key in a pool in parallel and return masked per-slot results (`ok`, `status_code`, `latency_ms`, `message`).
+- **`POST /api/cms/keys` & `PATCH /api/cms/keys/[keyId]` (Owner-only):** Block duplicate keys in the same pool (`409 CONFLICT`), clear old slot cooldowns on replace, and accept optional `verifyBeforeSave` (`422` aborts overwrite if provider rejects the key).
 
 ## Retry policy
 

@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse, createRequestId } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser } from '@/lib/auth/request-auth';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
+  guardRateLimit,
+  readBoundedJsonBody,
+  resolveRequestId,
+} from '@/lib/http/guard';
 import {
   InviteRoleSchema,
   UUIDSchema,
@@ -37,30 +43,6 @@ export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-function errorResponse(request: Request, requestId: string, error: unknown) {
-  if (error instanceof BriefReadyError) {
-    return withCors(
-      request,
-      NextResponse.json(buildErrorResponse(error, requestId), { status: error.status })
-    );
-  }
-  return withCors(
-    request,
-    NextResponse.json(
-      buildErrorResponse(
-        new BriefReadyError({
-          code: 'INTERNAL_ERROR',
-          message: 'Workspace member operation failed unexpectedly.',
-          status: 500,
-          retryable: false,
-        }),
-        requestId
-      ),
-      { status: 500 }
-    )
-  );
-}
-
 function parseWorkspaceId(raw: string): string {
   const parsed = UUIDSchema.safeParse(raw);
   if (!parsed.success) {
@@ -78,18 +60,31 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ workspaceId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'read', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const { workspaceId } = await context.params;
     const validWorkspaceId = parseWorkspaceId(workspaceId);
     const result = await getPersistenceService().listWorkspaceMembersAndInvites(
       user,
       validWorkspaceId
     );
-    return withCors(request, NextResponse.json(result, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(result, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Workspace member operation failed unexpectedly.'
+    );
   }
 }
 
@@ -97,23 +92,15 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ workspaceId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'write', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const { workspaceId } = await context.params;
     const validWorkspaceId = parseWorkspaceId(workspaceId);
-
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      throw new BriefReadyError({
-        code: 'INVALID_REQUEST',
-        message: 'Request body must be valid JSON.',
-        status: 400,
-        retryable: false,
-      });
-    }
+    const body = await readBoundedJsonBody(request, 64 * 1024);
 
     const parsed = InviteMemberBodySchema.safeParse(body);
     if (!parsed.success) {
@@ -131,9 +118,19 @@ export async function POST(
       parsed.data.email,
       parsed.data.role
     );
-    return withCors(request, NextResponse.json({ invite }, { status: 201 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json({ invite }, { status: 201 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Workspace member operation failed unexpectedly.'
+    );
   }
 }
 
@@ -141,23 +138,15 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ workspaceId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'write', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const { workspaceId } = await context.params;
     const validWorkspaceId = parseWorkspaceId(workspaceId);
-
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      throw new BriefReadyError({
-        code: 'INVALID_REQUEST',
-        message: 'Request body must be valid JSON.',
-        status: 400,
-        retryable: false,
-      });
-    }
+    const body = await readBoundedJsonBody(request, 64 * 1024);
 
     const parsed = UpdateMemberRoleBodySchema.safeParse(body);
     if (!parsed.success) {
@@ -175,9 +164,19 @@ export async function PATCH(
       parsed.data.user_id,
       parsed.data.role
     );
-    return withCors(request, NextResponse.json(updated, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(updated, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Workspace member operation failed unexpectedly.'
+    );
   }
 }
 
@@ -185,9 +184,12 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ workspaceId: string }> }
 ) {
-  const requestId = createRequestId();
+  const requestId = resolveRequestId(request);
   try {
     const user = await requireAuthenticatedUser(request);
+    const rl = await guardRateLimit({ request, requestId, tier: 'write', userId: user.id });
+    if (!rl.ok) return rl.response;
+
     const { workspaceId } = await context.params;
     const validWorkspaceId = parseWorkspaceId(workspaceId);
 
@@ -197,20 +199,12 @@ export async function DELETE(
       invite_id: url.searchParams.get('invite_id') ?? undefined,
     };
 
-    if (!candidate || (!(candidate as { user_id?: string }).user_id && !(candidate as { invite_id?: string }).invite_id)) {
-      const rawText = await request.text();
-      if (rawText.trim().length > 0) {
-        try {
-          candidate = JSON.parse(rawText);
-        } catch {
-          throw new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message: 'Request body must be valid JSON.',
-            status: 400,
-            retryable: false,
-          });
-        }
-      }
+    if (
+      !candidate ||
+      (!(candidate as { user_id?: string }).user_id &&
+        !(candidate as { invite_id?: string }).invite_id)
+    ) {
+      candidate = await readBoundedJsonBody(request, 64 * 1024);
     }
 
     const parsed = RemoveTargetBodySchema.safeParse(candidate);
@@ -227,8 +221,18 @@ export async function DELETE(
       member_user_id: parsed.data.user_id,
       invite_id: parsed.data.invite_id,
     });
-    return withCors(request, NextResponse.json(result, { status: 200 }));
+    return applyStandardSecurityAndTraceHeaders(
+      request,
+      NextResponse.json(result, { status: 200 }),
+      requestId,
+      rl.rateLimit.headers
+    );
   } catch (error) {
-    return errorResponse(request, requestId, error);
+    return buildApiErrorResponse(
+      request,
+      requestId,
+      error,
+      'Workspace member operation failed unexpectedly.'
+    );
   }
 }

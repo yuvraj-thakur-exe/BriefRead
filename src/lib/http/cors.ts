@@ -16,9 +16,12 @@ export function resolveAllowedOrigin(request: Request): string | null {
     return origin;
   }
 
-  const extra = (process.env.CORS_ALLOWED_ORIGIN ?? '').trim();
-  if (extra && origin === extra) {
-    return origin;
+  const extraRaw = (process.env.CORS_ALLOWED_ORIGIN ?? '').trim();
+  if (extraRaw) {
+    const extras = extraRaw.split(',').map((s) => s.trim()).filter(Boolean);
+    if (extras.includes(origin)) {
+      return origin;
+    }
   }
 
   return null;

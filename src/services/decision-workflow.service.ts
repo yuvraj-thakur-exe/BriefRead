@@ -30,6 +30,7 @@ import type {
 export interface DecisionWorkflowRepo {
   loadState(briefId: string, workspaceId?: string | null): Promise<DecisionWorkflowState | null>;
   saveState(state: DecisionWorkflowState): Promise<void>;
+  findOwnerWorkspaceId?(briefId: string): Promise<string | null>;
 }
 
 function makeId(prefix: string): string {
@@ -40,6 +41,24 @@ function makeId(prefix: string): string {
 // MongoDB Repository (uses all 7 dedicated collections)
 // ---------------------------------------------------------------------------
 export class MongoDecisionWorkflowRepo implements DecisionWorkflowRepo {
+  public async findOwnerWorkspaceId(briefId: string): Promise<string | null> {
+    const db = await getMongoDb();
+    const meta = await db
+      .collection<{ brief_id: string; workspace_id?: string | null }>('decision_workflow_meta')
+      .findOne({ brief_id: briefId }, { projection: { _id: 0, workspace_id: 1 } });
+    if (meta?.workspace_id) return meta.workspace_id;
+
+    const dec = await db
+      .collection<{ brief_id: string; workspace_id?: string | null }>('requirement_decisions')
+      .findOne({ brief_id: briefId }, { projection: { _id: 0, workspace_id: 1 } });
+    if (dec?.workspace_id) return dec.workspace_id;
+
+    const brief = await db
+      .collection<{ brief_id: string; workspace_id?: string | null }>('briefs')
+      .findOne({ brief_id: briefId }, { projection: { _id: 0, workspace_id: 1 } });
+    return brief?.workspace_id ?? null;
+  }
+
   public async loadState(
     briefId: string,
     workspaceId?: string | null
@@ -80,16 +99,18 @@ export class MongoDecisionWorkflowRepo implements DecisionWorkflowRepo {
     const metaDoc = await db
       .collection<{
         brief_id: string;
+        workspace_id?: string | null;
         project_name?: string;
         source_sha256?: string;
         input_revision?: number;
         decision_revision?: number;
         requirements_approved_at?: string | null;
         updated_at?: string;
-      }>('briefs')
-      .findOne({ brief_id: briefId }, { projection: { _id: 0 } });
+      }>('decision_workflow_meta')
+      .findOne(filter, { projection: { _id: 0 } });
 
     const sourceSha =
+      metaDoc?.source_sha256 ??
       decisions[0]?.source_sha256 ??
       hydratedVersions[0]?.source_sha256 ??
       auditEvents[0]?.source_sha256 ??
@@ -97,9 +118,9 @@ export class MongoDecisionWorkflowRepo implements DecisionWorkflowRepo {
 
     return {
       brief_id: briefId,
-      workspace_id: workspaceId ?? decisions[0]?.workspace_id ?? null,
+      workspace_id: workspaceId ?? metaDoc?.workspace_id ?? decisions[0]?.workspace_id ?? null,
       project_name: metaDoc?.project_name ?? 'BriefReady Project',
-      source_sha256: metaDoc?.source_sha256 ?? sourceSha,
+      source_sha256: sourceSha,
       input_revision: metaDoc?.input_revision ?? 1,
       decision_revision:
         metaDoc?.decision_revision ??
@@ -119,6 +140,21 @@ export class MongoDecisionWorkflowRepo implements DecisionWorkflowRepo {
     const db = await getMongoDb();
 
     const runWrites = async () => {
+      await db.collection('decision_workflow_meta').replaceOne(
+        { brief_id: state.brief_id },
+        {
+          brief_id: state.brief_id,
+          workspace_id: state.workspace_id ?? null,
+          project_name: state.project_name,
+          source_sha256: state.source_sha256,
+          input_revision: state.input_revision,
+          decision_revision: state.decision_revision,
+          requirements_approved_at: state.requirements_approved_at ?? null,
+          updated_at: state.updated_at,
+        },
+        { upsert: true }
+      );
+
       if (state.decisions.length > 0) {
         await db.collection('requirement_decisions').bulkWrite(
           state.decisions.map((d) => ({
@@ -212,6 +248,10 @@ export class InMemoryDecisionWorkflowRepo implements DecisionWorkflowRepo {
     }
   }
 
+  public async findOwnerWorkspaceId(briefId: string): Promise<string | null> {
+    return this.store.get(briefId)?.workspace_id ?? null;
+  }
+
   public async loadState(briefId: string): Promise<DecisionWorkflowState | null> {
     const found = this.store.get(briefId);
     return found ? structuredClone(found) : null;
@@ -232,6 +272,14 @@ const activeGenerations = new Set<string>();
 
 export class DecisionWorkflowService {
   constructor(private readonly repo: DecisionWorkflowRepo) {}
+
+  public async findOwnerWorkspaceId(briefId: string): Promise<string | null> {
+    if (this.repo.findOwnerWorkspaceId) {
+      return this.repo.findOwnerWorkspaceId(briefId);
+    }
+    const existing = await this.repo.loadState(briefId, null);
+    return existing?.workspace_id ?? null;
+  }
 
   public async getOrInitializeState(input: {
     briefId: string;

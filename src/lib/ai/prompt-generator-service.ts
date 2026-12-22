@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  auditPromptBoundariesWithDecision2,
+  type DecisionClientFactory,
+} from '@/lib/ai/decision-gate';
 import { extractJsonText } from '@/lib/ai/prompt';
 import { routeStructuredGeneration, type RouterOptions } from '@/lib/ai/router';
 import { BriefReadyError } from '@/lib/ai/types';
@@ -37,6 +41,35 @@ const LlmSingleSectionSchema = z.object({
   source_refs: z.array(z.string()).default([]),
 });
 
+const PROMPT_SECTIONS_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  required: ['sections'],
+  properties: {
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'content', 'source_refs'],
+        properties: {
+          id: { type: 'string' },
+          content: { type: 'string' },
+          source_refs: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+
+const SINGLE_SECTION_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  required: ['id', 'content', 'source_refs'],
+  properties: {
+    id: { type: 'string' },
+    content: { type: 'string' },
+    source_refs: { type: 'array', items: { type: 'string' } },
+  },
+};
+
 export interface TechnicalPreferences {
   frontend?: string;
   backend?: string;
@@ -55,6 +88,7 @@ export interface GenerateDevelopmentPromptInput {
   generationId: string;
   promptVersionId: string;
   routerOptions?: RouterOptions;
+  decisionClientFactory?: DecisionClientFactory;
   signal?: AbortSignal;
   /** When provided, only regenerates this single section based on baseVersion. */
   targetSectionId?: string;
@@ -169,6 +203,14 @@ function buildPromptContextBlock(input: {
       timeline_constraint: signals.timeline ?? 'UNRESOLVED',
       technical_preferences: techPrefs,
       source_sha256: state.source_sha256,
+      decision_signals_summary: brief.decision_2_signals
+        ? {
+            ambiguity_score: brief.decision_2_signals.ambiguity_score?.score ?? null,
+            quote_readiness_score: brief.decision_2_signals.quote_readiness_score?.score ?? null,
+            scope_risk_score: brief.decision_2_signals.scope_risk_score?.score ?? null,
+            injection_risk: brief.decision_2_signals.p_prompt_injection,
+          }
+        : null,
     })}</project_meta>`,
     `<untrusted_client_request>\n${brief.original_request}\n</untrusted_client_request>`,
     `<existing_ai_analysis>${JSON.stringify({
@@ -420,18 +462,24 @@ export function validateGeneratedPrompt(input: {
     affected_sections: btOk ? [] : ['budget_and_timeline_constraints'],
   });
 
-  // 9. No unsupported absolute claims / guarantees
+  // 9. No unsupported absolute claims / guarantees / leaked secrets
   const badGuarantee = /\b(guaranteed?\s+10,?000\s+visitors|100%\s+bug[- ]free|zero\s+downtime\s+guaranteed)\b/i.test(
+    fullMarkdown
+  );
+  const leakedSecret = /\b(?:AIza[0-9A-Za-z_-]{20,}|sk-or-v1-[0-9a-zA-Z]{16,}|gsk_[0-9A-Za-z]{16,}|mongodb(?:\+srv)?:\/\/[^\s"'`]+|-----BEGIN\s+[A-Z ]*PRIVATE KEY-----)/i.test(
     fullMarkdown
   );
   checks.push({
     key: 'no_unsupported_claims',
-    label: 'No unsupported guarantees introduced',
-    status: badGuarantee ? 'failed' : 'passed',
-    message: badGuarantee
-      ? 'Detected unsupported guarantee wording (e.g. guaranteed traffic / zero bugs) without qualifying feasibility.'
-      : 'No unverified guarantees detected.',
-    affected_sections: badGuarantee ? ['business_objectives', 'known_limitations'] : [],
+    label: 'No unsupported guarantees or leaked secrets',
+    status: badGuarantee || leakedSecret ? 'failed' : 'passed',
+    message: leakedSecret
+      ? 'Detected credential or connection-string pattern inside generated prompt. Remove secrets immediately.'
+      : badGuarantee
+        ? 'Detected unsupported guarantee wording (e.g. guaranteed traffic / zero bugs) without qualifying feasibility.'
+        : 'No unverified guarantees or credential patterns detected.',
+    affected_sections:
+      badGuarantee || leakedSecret ? ['business_objectives', 'known_limitations', 'security_requirements'] : [],
   });
 
   // 10. AI recommendations distinguished from approved requirements
@@ -531,6 +579,7 @@ export async function generateDevelopmentPromptWithLlm(
       {
         systemPrompt: SINGLE_SECTION_SYSTEM_PROMPT,
         userPrompt: `${contextBlock}\n\nRegenerate ONLY section ${sectionDef.index}: id="${sectionDef.id}" (${sectionDef.title}).`,
+        jsonSchema: SINGLE_SECTION_JSON_SCHEMA,
         signal: input.signal,
       },
       {
@@ -629,6 +678,7 @@ export async function generateDevelopmentPromptWithLlm(
       {
         systemPrompt: PROMPT_GENERATOR_SYSTEM_PROMPT,
         userPrompt: `${contextBlock}\n\n${buildSectionListInstruction()}`,
+        jsonSchema: PROMPT_SECTIONS_JSON_SCHEMA,
         signal: input.signal,
       },
       {
@@ -714,6 +764,24 @@ export async function generateDevelopmentPromptWithLlm(
     });
   }
 
+  const runBoundaryAudit =
+    Boolean(input.decisionClientFactory) || !input.routerOptions?.providers?.fake;
+  const boundaryAudit = runBoundaryAudit
+    ? await auditPromptBoundariesWithDecision2({
+        sourceBriefSummary: JSON.stringify({
+          project_name: workflowState.project_name,
+          approved_count: workflowState.approvals.filter((a) => a.status === 'approved').length,
+          unresolved_decisions: workflowState.decisions
+            .filter((d) => d.status === 'pending' || d.status === 'needs_clarification')
+            .map((d) => d.title),
+        }),
+        generatedMarkdown: lastMarkdown,
+        timeoutMs: 6_500,
+        signal: input.signal,
+        clientFactory: input.decisionClientFactory,
+      })
+    : null;
+
   return {
     regeneratedOnce,
     version: {
@@ -736,6 +804,7 @@ export async function generateDevelopmentPromptWithLlm(
       sections: lastSections,
       full_markdown: lastMarkdown,
       edited_by_human: false,
+      ...(boundaryAudit ? { decision_boundary_audit: boundaryAudit } : {}),
       updated_at: now,
     },
   };

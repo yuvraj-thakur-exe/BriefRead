@@ -4,13 +4,16 @@ import { BriefResponseSchema, MAX_REQUEST_CHARS } from '@/lib/schemas/brief';
 import { UUIDSchema } from '@/lib/schemas/persistence';
 import { analyzeChangeOrder } from '@/lib/ai/change-order-service';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
-import { corsPreflightResponse, withCors } from '@/lib/http/cors';
+import { corsPreflightResponse } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
+  readBoundedJsonBody,
+  resolveIdempotencyKey,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
 import { getPersistenceService } from '@/services/persistence.service';
 import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
@@ -29,6 +32,7 @@ const ChangeOrderRequestSchema = z.object({
     .refine((v) => v.trim().length > 0, 'Paste a follow-up client message.')
     .refine((v) => v.length <= MAX_REQUEST_CHARS, 'Follow-up message exceeds character limit.'),
   preferred_provider: z.enum(['gemini', 'groq', 'openrouter']).optional(),
+  allow_cloud_fallback: z.boolean().optional(),
   persist: z.boolean().optional(),
   workspace_id: UUIDSchema.optional(),
   brief_id: z.string().min(1).max(120).optional(),
@@ -37,47 +41,48 @@ const ChangeOrderRequestSchema = z.object({
 
 export async function POST(request: Request) {
   const requestId = resolveRequestId(request);
-  const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
+  let optUser = null;
+  try {
+    optUser = await tryResolveAuthenticatedUser(request);
+  } catch (error) {
+    return buildApiErrorResponse(request, requestId, error, 'Authentication failed.');
+  }
+
+  const rl = await guardRateLimit({
+    request,
+    requestId,
+    tier: 'ai_extract',
+    userId: optUser?.id ?? null,
+  });
   if (!rl.ok) return rl.response;
   await ensureCmsKeysHydrated();
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return withCors(
+    body = await readBoundedJsonBody(request, 1024 * 1024);
+  } catch (error) {
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message: 'Request body must be valid JSON.',
-            status: 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 400 }
-      )
+      requestId,
+      error,
+      'Request body must be valid JSON.',
+      rl.rateLimit.headers
     );
   }
 
   const parsed = ChangeOrderRequestSchema.safeParse(body);
   if (!parsed.success) {
-    return withCors(
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INVALID_REQUEST',
-            message: parsed.error.issues[0]?.message ?? 'Invalid change-order request.',
-            status: 400,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 400 }
-      )
+      requestId,
+      new BriefReadyError({
+        code: 'INVALID_REQUEST',
+        message: parsed.error.issues[0]?.message ?? 'Invalid change-order request.',
+        status: 400,
+        retryable: false,
+      }),
+      'Invalid change-order request.',
+      rl.rateLimit.headers
     );
   }
 
@@ -92,15 +97,18 @@ export async function POST(request: Request) {
           retryable: false,
         });
       }
-      const user = await requireAuthenticatedUser(request);
+      const user = optUser ?? (await requireAuthenticatedUser(request));
       await requireWorkspaceRole(user, parsed.data.workspace_id, ['owner', 'admin', 'editor']);
+      const idempotencyKey = resolveIdempotencyKey(request);
+
       const result = await analyzeChangeOrder({
         baseline: parsed.data.baseline,
         followupRequest: parsed.data.followup_request,
         preferredProvider: parsed.data.preferred_provider,
+        allowCloudFallback: parsed.data.allow_cloud_fallback,
         signal: request.signal,
       });
-      const idempotencyKey = request.headers.get('idempotency-key') ?? undefined;
+
       const saved = await getPersistenceService().createChangeOrder(
         user,
         parsed.data.brief_id,
@@ -114,7 +122,8 @@ export async function POST(request: Request) {
         idempotencyKey,
         result
       );
-      return withCors(
+
+      return applyStandardSecurityAndTraceHeaders(
         request,
         NextResponse.json(
           {
@@ -124,7 +133,9 @@ export async function POST(request: Request) {
             change_order: saved.change_order,
           },
           { status: saved.created ? 201 : 200 }
-        )
+        ),
+        requestId,
+        rl.rateLimit.headers
       );
     }
 
@@ -132,6 +143,7 @@ export async function POST(request: Request) {
       baseline: parsed.data.baseline,
       followupRequest: parsed.data.followup_request,
       preferredProvider: parsed.data.preferred_provider,
+      allowCloudFallback: parsed.data.allow_cloud_fallback,
       signal: request.signal,
     });
     return applyStandardSecurityAndTraceHeaders(
@@ -141,35 +153,12 @@ export async function POST(request: Request) {
       rl.rateLimit.headers
     );
   } catch (error) {
-    if (error instanceof BriefReadyError) {
-      return withCors(
-        request,
-        NextResponse.json(
-          {
-            ...buildErrorResponse(error, requestId),
-            ...(error.latestVersion !== undefined ? { latest_version: error.latestVersion } : {}),
-            ...(error.details?.blocking_workspaces !== undefined
-              ? { blocking_workspaces: error.details.blocking_workspaces }
-              : {}),
-          },
-          { status: error.status }
-        )
-      );
-    }
-    return withCors(
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(
-        buildErrorResponse(
-          new BriefReadyError({
-            code: 'INTERNAL_ERROR',
-            message: 'Change-Order check failed. Your locked baseline is unchanged.',
-            status: 500,
-            retryable: false,
-          }),
-          requestId
-        ),
-        { status: 500 }
-      )
+      requestId,
+      error,
+      'Change-Order check failed. Your locked baseline is unchanged.',
+      rl.rateLimit.headers
     );
   }
 }

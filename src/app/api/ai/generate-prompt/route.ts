@@ -70,6 +70,8 @@ export async function POST(request: Request) {
       stack: parsed.data.stack,
       projectTitle: parsed.data.project_title,
       preferAi: parsed.data.prefer_ai,
+      preferredProvider: parsed.data.preferred_provider,
+      allowCloudFallback: parsed.data.allow_cloud_fallback,
       signal: request.signal,
     });
 

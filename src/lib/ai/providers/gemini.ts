@@ -132,6 +132,12 @@ export class GeminiProvider implements AIProvider {
               : 503;
 
           lastError = err;
+          const hasMultiplePoolKeys = !this.pinnedApiKey && resolvePoolKeys(this.pool).length > 1;
+          // In multi-key pools (e.g. 5 rotated LLM keys), 429 is typically key/project-scoped:
+          // fail fast to runWithRotatedKey so the next healthy key handles the call immediately.
+          if (errStatus === 429 && hasMultiplePoolKeys) {
+            throw err;
+          }
           if (hasNext && (errStatus === 404 || errStatus === 429 || errStatus >= 500)) {
             logStructured('warn', 'gemini_model_fallback', {
               pool: this.pool,

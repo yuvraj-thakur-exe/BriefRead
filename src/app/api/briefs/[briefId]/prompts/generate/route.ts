@@ -1,16 +1,18 @@
 import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
 import { corsPreflightResponse } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
   readBoundedJsonBody,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
 import { GeneratePromptRequestSchema } from '@/lib/schemas/decision-workflow';
 import { getDecisionWorkflowService } from '@/services/decision-workflow.service';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +28,14 @@ export async function POST(
 ) {
   const requestId = resolveRequestId(request);
   try {
-    const rl = await guardRateLimit({ request, requestId, tier: 'ai_prompt_gen' });
+    await ensureCmsKeysHydrated();
+    const optUser = await tryResolveAuthenticatedUser(request);
+    const rl = await guardRateLimit({
+      request,
+      requestId,
+      tier: 'ai_prompt_gen',
+      userId: optUser?.id ?? null,
+    });
     if (!rl.ok) return rl.response;
 
     const { briefId } = await context.params;
@@ -41,17 +50,32 @@ export async function POST(
       });
     }
 
+    const svc = getDecisionWorkflowService();
+    const ownerWorkspaceId = await svc.findOwnerWorkspaceId(briefId);
+    const effectiveWorkspaceId = parsed.data.workspace_id ?? ownerWorkspaceId;
     let actor: { id?: string | null; name?: string | null } = { id: null, name: 'Local Reviewer' };
-    const workspaceId = parsed.data.workspace_id ?? null;
-    if (workspaceId) {
-      const user = await requireAuthenticatedUser(request);
-      await requireWorkspaceRole(user, workspaceId, ['owner', 'admin', 'editor']);
+
+    if (effectiveWorkspaceId) {
+      const user = optUser ?? (await requireAuthenticatedUser(request));
+      await requireWorkspaceRole(user, effectiveWorkspaceId, ['owner', 'admin', 'editor']);
+      if (
+        ownerWorkspaceId &&
+        parsed.data.workspace_id &&
+        ownerWorkspaceId !== parsed.data.workspace_id
+      ) {
+        throw new BriefReadyError({
+          code: 'FORBIDDEN',
+          message: 'Brief does not belong to the requested workspace.',
+          status: 403,
+          retryable: false,
+        });
+      }
       actor = { id: user.id, name: user.displayName ?? user.email ?? user.id };
     }
 
-    const result = await getDecisionWorkflowService().generatePromptVersion({
+    const result = await svc.generatePromptVersion({
       briefId,
-      workspaceId,
+      workspaceId: effectiveWorkspaceId,
       brief: parsed.data.brief,
       workflowStateOverride: parsed.data.workflow_state,
       projectName: parsed.data.project_name,
@@ -78,22 +102,15 @@ export async function POST(
         },
         { status: 200 }
       ),
-      requestId
+      requestId,
+      rl.rateLimit.headers
     );
   } catch (error) {
-    const safeErr =
-      error instanceof BriefReadyError
-        ? error
-        : new BriefReadyError({
-            code: 'INTERNAL_ERROR',
-            message: 'LLM prompt generation failed unexpectedly.',
-            status: 500,
-            retryable: true,
-          });
-    return applyStandardSecurityAndTraceHeaders(
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(buildErrorResponse(safeErr, requestId), { status: safeErr.status }),
-      requestId
+      requestId,
+      error,
+      'LLM prompt generation failed unexpectedly.'
     );
   }
 }

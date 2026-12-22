@@ -8,11 +8,65 @@ const outDir = path.join(rootDir, 'out');
 const apiPrefix = path.join(rootDir, 'src', 'app', 'api');
 const dynamicBriefsPrefix = path.join(rootDir, 'src', 'app', 'briefs');
 
-const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? '').trim();
+/**
+ * Loads ONLY browser-safe NEXT_PUBLIC_* entries from .env.local so the isolated
+ * .firebase-export-tmp static build embeds Firebase/Supabase/CMS public config
+ * without ever copying server secrets into the temporary build folder.
+ */
+function readPublicEnvFromLocalFile() {
+  const envLocalPath = path.join(rootDir, '.env.local');
+  const publicVars = {};
+  if (!fs.existsSync(envLocalPath)) return publicVars;
+
+  const lines = fs.readFileSync(envLocalPath, 'utf8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eqIndex = line.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = line.slice(0, eqIndex).trim();
+    if (!key.startsWith('NEXT_PUBLIC_')) continue;
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (value.length > 0) {
+      publicVars[key] = value;
+    }
+  }
+  return publicVars;
+}
+
+const localPublicEnv = readPublicEnvFromLocalFile();
+const mergedPublicEnv = { ...localPublicEnv };
+for (const [k, v] of Object.entries(process.env)) {
+  if (k.startsWith('NEXT_PUBLIC_') && typeof v === 'string' && v.trim().length > 0) {
+    mergedPublicEnv[k] = v.trim();
+  }
+}
+
+const apiBaseUrl = (mergedPublicEnv.NEXT_PUBLIC_API_BASE_URL ?? '').trim();
 if (!apiBaseUrl) {
   console.warn(
     'Warning: NEXT_PUBLIC_API_BASE_URL is empty; static Firebase Hosting site will call relative /api/* routes.'
   );
+}
+
+const requiredFirebasePublicKeys = [
+  'NEXT_PUBLIC_FIREBASE_API_KEY',
+  'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN',
+  'NEXT_PUBLIC_FIREBASE_PROJECT_ID',
+];
+const missingFirebaseKeys = requiredFirebasePublicKeys.filter((k) => !mergedPublicEnv[k]);
+if (missingFirebaseKeys.length > 0) {
+  console.warn(
+    `Warning: Missing Firebase browser config (${missingFirebaseKeys.join(', ')}); Google Sign-In will show unconfigured in static export.`
+  );
+} else {
+  console.log('Loaded public Firebase browser config for static export (NEXT_PUBLIC_FIREBASE_*).');
 }
 
 function cleanupTmpDir() {
@@ -79,15 +133,26 @@ try {
   const nodeModulesDest = path.join(tmpDir, 'node_modules');
   fs.symlinkSync(nodeModulesSrc, nodeModulesDest, process.platform === 'win32' ? 'junction' : 'dir');
 
-  execSync('npx next build', {
-    cwd: tmpDir,
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      NEXT_OUTPUT_MODE: 'export',
-      NEXT_PUBLIC_API_BASE_URL: apiBaseUrl,
-    },
-  });
+  const buildEnv = {
+    ...process.env,
+    ...mergedPublicEnv,
+    NEXT_OUTPUT_MODE: 'export',
+    NEXT_PUBLIC_API_BASE_URL: apiBaseUrl,
+  };
+  try {
+    execSync('npx next build', {
+      cwd: tmpDir,
+      stdio: 'inherit',
+      env: buildEnv,
+    });
+  } catch {
+    console.warn('Turbopack static build failed (likely low RAM on Windows); retrying with --webpack...');
+    execSync('npx next build --webpack', {
+      cwd: tmpDir,
+      stdio: 'inherit',
+      env: buildEnv,
+    });
+  }
 
   const builtOutDir = path.join(tmpDir, 'out');
   if (!fs.existsSync(builtOutDir)) {

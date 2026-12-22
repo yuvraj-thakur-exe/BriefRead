@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
 import { corsPreflightResponse } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
 import { getUniversalAssetService } from '@/services/universal-persistence.service';
 
@@ -17,57 +17,56 @@ export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
 }
 
-function handleError(request: Request, requestId: string, error: unknown) {
-  const safeErr =
-    error instanceof BriefReadyError
-      ? error
-      : new BriefReadyError({
-          code: 'INTERNAL_ERROR',
-          message: 'Asset operation failed.',
-          status: 500,
-          retryable: false,
-        });
-  return applyStandardSecurityAndTraceHeaders(
-    request,
-    NextResponse.json(buildErrorResponse(safeErr, requestId), { status: safeErr.status }),
-    requestId
-  );
-}
-
 export async function GET(
   request: Request,
   context: { params: Promise<{ assetId: string }> }
 ) {
   const requestId = resolveRequestId(request);
   try {
-    const rl = await guardRateLimit({ request, requestId, tier: 'read' });
+    const optUser = await tryResolveAuthenticatedUser(request);
+    const rl = await guardRateLimit({
+      request,
+      requestId,
+      tier: 'read',
+      userId: optUser?.id ?? null,
+    });
     if (!rl.ok) return rl.response;
 
     const { assetId } = await context.params;
     const url = new URL(request.url);
     const projectId = url.searchParams.get('project_id')?.trim() || null;
-    const workspaceId = url.searchParams.get('workspace_id')?.trim() || null;
+    const requestedWorkspaceId = url.searchParams.get('workspace_id')?.trim() || null;
+
+    const svc = getUniversalAssetService();
+    const ownerWorkspaceId = await svc.findAssetOwnerWorkspaceId(assetId);
+    const effectiveWorkspaceId = requestedWorkspaceId ?? ownerWorkspaceId;
 
     let ownerId: string | null = null;
-    if (workspaceId) {
-      const user = await requireAuthenticatedUser(request);
-      await requireWorkspaceRole(user, workspaceId, ['owner', 'admin', 'editor', 'viewer']);
+    if (effectiveWorkspaceId) {
+      const user = optUser ?? (await requireAuthenticatedUser(request));
+      await requireWorkspaceRole(user, effectiveWorkspaceId, [
+        'owner',
+        'admin',
+        'editor',
+        'viewer',
+      ]);
       ownerId = user.id;
     }
 
-    const res = await getUniversalAssetService().getAssetWithSignedUrl({
+    const res = await svc.getAssetWithSignedUrl({
       assetId,
       projectId,
-      workspaceId,
+      workspaceId: effectiveWorkspaceId,
       ownerId,
     });
     return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json(res, { status: 200 }),
-      requestId
+      requestId,
+      rl.rateLimit.headers
     );
   } catch (error) {
-    return handleError(request, requestId, error);
+    return buildApiErrorResponse(request, requestId, error, 'Asset operation failed.');
   }
 }
 
@@ -77,22 +76,32 @@ export async function DELETE(
 ) {
   const requestId = resolveRequestId(request);
   try {
-    const rl = await guardRateLimit({ request, requestId, tier: 'write' });
+    const optUser = await tryResolveAuthenticatedUser(request);
+    const rl = await guardRateLimit({
+      request,
+      requestId,
+      tier: 'write',
+      userId: optUser?.id ?? null,
+    });
     if (!rl.ok) return rl.response;
 
     const { assetId } = await context.params;
     const url = new URL(request.url);
     const projectId = url.searchParams.get('project_id')?.trim() || null;
-    const workspaceId = url.searchParams.get('workspace_id')?.trim() || null;
+    const requestedWorkspaceId = url.searchParams.get('workspace_id')?.trim() || null;
+
+    const svc = getUniversalAssetService();
+    const ownerWorkspaceId = await svc.findAssetOwnerWorkspaceId(assetId);
+    const effectiveWorkspaceId = requestedWorkspaceId ?? ownerWorkspaceId;
 
     let ownerId: string | null = null;
-    if (workspaceId) {
-      const user = await requireAuthenticatedUser(request);
-      await requireWorkspaceRole(user, workspaceId, ['owner', 'admin', 'editor']);
+    if (effectiveWorkspaceId) {
+      const user = optUser ?? (await requireAuthenticatedUser(request));
+      await requireWorkspaceRole(user, effectiveWorkspaceId, ['owner', 'admin', 'editor']);
       ownerId = user.id;
     }
 
-    const asset = await getUniversalAssetService().deleteAsset({
+    const asset = await svc.deleteAsset({
       assetId,
       projectId,
       ownerId,
@@ -100,9 +109,10 @@ export async function DELETE(
     return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json({ asset, deleted: true }, { status: 200 }),
-      requestId
+      requestId,
+      rl.rateLimit.headers
     );
   } catch (error) {
-    return handleError(request, requestId, error);
+    return buildApiErrorResponse(request, requestId, error, 'Asset operation failed.');
   }
 }

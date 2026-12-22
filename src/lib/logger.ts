@@ -1,10 +1,13 @@
 export type StructuredLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 const SENSITIVE_KEY_PATTERN =
-  /(?:api[_-]?key|token|secret|password|authorization|cookie|raw[_-]?request|original[_-]?request|followup[_-]?input[_-]?raw|prompt|client[_-]?text|source[_-]?text|private[_-]?key)/i;
+  /(?:api[_-]?key|token|secret|password|authorization|cookie|raw[_-]?request|original[_-]?request|followup[_-]?input[_-]?raw|followup[_-]?request|prompt|client[_-]?text|source[_-]?text|private[_-]?key|ciphertext|auth[_-]?tag|mongodb[_-]?uri|connection[_-]?string|service[_-]?role|client[_-]?email)/i;
+
+const SAFE_NUMERIC_TOKEN_COUNT_KEY =
+  /^(?:input|output|total|prompt|completion|cached)_tokens$/i;
 
 const RAW_SECRET_VALUE_PATTERN =
-  /\b(?:AIza[0-9A-Za-z_-]{20,}|sk-or-v1-[0-9a-zA-Z]{16,}|gsk_[0-9A-Za-z]{16,}|Bearer\s+[0-9A-Za-z._-]{16,}|-----BEGIN\s+[A-Z ]*PRIVATE KEY-----)/g;
+  /\b(?:AIza[0-9A-Za-z_-]{20,}|sk-or-v1-[0-9a-zA-Z]{16,}|gsk_[0-9A-Za-z]{16,}|sbp_[0-9A-Za-z]{16,}|sb_secret_[0-9A-Za-z_-]{16,}|Bearer\s+[0-9A-Za-z._-]{16,}|eyJ[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{16,}|mongodb(?:\+srv)?:\/\/[^\s"'`]+|-----BEGIN\s+[A-Z ]*PRIVATE KEY-----)/g;
 
 export function redactSensitiveValue(value: unknown, depth = 0): unknown {
   if (depth > 6) return '[MAX_DEPTH]';
@@ -26,7 +29,9 @@ export function redactSensitiveValue(value: unknown, depth = 0): unknown {
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (SENSITIVE_KEY_PATTERN.test(key)) {
+      if (SAFE_NUMERIC_TOKEN_COUNT_KEY.test(key) && typeof val === 'number' && Number.isFinite(val)) {
+        out[key] = val;
+      } else if (SENSITIVE_KEY_PATTERN.test(key)) {
         out[key] = '[REDACTED]';
       } else {
         out[key] = redactSensitiveValue(val, depth + 1);

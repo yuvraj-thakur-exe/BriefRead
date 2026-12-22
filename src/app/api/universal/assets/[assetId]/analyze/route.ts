@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
-import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse } from '@/lib/ai/extract-service';
+import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
 import { corsPreflightResponse } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
+import { ensureCmsKeysHydrated } from '@/services/key-cms.service';
 import { getUniversalAssetService } from '@/services/universal-persistence.service';
 
 export const runtime = 'nodejs';
@@ -26,11 +28,24 @@ export async function POST(
 ) {
   const requestId = resolveRequestId(request);
   try {
-    const rl = await guardRateLimit({ request, requestId, tier: 'ai_extract' });
+    await ensureCmsKeysHydrated();
+    const optUser = await tryResolveAuthenticatedUser(request);
+    const rl = await guardRateLimit({
+      request,
+      requestId,
+      tier: 'ai_extract',
+      userId: optUser?.id ?? null,
+    });
     if (!rl.ok) return rl.response;
 
     const { assetId } = await context.params;
     const svc = getUniversalAssetService();
+    const ownerWorkspaceId = await svc.findAssetOwnerWorkspaceId(assetId);
+    if (ownerWorkspaceId) {
+      const user = optUser ?? (await requireAuthenticatedUser(request));
+      await requireWorkspaceRole(user, ownerWorkspaceId, ['owner', 'admin', 'editor']);
+    }
+
     await svc.markAssetAnalysisState(assetId, 'analyzing');
 
     // Honest lifecycle: server-side multimodal binary processing requires downloading the signed object;
@@ -44,22 +59,15 @@ export async function POST(
     return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json({ asset }, { status: 200 }),
-      requestId
+      requestId,
+      rl.rateLimit.headers
     );
   } catch (error) {
-    const safeErr =
-      error instanceof BriefReadyError
-        ? error
-        : new BriefReadyError({
-            code: 'INTERNAL_ERROR',
-            message: 'Asset analysis retry failed.',
-            status: 500,
-            retryable: true,
-          });
-    return applyStandardSecurityAndTraceHeaders(
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(buildErrorResponse(safeErr, requestId), { status: safeErr.status }),
-      requestId
+      requestId,
+      error,
+      'Asset analysis retry failed.'
     );
   }
 }

@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { BriefReadyError } from '@/lib/ai/types';
-import { buildErrorResponse } from '@/lib/ai/extract-service';
 import { requireAuthenticatedUser, requireWorkspaceRole } from '@/lib/auth/request-auth';
 import { corsPreflightResponse } from '@/lib/http/cors';
 import {
   applyStandardSecurityAndTraceHeaders,
+  buildApiErrorResponse,
   guardRateLimit,
   readBoundedJsonBody,
   resolveRequestId,
+  tryResolveAuthenticatedUser,
 } from '@/lib/http/guard';
 import { SaveRequirementsRequestSchema } from '@/lib/schemas/decision-workflow';
 import { getDecisionWorkflowService } from '@/services/decision-workflow.service';
@@ -25,7 +26,13 @@ async function handleSave(
 ) {
   const requestId = resolveRequestId(request);
   try {
-    const rl = await guardRateLimit({ request, requestId, tier: 'write' });
+    const optUser = await tryResolveAuthenticatedUser(request);
+    const rl = await guardRateLimit({
+      request,
+      requestId,
+      tier: 'write',
+      userId: optUser?.id ?? null,
+    });
     if (!rl.ok) return rl.response;
 
     const { briefId } = await context.params;
@@ -40,17 +47,32 @@ async function handleSave(
       });
     }
 
+    const svc = getDecisionWorkflowService();
+    const ownerWorkspaceId = await svc.findOwnerWorkspaceId(briefId);
+    const effectiveWorkspaceId = parsed.data.workspace_id ?? ownerWorkspaceId;
     let actor: { id?: string | null; name?: string | null } = { id: null, name: 'Local Reviewer' };
-    const workspaceId = parsed.data.workspace_id ?? null;
-    if (workspaceId) {
-      const user = await requireAuthenticatedUser(request);
-      await requireWorkspaceRole(user, workspaceId, ['owner', 'admin', 'editor']);
+
+    if (effectiveWorkspaceId) {
+      const user = optUser ?? (await requireAuthenticatedUser(request));
+      await requireWorkspaceRole(user, effectiveWorkspaceId, ['owner', 'admin', 'editor']);
+      if (
+        ownerWorkspaceId &&
+        parsed.data.workspace_id &&
+        ownerWorkspaceId !== parsed.data.workspace_id
+      ) {
+        throw new BriefReadyError({
+          code: 'FORBIDDEN',
+          message: 'Brief does not belong to the requested workspace.',
+          status: 403,
+          retryable: false,
+        });
+      }
       actor = { id: user.id, name: user.displayName ?? user.email ?? user.id };
     }
 
-    const state = await getDecisionWorkflowService().applyRequirementOperations({
+    const state = await svc.applyRequirementOperations({
       briefId,
-      workspaceId,
+      workspaceId: effectiveWorkspaceId,
       brief: parsed.data.brief,
       projectName: parsed.data.project_name,
       operations: parsed.data.operations,
@@ -60,22 +82,15 @@ async function handleSave(
     return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json({ state }, { status: 200 }),
-      requestId
+      requestId,
+      rl.rateLimit.headers
     );
   } catch (error) {
-    const safeErr =
-      error instanceof BriefReadyError
-        ? error
-        : new BriefReadyError({
-            code: 'INTERNAL_ERROR',
-            message: 'Requirement operation failed unexpectedly.',
-            status: 500,
-            retryable: false,
-          });
-    return applyStandardSecurityAndTraceHeaders(
+    return buildApiErrorResponse(
       request,
-      NextResponse.json(buildErrorResponse(safeErr, requestId), { status: safeErr.status }),
-      requestId
+      requestId,
+      error,
+      'Requirement operation failed unexpectedly.'
     );
   }
 }

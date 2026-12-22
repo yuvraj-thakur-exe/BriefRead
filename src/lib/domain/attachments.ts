@@ -164,10 +164,20 @@ export interface PreparedAttachmentSummary {
   pageCount?: number;
 }
 
+function hasExecutableMagicBytes(buffer: Buffer): boolean {
+  if (buffer.length < 4) return false;
+  return (
+    (buffer[0] === 0x4d && buffer[1] === 0x5a) || // Windows PE EXE/DLL
+    (buffer[0] === 0x7f && buffer[1] === 0x45 && buffer[2] === 0x4c && buffer[3] === 0x46) || // ELF
+    (buffer[0] === 0xfe && buffer[1] === 0xed && buffer[2] === 0xfa && (buffer[3] === 0xce || buffer[3] === 0xcf)) // Mach-O
+  );
+}
+
 export interface PreparedRequestContent {
   combinedRequestText: string;
   mediaAttachments: MediaAttachment[];
   summaries: PreparedAttachmentSummary[];
+  truncated?: boolean;
 }
 
 /**
@@ -195,6 +205,9 @@ export async function prepareUploadedAttachments(
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (hasExecutableMagicBytes(buffer)) {
+      throw new Error(`Executable binary disguised as ${safeName} is not allowed.`);
+    }
 
     if (classified.category === 'text') {
       const text = buffer.toString('utf8').trim();
@@ -307,13 +320,17 @@ export async function prepareUploadedAttachments(
   }
 
   let combinedRequestText = sections.join('\n\n').trim();
+  let truncated = false;
   if (combinedRequestText.length > MAX_REQUEST_CHARS) {
-    combinedRequestText = combinedRequestText.slice(0, MAX_REQUEST_CHARS);
+    truncated = true;
+    const notice = '\n\n[Notice: Attached text exceeded 20,000 characters and was truncated. Split large files to review omitted pages.]';
+    combinedRequestText = `${combinedRequestText.slice(0, MAX_REQUEST_CHARS - notice.length)}${notice}`;
   }
 
   return {
     combinedRequestText,
     mediaAttachments,
     summaries,
+    truncated,
   };
 }

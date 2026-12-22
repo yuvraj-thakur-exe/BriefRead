@@ -4,7 +4,7 @@ import {
   BriefResponseSchema,
   ProjectTypeSchema,
 } from '@/lib/schemas/brief';
-import { ChangeOrderResponseSchema } from '@/lib/ai/change-order-service';
+import { ChangeOrderResponseSchema } from '@/lib/schemas/change-order';
 
 export const UUIDSchema = z.string().uuid();
 
@@ -226,7 +226,10 @@ export type UpdateChangeOrderStatusRequest = z.infer<typeof UpdateChangeOrderSta
 export const DecisionGateStageSchema = z.enum([
   'intake_gate',
   'extraction_verify',
+  'claim_entailment_audit',
   'change_order_gate',
+  'prompt_boundary_audit',
+  'universal_analysis_gate',
   'baseline_lock',
 ]);
 export type DecisionGateStage = z.infer<typeof DecisionGateStageSchema>;
@@ -248,6 +251,9 @@ export const DecisionGateEventDocumentSchema = z.object({
     .object({
       quote_total: z.number().int().min(0).optional(),
       quote_verified: z.number().int().min(0).optional(),
+      entailment_flagged: z.number().int().min(0).optional(),
+      input_tokens: z.number().int().min(0).optional(),
+      output_tokens: z.number().int().min(0).optional(),
       latency_ms: z.number().int().min(0).optional(),
     })
     .default({}),

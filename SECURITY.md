@@ -10,11 +10,12 @@ If you discover a security vulnerability in BriefReady (secret exposure, auth/RB
 
 ## Core Security Guarantees
 
-- **Server-only credentials:** AI provider keys, Supabase service-role keys, MongoDB URIs, and object-storage signing credentials never ship to client bundles or static `out/` exports.
-- **Automated scanning:** Run `npm run security:scan` before every commit/release to check tracked files and `out/` for secret patterns.
-- **Metadata-only structured logging:** `src/lib/logger.ts` recursively redacts API keys, tokens, passwords, and raw client request bodies.
-- **Untrusted input hardening:** Client briefs, uploaded documents, and external web research are quarantined as untrusted data; magic-byte validation blocks executables and unsafe SVGs on asset uploads.
-- **HTTP security headers:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, origin-locked CORS, bounded body caps, and distributed rate limiting (`429` + `Retry-After`).
+- **Server-only credentials & Encrypted Vault CMS:** AI provider keys, Supabase service-role keys, MongoDB URIs, `API_KEY_VAULT_SECRET`, and object-storage signing credentials never ship to client bundles or static `out/` exports. `/api/cms/keys*` is strictly fail-closed (verified owner Google ID token or constant-time `CMS_ADMIN_TOKEN`), encrypts stored keys with AES-256-GCM (`12`-byte IV, `16`-byte tag), blocks duplicates via server-keyed HMAC-SHA256, and serves `Cache-Control: no-store, private` + `X-Robots-Tag: noindex, nofollow`.
+- **Automated scanning & E2E smoke:** Run `npm run security:scan` before every commit/release to check tracked files and `out/` for secret patterns, and `npm run test:e2e` to verify live security headers, CSP Report-Only, zero console errors, and zero responsive overflow.
+- **Metadata-only structured logging:** `src/lib/logger.ts` recursively redacts API keys, tokens, MongoDB URIs, JWTs, `ciphertext`, `auth_tag`, passwords, and raw client request bodies (allowing only finite numeric `*_tokens` usage counts).
+- **Untrusted input & privacy hardening:** Client briefs, uploaded documents, and external web research are quarantined as untrusted data; magic-byte validation blocks disguised PE/ELF/Mach-O executables and unsafe SVGs; `DECISION_ALLOW_MULTIMODAL=false` keeps Preview media attachments off Decisions API by default; custom service categories cannot overwrite built-in definitions and are FIFO-capped (`50`).
+- **HTTP security headers & abuse controls:** `Strict-Transport-Security`, `Content-Security-Policy-Report-Only`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Permissions-Policy`, multi-origin allowlisted CORS, bounded body caps, durable `Idempotency-Key` conflict protection (`409`), and rate limiting on **37/37** API route handlers (`429` + `Retry-After`).
+- **Public health privacy:** `GET /api/health` exposes aggregate pool readiness (`healthy: boolean`) only — never key suffixes, slot fingerprints, or URIs.
 
 ## Secret Rotation Checklist (Pre-Release)
 

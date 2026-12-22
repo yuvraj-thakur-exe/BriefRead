@@ -41,7 +41,7 @@ const groups=[
   ['Review',[['overview','Brief overview','grid'],['evidence','Evidence','scan'],['decision','Decisions','gauge'],['questions','Client questions','chat'],['research','Web research','globe']]],
   ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file']]],
   ['Delivery',[['tasks','Task plan','list'],['dod','Definition of Done','check'],['changes','Change orders','compare'],['blueprint','IDE Blueprint','code'],['exports','Export center','download']]],
-  ['General',[['activity','Activity','activity'],['settings','Settings','settings'],['policies','Policies & terms','file'],['help','Documentation','help']]]
+  ['General',[['activity','Activity','activity'],['settings','Settings','settings'],['cms','API Keys CMS','shield'],['policies','Policies & terms','file'],['help','Documentation','help']]]
 ];
 const pages=Object.fromEntries(groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])));
 pages.studio='Brief studio';
@@ -50,7 +50,7 @@ Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up
 const legacyComposerPages=new Set(['playground','images','video','audio','teacher']);
 function resolvePage(page){return legacyComposerPages.has(page)?'new':pages[page]?page:'new';}
 const studioComposerPages=new Set(['new']);
-const independent=new Set([...studioComposerPages,'samples','saved','activity','settings','help','dashboard','plugins']);
+const independent=new Set([...studioComposerPages,'samples','saved','activity','settings','cms','help','dashboard','plugins']);
 const storageKey='briefread.studio.projects.v1';
 function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
 function writeLocal(key,value){localStorage.setItem(key,JSON.stringify(value));}
@@ -218,6 +218,7 @@ function view(){
   if(state.page==='policies')return policyView();
   if(state.page==='freelance')return freelanceView();
   if(state.page==='plugins')return clientPluginsView();
+  if(state.page==='cms')return cmsView();
   if(state.page==='dashboard'){
     const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
     const isOwner=gUser?.email?.toLowerCase()==='yuvrajlaptop2008@gmail.com';

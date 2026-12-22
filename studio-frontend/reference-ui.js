@@ -25,7 +25,7 @@ function renderStudioNav(){
   <nav class="nav-scroll" aria-label="Workspace navigation">
     <div class="nav-group"><div class="nav-label">WORKSPACE</div>${['new','saved','samples','dashboard'].map(item).join('')}</div>
     <div class="nav-group"><div class="nav-label">REVIEW</div>${['overview','evidence','decision','questions','research'].map(item).join('')}</div>
-    <div class="nav-group"><div class="nav-label">TOOLS</div>${['plugins','freelance'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">TOOLS</div>${['plugins','freelance','cms'].map(item).join('')}</div>
     <details class="delivery-nav" ${delivery.includes(state.page)?'open':''}><summary>${icon('layers',17)}<span>Delivery tools</span></summary>${delivery.map(item).join('')}</details>
   </nav>
   <div class="studio-sidebar-foot"><div class="utility-row">

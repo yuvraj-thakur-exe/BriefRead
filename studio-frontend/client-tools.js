@@ -153,7 +153,18 @@ function clientPluginsView() {
         <p class="muted" id="channelNote">${channelNote(type)}</p>
       </section>
     </div>
-    ${replyMatcherSection(c, qs)}`;
+    ${replyMatcherSection(c, qs)}
+    <section class="card panel stack" style="margin-top:16px">
+      <div class="row"><div class="grow"><h2>Import Message into Client Inbox Queue</h2><p class="muted">Queue a pasted client WhatsApp, Email, Instagram, or Telegram message so AI Chat can fetch it on request with your explicit permission. BriefReady never scrapes private accounts.</p></div>${tag('Permission-gated', false)}</div>
+      <form id="inboxEnqueueForm" class="stack">
+        <div class="row">
+          <label class="field grow">Channel<select name="channel"><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="instagram">Instagram</option><option value="telegram">Telegram</option><option value="manual_import">Other / Paste</option></select></label>
+          <label class="field grow">Sender name<input name="sender" required maxlength="100" placeholder="e.g. Client Name"></label>
+        </div>
+        <textarea name="text" rows="3" required maxlength="10000" placeholder="Paste the client's message or reply snippet…"></textarea>
+        <div class="row"><button type="submit" class="primary">Queue Client Message</button><button type="button" class="secondary" data-nav="permissions">Manage Permissions</button></div>
+      </form>
+    </section>`;
 }
 
 function replyMatcherSection(c, qs) {

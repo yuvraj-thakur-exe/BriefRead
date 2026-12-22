@@ -1,4 +1,88 @@
 /* Additive UI/UX polish for BriefRead Studio (faster, cleaner, sharper dark hierarchy). */
+/* Fixed preview iframe layout (no duplicate sidebar!), clean toolbar spacing & chat permission cards. */
+body.is-preview .sidebar,
+body.is-preview .scrim,
+body.is-preview .menu-toggle {
+  display: none !important;
+}
+body.is-preview .app {
+  display: block !important;
+  grid-template-columns: 1fr !important;
+}
+body.is-preview .main {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+}
+body.is-preview .content {
+  max-width: 100% !important;
+  padding: 18px 22px 32px !important;
+}
+.preview-subnav {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px 12px;
+  background: rgba(20, 25, 37, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.preview-subnav button {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #93a1b8;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.preview-subnav button:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+.preview-subnav button.active {
+  color: #ece8ff;
+  background: rgba(185, 169, 255, 0.16);
+  border-color: rgba(185, 169, 255, 0.38);
+}
+.split-header {
+  gap: 10px !important;
+  padding: 0 14px !important;
+  min-width: 0 !important;
+}
+.split-header-actions {
+  flex-shrink: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.chat-perm-card {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(185, 169, 255, 0.38);
+  background: rgba(185, 169, 255, 0.1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-perm-card button {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  cursor: pointer;
+}
+.chat-perm-card button.approve {
+  background: #6355c7;
+  border-color: #8778ea;
+}
 .split-toolbar {
   display: flex !important;
   flex-wrap: wrap !important;

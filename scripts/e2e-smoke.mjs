@@ -207,6 +207,7 @@ async function main() {
     routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance workspace', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#settings', 'https://briefread-api.vercel.app', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#permissions', 'Permissions & Consent', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#cms', 'API Keys CMS', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', viewports)));
 

@@ -3,6 +3,8 @@ import { POST as estimatePost } from '@/app/api/estimate/change-order/route';
 import { POST as boundariesPost } from '@/app/api/boundaries/route';
 import { POST as deliveryCheckPost } from '@/app/api/freelance/delivery-check/route';
 import { POST as validateContactPost } from '@/app/api/client-plugins/validate-contact/route';
+import { POST as chatCommandPost } from '@/app/api/chat/command/route';
+import { GET as inboxGet, POST as inboxPost, DELETE as inboxDelete } from '@/app/api/client-plugins/inbox/route';
 
 const sampleBrief = {
   schema_version: '1.0',
@@ -118,5 +120,70 @@ describe('Extra Studio Frontend Backends', () => {
     });
     const badRes = await validateContactPost(badReq);
     expect(badRes.status).toBe(400);
+  });
+
+  it('parses chat commands with permission gates and manages client inbox consent', async () => {
+    const blockedCmd = await chatCommandPost(
+      new Request('http://localhost/api/chat/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Fetch latest client message',
+          brief: sampleBrief,
+          permissions: { allow_plan_edit: true, require_approval: true, allow_client_fetch: false },
+        }),
+      })
+    );
+    const blockedJson = await blockedCmd.json();
+    expect(blockedCmd.status).toBe(200);
+    expect(blockedJson.requires_permission).toBe('allow_client_fetch');
+
+    const editCmd = await chatCommandPost(
+      new Request('http://localhost/api/chat/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Set budget to $4,500 and add exclusion: paid fonts',
+          brief: sampleBrief,
+          permissions: { allow_plan_edit: true, require_approval: true, allow_client_fetch: false },
+        }),
+      })
+    );
+    const editJson = await editCmd.json();
+    expect(editCmd.status).toBe(200);
+    expect(editJson.proposed_actions.length).toBeGreaterThanOrEqual(2);
+
+    await inboxDelete(new Request('http://localhost/api/client-plugins/inbox', { method: 'DELETE' }));
+    const denied = await inboxGet(new Request('http://localhost/api/client-plugins/inbox'));
+    expect(denied.status).toBe(403);
+
+    const enq = await inboxPost(
+      new Request('http://localhost/api/client-plugins/inbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'enqueue',
+          channel: 'whatsapp',
+          sender: 'Bakery Owner',
+          text: 'Budget range is $4,500 USD.',
+        }),
+      })
+    );
+    expect(enq.status).toBe(201);
+
+    const matched = await inboxPost(
+      new Request('http://localhost/api/client-plugins/inbox', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-BriefRead-Client-Permission': 'granted',
+        },
+        body: JSON.stringify({ mode: 'fetch_and_match', brief: sampleBrief }),
+      })
+    );
+    const matchedJson = await matched.json();
+    expect(matched.status).toBe(200);
+    expect(matchedJson.messages).toHaveLength(1);
+    expect(matchedJson.proposals.length).toBeGreaterThanOrEqual(1);
   });
 });

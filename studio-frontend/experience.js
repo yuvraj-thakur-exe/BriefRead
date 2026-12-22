@@ -184,6 +184,7 @@ function studioShell(){
             <button data-xaction="ask" data-query="What is excluded?">Exclusions</button>
             <button data-xaction="ask" data-query="Show risks">Risks</button>
             <button data-xaction="ask" data-query="Option A vs B">Option A/B</button>
+            <button data-xaction="ask" data-query="Fetch client messages">Fetch Client</button>
           </div>
           <form id="splitForm">
             <textarea id="splitInput" aria-label="Message brief assistant" placeholder="Ask a question or add a client request…" maxlength="20000" rows="2"></textarea>
@@ -256,7 +257,15 @@ function sendStudioSnapshot(){
 }
 function paintStudioMessages(){
   const log=$('splitMessages');if(!log)return;
-  log.innerHTML=studioMessages.map(m=>`<div class="split-message ${m.role}"><small>${m.role==='user'?'You':'Brief assistant'}</small><p>${esc(m.text)}</p></div>`).join('');
+  log.innerHTML=studioMessages.map(m=>{
+    let extra='';
+    if(m.actionId){
+      extra=`<div class="chat-perm-card"><button type="button" class="approve" data-chat-approve="${esc(m.actionId)}">Approve & Apply</button><button type="button" data-chat-reject="${esc(m.actionId)}">Reject</button></div>`;
+    }else if(m.permPrompt==='allow_client_fetch'){
+      extra='<div class="chat-perm-card"><button type="button" class="approve" data-chat-grant-inbox="1">Allow & Fetch Inbox</button><button type="button" data-chat-deny-inbox="1">Deny</button></div>';
+    }
+    return `<div class="split-message ${m.role}"><small>${m.role==='user'?'You':'Brief assistant'}</small><p style="white-space:pre-wrap">${esc(m.text)}</p>${extra}</div>`;
+  }).join('');
   log.scrollTop=log.scrollHeight;
 }
 function paintStudioWait(){
@@ -367,6 +376,29 @@ function sendStudioMessage(text){
   text=text.trim();if(!text)return;
   const q=text.toLowerCase();
   const currentBrief=state.brief&&(!state.text.trim()||!state.brief.original_request||state.brief.original_request.trim().startsWith(state.text.trim()))?state.brief:null;
+  if(window.briefreadChatAgent){
+    studioMessages.push({role:'user',text});paintStudioMessages();
+    void window.briefreadChatAgent.handleChatMessage(text).then(handled=>{
+      if(handled)return;
+      const answer=briefChatAnswer(text,currentBrief);
+      if(answer){studioMessages.push({role:'assistant',text:answer});paintStudioMessages();return;}
+      if(q.endsWith('?')&&!/^open /.test(q)){
+        studioMessages.push({role:'assistant',text:'I can edit your brief/plan (e.g. "Set budget to $4,500", "Add exclusion: paid fonts", "Switch to Option A"), fetch imported client messages, or answer questions about the brief.'});
+        paintStudioMessages();return;
+      }
+      const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['permissions','permissions'],['cms','cms'],['export','exports']];
+      const command=commands.find(([phrase])=>q===phrase||q==='open '+phrase);
+      if(command){
+        if(command[1]==='sample'){waitingForReview=false;paintStudioWait();sendToStudio('sample');}
+        else showStudioPage(command[1]);
+        studioMessages.push({role:'assistant',text:'Opening '+command[0]+' in the preview.'});
+        paintStudioMessages();
+      }else{
+        state.text=text;state.files=[];startStudioAnalysis();
+      }
+    });
+    return;
+  }
   const answer=briefChatAnswer(text,currentBrief);
   if(answer){
     studioMessages.push({role:'user',text},{role:'assistant',text:answer});paintStudioMessages();return;
@@ -451,6 +483,20 @@ document.addEventListener('change',async e=>{
 });
 if(embeddedPreview){
   document.body.classList.add('is-preview');
+  const mountPreviewSubnav=()=>{
+    const bar=document.querySelector('.topbar');
+    if(!bar||document.querySelector('.preview-subnav'))return;
+    const nav=document.createElement('nav');
+    nav.className='preview-subnav';
+    nav.setAttribute('aria-label','Preview pages');
+    const items=[['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],['questions','Questions'],['tasks','Task Plan'],['dod','DoD'],['changes','Changes'],['blueprint','Blueprint'],['exports','Exports'],['plugins','Plugins'],['freelance','Freelance'],['permissions','Permissions'],['cms','CMS'],['settings','Settings']];
+    nav.innerHTML=items.map(([id,label])=>`<button type="button" data-nav="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('');
+    bar.insertAdjacentElement('afterend',nav);
+  };
+  setTimeout(mountPreviewSubnav,0);
+  window.addEventListener('hashchange',()=>{
+    document.querySelectorAll('.preview-subnav button').forEach(b=>b.classList.toggle('active',b.dataset.nav===state.page));
+  });
   window.addEventListener('message',e=>{
     if(e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='briefread-studio-command')return;
     const {action,value}=e.data;

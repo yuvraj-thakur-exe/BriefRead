@@ -129,22 +129,22 @@ function cmsInfraPanel() {
 function cmsView() {
   const user = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
   if (!user) {
-    return heading('API Keys CMS', 'Owner-locked encrypted API key rotation & operations dashboard.') + `
+    return heading('Owner Vault', 'Owner-locked encrypted API key rotation & operations console.') + `
       <section class="card panel stack" style="max-width:560px">
         <h2>Restricted Owner Gateway</h2>
-        <p class="muted">Sign in with the authorized owner Google account (<code>${esc(CMS_OWNER_EMAIL)}</code>) to manage Decision API (3 slots) and LLM (5 slots) key pools.</p>
+        <p class="muted">Sign in with the authorized owner Google account to manage encrypted Decision API and LLM rotation pools.</p>
         <div class="row">
           <button type="button" class="primary" data-setup-action="google-signin">Continue with Google</button>
-          <a class="secondary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 14px">Open Full /cms Vault</a>
+          <a class="secondary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 14px">Open Full Vault</a>
         </div>
       </section>`;
   }
 
   if (!isCmsOwnerLocal()) {
-    return heading('API Keys CMS', '403 · Restricted owner access.') + `
+    return heading('Owner Vault', '403 · Restricted owner access.') + `
       <section class="card panel stack" style="max-width:560px">
         <h2>Unauthorized Google Account</h2>
-        <p class="muted">Signed in as <strong>${esc(user.email)}</strong>. Access to the encrypted API Key Vault CMS is locked server-side to the authorized owner account only.</p>
+        <p class="muted">Signed in as <strong>${esc(user.email)}</strong>. Access to the encrypted Owner Vault is locked server-side to the authorized owner account only.</p>
         <div class="row"><button type="button" class="secondary" data-setup-action="signout">Switch account</button></div>
       </section>`;
   }
@@ -160,8 +160,8 @@ function cmsView() {
   const totalReqs = pools.reduce((acc, p) => acc + (p.total_requests || 0), 0);
   const total429 = pools.reduce((acc, p) => acc + (p.total_rate_limit_hits || 0), 0);
 
-  return heading('API Keys & Ops CMS', 'Manage encrypted 3-Decision & 5-LLM rotation pools, probe live health, and inspect rotation events.',
-    '<div class="row"><button type="button" class="secondary" data-cms-action="refresh">Refresh</button><a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 14px">Full Standalone /cms</a></div>') + `
+  return heading('Owner Vault', 'Manage encrypted 3-Decision & 5-LLM rotation pools, probe live health, and inspect rotation events.',
+    '<div class="row"><button type="button" class="secondary" data-cms-action="refresh">Refresh</button><a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 14px">Standalone Vault</a></div>') + `
     ${cmsState.notice ? `<div class="notice" style="margin-bottom:14px">${esc(cmsState.notice)}</div>` : ''}
     ${cmsState.error ? `<div class="notice error" style="margin-bottom:14px">${esc(cmsState.error)}</div>` : ''}
     ${cmsState.loading && !d ? '<div class="card panel"><p class="muted">Loading encrypted CMS dashboard from Vercel API…</p></div>' : ''}

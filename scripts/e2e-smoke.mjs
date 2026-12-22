@@ -97,6 +97,7 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
         title: document.title,
         textLen: (document.body?.innerText || '').trim().length,
         hasSnippet: (document.body?.innerText || '').toLowerCase().includes(${JSON.stringify(expectedSnippet.toLowerCase())}),
+        hasPublicCmsLabel: (document.body?.innerText || '').toLowerCase().includes('api keys cms'),
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
         hasEmoji: /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/u.test(document.body?.innerText || ''),
@@ -125,6 +126,7 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       scrollWidth: data.scrollWidth,
       clientWidth: data.clientWidth,
       hasEmoji: Boolean(data.hasEmoji),
+      hasPublicCmsLabel: Boolean(data.hasPublicCmsLabel),
       consoleErrors,
       exceptions,
       bodySample: data.bodySample,
@@ -208,7 +210,8 @@ async function main() {
     routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#settings', 'https://briefread-api.vercel.app', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#permissions', 'Permissions & Consent', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/#cms', 'API Keys CMS', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#cms', 'Owner Vault', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', viewports)));
 
     for (const rc of routeChecks) {
@@ -217,7 +220,10 @@ async function main() {
           `Route ${rc.route} @ ${rc.viewport} failed: snippet=${rc.hasSnippet} overflow=${rc.overflow}(${rc.scrollWidth}/${rc.clientWidth}) errors=${rc.consoleErrors.length} exceptions=${rc.exceptions.length}`
         );
       }
-      if (rc.route === '/cms' && rc.hasEmoji) {
+      if (rc.hasPublicCmsLabel) {
+        failures.push(`Route ${rc.route} @ ${rc.viewport} leaked public "API Keys CMS" label`);
+      }
+      if ((rc.route === '/cms' || rc.route === '/#studio') && rc.hasEmoji) {
         failures.push(`Route ${rc.route} @ ${rc.viewport} rendered emoji characters`);
       }
     }

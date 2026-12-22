@@ -42,3 +42,10 @@
 1. Sign in to the installed `mongodb-atlas` and `supabase` plugins to run SQL `001`–`008` and `npx tsx scripts/mongo/indexes.ts`, then add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MONGODB_URI`, optional `UPSTASH_REDIS_REST_*`, and storage credentials (`R2_*`/`S3_*`/`FIREBASE_STORAGE_BUCKET`) to Vercel Production + `.env.local` (note: `API_KEY_VAULT_SECRET`, `CMS_OWNER_EMAIL`, `NEXT_PUBLIC_CMS_OWNER_EMAIL`, `DECISION_ALLOW_MULTIMODAL`, and `MONGODB_DB_NAME` are already configured and deployed live on Vercel + mirrored in `.env.local`).
 2. Rotate the previously chat-shared Gemini and OpenRouter keys in Google AI Studio / OpenRouter, then load your 3 Decision + 5 LLM keys directly in `https://briefready-unitycodes.web.app/cms` (authenticated as `yuvrajlaptop2008@gmail.com`).
 3. After DB/Redis env vars are added, run one `vercel --prod --yes` redeploy, test `GET https://briefread-api.vercel.app/api/health?deep=1`, and re-run `npm run test:e2e`.
+
+## Latest Milestone (2026-12-23 — Split Studio Polish & Auto-Detected Owner Vault)
+
+- Replaced static 4-step waiting screen with the dark charcoal 3-card interactive Tips Carousel (`studio-frontend/experience.js`, `polish-v2.css`), plus word-by-word streaming replies, real elapsed timing metadata (`Smart Router · <Tier> · Ran for Xs`), thumbs-up/down SVG feedback, and prompt-aware dynamic checklists.
+- Removed public `"API Keys CMS"` nav/command/subnav labels; owner (`yuvrajlaptop2008@gmail.com`) is silently auto-detected after Google Sign-In to reveal a subtle `Vault` shield button (`#cms` / `/cms`).
+- Added SHA-256 CSS bundle cache-busting (`scripts/build-firebase-static.mjs`), `max-age=0, must-revalidate` on `/` and `/index.html` (`firebase.json`), cache-busted preview iframe (`?preview=1&v=3#new`), `.split-wait[hidden] { display: none !important; }`, and `resize: none` on `#splitInput`.
+- Verified live: `npm run test:e2e` (`18/18` pass, `failures: []`, `0` emoji/CMS leaks on `/#studio`) + live Chrome visual QA (`0` console errors/CSP issues, `55/55` network `200`/`204`/`206`, single-pane Brief overview iframe working).

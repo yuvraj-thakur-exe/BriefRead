@@ -21,11 +21,12 @@ function renderStudioNav(){
   const lookup=Object.fromEntries(groups.flatMap(([,items])=>items.map(item=>[item[0],item])));
   const item=id=>{const [,name,ic]=lookup[id];return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
   const delivery=['tasks','dod','changes','blueprint','exports'];
+  const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
   $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefRead Studio home"><img src="mark.svg" alt=""><strong>BriefRead Studio</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
   <nav class="nav-scroll" aria-label="Workspace navigation">
     <div class="nav-group"><div class="nav-label">WORKSPACE</div>${['new','saved','samples','dashboard'].map(item).join('')}</div>
     <div class="nav-group"><div class="nav-label">REVIEW</div>${['overview','evidence','decision','questions','research'].map(item).join('')}</div>
-    <div class="nav-group"><div class="nav-label">TOOLS</div>${['plugins','freelance','permissions','cms'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">TOOLS</div>${['plugins','freelance','permissions'].map(item).join('')}</div>
     <details class="delivery-nav" ${delivery.includes(state.page)?'open':''}><summary>${icon('layers',17)}<span>Delivery tools</span></summary>${delivery.map(item).join('')}</details>
   </nav>
   <div class="studio-sidebar-foot"><div class="utility-row">
@@ -34,6 +35,7 @@ function renderStudioNav(){
     <button id="searchTrigger" title="Search workspace (Ctrl K)" aria-label="Search workspace">${icon('search',17)}</button>
     <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
     <button data-nav="policies" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</button>
+    ${isOwner?`<button data-nav="cms" title="Owner Vault" aria-label="Owner Vault">${icon('shield',17)}</button>`:''}
   </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span></button></div>`;
   $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
   $('searchTrigger').onclick=openCommand;

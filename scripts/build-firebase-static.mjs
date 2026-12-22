@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -200,9 +201,11 @@ try {
             bundledCssParts.push(minified);
           }
         }
+        const bundleBody = bundledCssParts.join('\n');
+        const bundleHash = crypto.createHash('sha256').update(bundleBody).digest('hex').slice(0, 8);
         fs.writeFileSync(
           path.join(outDir, 'studio-bundle.min.css'),
-          bundledCssParts.join('\n'),
+          bundleBody,
           'utf8'
         );
         html = html.replace(
@@ -211,7 +214,7 @@ try {
         );
         html = html.replace(
           '</head>',
-          '  <link rel="stylesheet" href="studio-bundle.min.css?v=20261223-p2">\n</head>'
+          `  <link rel="stylesheet" href="studio-bundle.min.css?v=${bundleHash}">\n</head>`
         );
         fs.writeFileSync(indexHtmlPath, html, 'utf8');
         console.log(`Bundled ${cssMatches.length} CSS files into single out/studio-bundle.min.css.`);

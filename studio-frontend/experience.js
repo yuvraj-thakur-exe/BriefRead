@@ -2,13 +2,195 @@
 const embeddedPreview=new URLSearchParams(location.search).has('preview');
 let studioMounted=false,waitingForReview=true,studioProcessing=false,studioResultReady=false,processingRun=0,processingIndex=0;
 let landingObserver=null,landingScrollHandler=null;
+let tipIndex=0,tipTimer=null,tipPaused=false,msgSeq=0;
 const studioMessages=[];
-const processingSteps=[
-  ['Read request','Collect the client’s source text'],
-  ['Find evidence','Identify candidate requirements'],
-  ['Check decisions','Flag missing details and questions'],
-  ['Prepare brief','Arrange the review workspace']
+const STUDIO_SVGS={
+  spark:'<svg class="studio-svg-spark" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="brSparkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs><path fill="url(#brSparkG)" d="M12 2c1.1 5.2 3.4 7.5 8.6 8.6-5.2 1.1-7.5 3.4-8.6 8.6-1.1-5.2-3.4-7.5-8.6-8.6C8.6 9.5 10.9 7.2 12 2z"/></svg>',
+  arrowLeft:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6"/></svg>',
+  arrowRight:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>',
+  arrowUp:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>',
+  check:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
+  eye:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/></svg>',
+  maximize:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>',
+  thumbUp:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>',
+  thumbDown:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V3M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>'
+};
+const studioTips=[
+  {
+    id:'evidence',
+    title:'Zero-assumption evidence',
+    desc:'Every confirmed requirement links to an exact verbatim quote from the client request so nothing is invented.',
+    tone:'violet',
+    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG1" x1="8" y1="8" x2="48" y2="48"><stop stop-color="#60a5fa"/><stop offset="52%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs><path d="M28 6c2.6 12.2 7.8 17.4 20 20-12.2 2.6-17.4 7.8-20 20-2.6-12.2-7.8-17.4-20-20 12.2-2.6 17.4-7.8 20-20Z" fill="url(#tipG1)" opacity=".92"/><circle cx="42" cy="14" r="3" fill="#facc15" opacity=".9"/></svg>'
+  },
+  {
+    id:'router',
+    title:'Adaptive Smart Router',
+    desc:'Edits run locally with zero AI calls, triage uses the Decision Model only, and complex briefs run dual-model.',
+    tone:'emerald',
+    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG2" x1="6" y1="10" x2="50" y2="46"><stop stop-color="#34d399"/><stop offset="55%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><path d="M10 28h12l6-14 8 28 6-14h4" stroke="url(#tipG2)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="28" r="3.5" fill="#34d399"/><circle cx="46" cy="28" r="3.5" fill="#818cf8"/></svg>'
+  },
+  {
+    id:'decision',
+    title:'Decision Gate v2.0',
+    desc:'Probability signals flag vague wording, unstated budgets, missing deadlines, and prompt-injection risks early.',
+    tone:'amber',
+    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG3" x1="10" y1="42" x2="46" y2="12"><stop stop-color="#f59e0b"/><stop offset="55%" stop-color="#34d399"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient></defs><path d="M12 38a16 16 0 1 1 32 0" stroke="url(#tipG3)" stroke-width="4" stroke-linecap="round"/><path d="M28 36 39 20" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/><circle cx="28" cy="36" r="4" fill="#60a5fa"/></svg>'
+  },
+  {
+    id:'options',
+    title:'Option A vs Option B',
+    desc:'Compare a lean first release against full scope in Task Plan with phased tasks and acceptance checks.',
+    tone:'cyan',
+    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG4" x1="10" y1="10" x2="46" y2="46"><stop stop-color="#38bdf8"/><stop offset="60%" stop-color="#818cf8"/><stop offset="100%" stop-color="#c084fc"/></linearGradient></defs><rect x="10" y="12" width="16" height="32" rx="4" stroke="url(#tipG4)" stroke-width="3"/><rect x="30" y="12" width="16" height="20" rx="4" stroke="#94a3b8" stroke-width="2.5" opacity=".75"/><path d="M15 21h6M15 28h6M35 21h6" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/></svg>'
+  },
+  {
+    id:'inbox',
+    title:'Permission-gated replies',
+    desc:'Queue WhatsApp or email replies in Client Plugins and verify each answer against exact quotes before applying.',
+    tone:'rose',
+    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG5" x1="10" y1="8" x2="46" y2="48"><stop stop-color="#fb7185"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient></defs><rect x="11" y="13" width="34" height="25" rx="6" stroke="url(#tipG5)" stroke-width="3.2"/><path d="M17 22h22M17 29h13" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/><path d="m20 38-7 6v-6" fill="#1b1b1d" stroke="url(#tipG5)" stroke-width="3" stroke-linejoin="round"/></svg>'
+  },
+  {
+    id:'blueprint',
+    title:'17-file IDE Blueprint',
+    desc:'Export PRD, TRD, Architecture, Database, Security, API docs, and AI README straight into your coding editor.',
+    tone:'blue',
+    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG6" x1="8" y1="12" x2="48" y2="44"><stop stop-color="#60a5fa"/><stop offset="50%" stop-color="#34d399"/><stop offset="100%" stop-color="#facc15"/></linearGradient></defs><rect x="12" y="12" width="32" height="32" rx="6" transform="rotate(-6 28 28)" stroke="url(#tipG6)" stroke-width="3"/><path d="m23 24-5 4 5 4m10-8 5 4-5 4m-3-10-4 12" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  }
 ];
+function buildDynamicChecklist(rawText,files=[],routeTier='auto'){
+  const text=String(rawText||'').trim();
+  const lower=text.toLowerCase();
+  const wordCount=text?text.split(/\s+/).length:0;
+  if(!files.length&&/^(hi|hello|hey|yo|sup|help|what can you do)[!.?\s]*$/i.test(text)){
+    return [];
+  }
+  if(routeTier==='deterministic'){
+    return [];
+  }
+  if(routeTier==='decision_only'){
+    return [
+      {label:'Score clarity & vague phrasing',detail:'Measuring scope certainty on your prompt',status:'pending'},
+      {label:'Check Decision Gate v2.0 signals',detail:/injection|ignore previous|system prompt/i.test(lower)?'Evaluating prompt-injection safety & gaps':'Checking budget, deadline & deliverables',status:'pending'}
+    ];
+  }
+  const steps=[];
+  if(files.length){
+    const names=files.slice(0,2).map(f=>f.name).join(', ')+(files.length>2?` +${files.length-2}`:'');
+    steps.push({label:`Read attached source (${names})`,detail:`Extracting requirements from ${files.length} file${files.length===1?'':'s'}`,status:'pending'});
+  }else if(wordCount<=20){
+    steps.push({label:'Capture compact client request',detail:`${wordCount} word(s) received · checking intent`,status:'pending'});
+  }else{
+    steps.push({label:'Parse client request text',detail:`Scanning ${wordCount} words for deliverables & constraints`,status:'pending'});
+  }
+  const domains=[];
+  if(/\b(video|reel|reels|promo|promotional|youtube|edit|footage|cinematic|cafe|trailer)\b/.test(lower))domains.push('video versions & footage');
+  if(/\b(website|web app|landing|store|e-commerce|ecommerce|shopify|menu|bakery|clothing|portfolio)\b/.test(lower))domains.push('pages, flows & responsive needs');
+  if(/\b(mobile|app|ios|android|hostel|student|admin panel|dashboard|login)\b/.test(lower))domains.push('core app flows vs deferred items');
+  if(/\b(logo|brand|branding|design|figma|thumbnail|poster|ui|ux)\b/.test(lower))domains.push('visual direction & assets');
+  steps.push({
+    label:domains.length?`Identify ${domains[0]}`:'Extract candidate requirements',
+    detail:domains.length>1?`Also checking ${domains.slice(1).join(' and ')}`:'Preserving exact source quotes for verification',
+    status:'pending'
+  });
+  const vagueHits=(lower.match(/\b(soon|asap|urgent|urgently|modern|premium|clean|simple|professional|engaging|fast|quickly|cheap|few|some|maybe|later)\b/g)||[])
+    .filter((v,i,a)=>a.indexOf(v)===i).slice(0,3);
+  if(routeTier!=='llm_only'){
+    steps.push({
+      label:vagueHits.length?`Flag unclear terms (${vagueHits.join(', ')})`:'Run Decision Gate v2.0 checks',
+      detail:/budget|price|cost|usd|\$|rs|inr/.test(lower)?'Verifying budget, deadline & scope risks':'Checking missing budget, deadline & audience',
+      status:'pending'
+    });
+  }
+  steps.push({
+    label:/\b(plan|mvp|phase|deadline|launch|urgent\w*|asap)\b/.test(lower)?'Build review draft & open questions':'Verify quotes & prepare review workspace',
+    detail:'Attaching source-linked evidence to preview',
+    status:'pending'
+  });
+  return steps;
+}
+function formatElapsed(ms){
+  const sec=Math.max(0.1,(ms||100)/1000);
+  return sec<1?`${sec.toFixed(1)}s`:`${Math.round(sec)}s`;
+}
+function tierLabel(route){
+  if(route==='deterministic')return 'Local Rules · 0 AI calls';
+  if(route==='decision_only')return 'Decision Model Only';
+  if(route==='llm_only')return 'LLM Fast Path';
+  if(route==='decision_then_llm')return 'Decision + LLM';
+  return 'Smart Router';
+}
+function stopTipTimer(){
+  if(tipTimer){clearInterval(tipTimer);tipTimer=null;}
+}
+function startTipTimer(){
+  stopTipTimer();
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('reduce-motion');
+  if(reduce)return;
+  tipTimer=setInterval(()=>{
+    if(!studioMounted||!waitingForReview||tipPaused)return;
+    tipIndex=(tipIndex+1)%studioTips.length;
+    paintStudioWait();
+  },4800);
+}
+function stepStudioTip(delta){
+  tipIndex=(tipIndex+delta+studioTips.length)%studioTips.length;
+  paintStudioWait();
+}
+function reduceMotionOn(){
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('reduce-motion');
+}
+function pushAssistantReply(text,opts={}){
+  const msg={
+    id:'m'+(++msgSeq),
+    role:'assistant',
+    text:opts.stream===false||reduceMotionOn()?text:'',
+    fullText:text,
+    meta:opts.meta||'',
+    checklist:opts.checklist||null,
+    actionId:opts.actionId||null,
+    permPrompt:opts.permPrompt||null,
+    streaming:opts.stream!==false&&!reduceMotionOn(),
+    feedback:null
+  };
+  studioMessages.push(msg);
+  paintStudioMessages();
+  if(msg.streaming)streamMessageText(msg,text);
+  return msg;
+}
+function streamMessageText(msg,fullText){
+  const target=String(fullText||'');
+  msg.fullText=target;
+  if(reduceMotionOn()||!target){
+    msg.text=target;msg.streaming=false;paintStudioMessages();return;
+  }
+  const tokens=target.split(/(\s+)/);
+  let i=0;
+  msg.streaming=true;
+  msg.text='';
+  clearInterval(msg._streamTimer);
+  const step=Math.max(1,Math.ceil(tokens.length/42));
+  msg._streamTimer=setInterval(()=>{
+    if(!studioMounted){clearInterval(msg._streamTimer);return;}
+    i=Math.min(tokens.length,i+step);
+    msg.text=tokens.slice(0,i).join('');
+    const node=document.querySelector(`[data-msg-id="${msg.id}"] .chat-body`);
+    const log=$('splitMessages');
+    if(node){
+      node.textContent=msg.text;
+      if(i<tokens.length)node.insertAdjacentHTML('beforeend','<span class="chat-caret" aria-hidden="true"></span>');
+      if(log)log.scrollTop=log.scrollHeight;
+    }else{
+      paintStudioMessages();
+    }
+    if(i>=tokens.length){
+      clearInterval(msg._streamTimer);
+      msg.streaming=false;
+      paintStudioMessages();
+    }
+  },28);
+}
 const landingUseCases=[
   {name:'Websites',title:'Scope a website project',text:'Capture pages, features, content responsibilities and launch expectations in one brief.',output:'Example output · Product browsing, contact flow and mobile requirements'},
   {name:'Campaigns',title:'Prepare a campaign brief',text:'Clarify the audience, creative assets, formats and delivery dates before production begins.',output:'Example output · Video versions, source footage and delivery questions'},
@@ -168,13 +350,13 @@ function startLandingMotion(){
 function studioShell(){
   return `<div class="split-studio">
     <header class="split-header">
-      <button class="split-back" data-xnav="welcome">← Back to start</button>
+      <button class="split-back" data-xnav="welcome">${STUDIO_SVGS.arrowLeft} Back to start</button>
       <strong>BriefRead Studio</strong>
       <div class="split-header-actions"><button data-xaction="remix">Remix</button><button data-xaction="share">Share</button><button data-xaction="export">Export</button><button data-xaction="settings" aria-label="Settings">${icon('settings',16)}</button></div>
     </header>
     <div class="split-layout">
       <aside class="split-chat" aria-label="Brief chat">
-        <div class="split-chat-head"><span class="split-spark">✦</span><strong>Brief assistant</strong><button data-xaction="clear" aria-label="Clear chat" title="Clear chat">${icon('plus',16)}</button></div>
+        <div class="split-chat-head">${STUDIO_SVGS.spark}<strong>Brief assistant</strong><button data-xaction="clear" aria-label="Clear chat" title="Clear chat">${icon('plus',16)}</button></div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
           <div class="split-suggestions" aria-label="Suggested questions">
@@ -187,15 +369,15 @@ function studioShell(){
             <button data-xaction="ask" data-query="Fetch client messages">Fetch Client</button>
           </div>
           <form id="splitForm">
-            <textarea id="splitInput" aria-label="Message brief assistant" placeholder="Ask a question or add a client request…" maxlength="20000" rows="2"></textarea>
-            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span>Brief tools</span><button class="split-send" type="submit" aria-label="Send message">↑</button></div>
+            <textarea id="splitInput" aria-label="Message brief assistant" placeholder="Ask a question, edit scope, or paste a client request..." maxlength="20000" rows="2"></textarea>
+            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span>Adaptive AI</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
           </form>
         </div>
       </aside>
       <section class="split-preview" aria-label="Workspace preview">
         <div class="split-toolbar" style="flex-wrap:wrap;gap:8px">
           <div class="split-tabs" style="flex-wrap:wrap;gap:4px">
-            <button class="selected" data-xaction="preview">◉ Preview</button>
+            <button class="selected" data-xaction="preview">${STUDIO_SVGS.eye} Preview</button>
             <button type="button" class="split-quick-btn" data-xaction="copyPrompt">Copy Prompt</button>
             <button type="button" class="split-quick-btn" data-xaction="copyQuestionnaire">Copy Questionnaire</button>
             <button type="button" class="split-quick-btn" data-xaction="copyReadme">Copy AI README</button>
@@ -205,7 +387,7 @@ function studioShell(){
             <button data-xaction="saved" aria-label="My briefs" title="My briefs">${icon('folder',16)}</button>
             <button data-xaction="blueprint" aria-label="IDE Blueprint" title="IDE Blueprint">${icon('code',16)}</button>
           </div>
-          <div class="split-address"><button data-xaction="device" aria-label="Toggle preview size" title="Toggle preview size">${icon('phone',15)}</button><span id="splitPath">/</span><button data-xaction="refresh" aria-label="Reload preview" title="Reload preview">${icon('activity',15)}</button><button data-xaction="fullscreen" aria-label="Fullscreen preview" title="Fullscreen preview">⛶</button></div>
+          <div class="split-address"><button data-xaction="device" aria-label="Toggle preview size" title="Toggle preview size">${icon('phone',15)}</button><span id="splitPath">/</span><button data-xaction="refresh" aria-label="Reload preview" title="Reload preview">${icon('activity',15)}</button><button data-xaction="fullscreen" aria-label="Fullscreen preview" title="Fullscreen preview">${STUDIO_SVGS.maximize}</button></div>
           <button class="split-edit" data-xaction="edit">${icon('file',15)} Edit</button>
         </div>
         <div class="split-stage" id="splitStage">
@@ -236,16 +418,25 @@ function syncExperience(page){
   document.body.classList.toggle('studio-open',active||landing||setup);
   document.querySelector('.app').inert=active||landing||setup;
   stopLandingMotion();
-  if(setup){if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;root.innerHTML=entryScreen(page);root.scrollTop=0;return;}
-  if(landing){studioMounted=false;root.innerHTML=landingScreen();root.scrollTop=0;startLandingMotion();return;}
-  if(!active){if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;return;}
+  if(setup){stopTipTimer();if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;root.innerHTML=entryScreen(page);root.scrollTop=0;return;}
+  if(landing){stopTipTimer();studioMounted=false;root.innerHTML=landingScreen();root.scrollTop=0;startLandingMotion();return;}
+  if(!active){stopTipTimer();if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;return;}
   if(studioMounted)return;
   studioMounted=true;root.innerHTML=studioShell();
   const frame=$('splitFrame');
   frame.onload=()=>sendToStudio('hydrate',{brief:state.brief,text:state.text,context:state.context,files:state.files,demo:state.demo,page:studioResultReady?'overview':null});
-  frame.src='?preview=1#new';
-  if(!studioMessages.length)studioMessages.push({role:'assistant',text:'Welcome to BriefRead Studio. Enter a client request or open a workspace tool.'});
-  paintStudioMessages();paintStudioWait();
+  frame.src='?preview=1&v=3#new';
+  if(!studioMessages.length){
+    studioMessages.push({
+      id:'m'+(++msgSeq),
+      role:'assistant',
+      meta:'BriefRead Studio · Ready',
+      text:'Hi! Paste a client request, ask about an active brief, or request scope edits.',
+      streaming:false,
+      feedback:null
+    });
+  }
+  paintStudioMessages();paintStudioWait();startTipTimer();
 }
 let previewReady=false;
 function sendToStudio(action,value){
@@ -257,31 +448,63 @@ function sendStudioSnapshot(){
 }
 function paintStudioMessages(){
   const log=$('splitMessages');if(!log)return;
-  log.innerHTML=studioMessages.map(m=>{
+  log.innerHTML=studioMessages.map((m,idx)=>{
+    const mid=m.id||('legacy-'+idx);
+    if(!m.id)m.id=mid;
+    if(m.role==='user'){
+      return `<div class="split-message user" data-msg-id="${esc(mid)}"><p>${esc(m.text)}</p></div>`;
+    }
+    let checklistHtml='';
+    if(Array.isArray(m.checklist)&&m.checklist.length){
+      const doneCount=m.checklist.filter(s=>s.status==='done').length;
+      const allDone=doneCount===m.checklist.length;
+      checklistHtml=`<div class="chat-checklist" aria-label="Task checklist">
+        <div class="chat-checklist-head"><span>${allDone?'Completed checklist':'Working checklist'}</span><small>${doneCount}/${m.checklist.length}</small></div>
+        ${m.checklist.map((step,si)=>{
+          const mark=step.status==='done'?STUDIO_SVGS.check:step.status==='running'?'<span class="chat-spinner" aria-hidden="true"></span>':`<span>${si+1}</span>`;
+          return `<div class="chat-step ${esc(step.status||'pending')}"><span class="chat-step-mark">${mark}</span><div class="chat-step-copy"><strong>${esc(step.label)}</strong>${step.detail?`<small>${esc(step.detail)}</small>`:''}</div></div>`;
+        }).join('')}
+      </div>`;
+    }
     let extra='';
     if(m.actionId){
       extra=`<div class="chat-perm-card"><button type="button" class="approve" data-chat-approve="${esc(m.actionId)}">Approve & Apply</button><button type="button" data-chat-reject="${esc(m.actionId)}">Reject</button></div>`;
     }else if(m.permPrompt==='allow_client_fetch'){
       extra='<div class="chat-perm-card"><button type="button" class="approve" data-chat-grant-inbox="1">Allow & Fetch Inbox</button><button type="button" data-chat-deny-inbox="1">Deny</button></div>';
     }
-    return `<div class="split-message ${m.role}"><small>${m.role==='user'?'You':'Brief assistant'}</small><p style="white-space:pre-wrap">${esc(m.text)}</p>${extra}</div>`;
+    const metaHtml=m.meta?`<div class="chat-meta">${esc(m.meta)}</div>`:'';
+    const bodyHtml=m.text||m.streaming?`<p class="chat-body">${esc(m.text)}${m.streaming?'<span class="chat-caret" aria-hidden="true"></span>':''}</p>`:'';
+    const feedbackHtml=!m.streaming&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
+    return `<div class="split-message assistant" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${extra}${feedbackHtml}</div>`;
   }).join('');
   log.scrollTop=log.scrollHeight;
 }
 function paintStudioWait(){
   const wait=$('splitWait');if(!wait)return;
   wait.hidden=!waitingForReview;$('splitFrameWrap').hidden=waitingForReview;
-  if(!waitingForReview)return;
-  if(!studioProcessing){
-    wait.innerHTML='<div class="processing-panel"><div class="processing-orb">✦</div><h2>Start with a client request</h2><p>Open the brief editor to begin your review.</p><button class="processing-link" data-xaction="edit">Open brief editor</button></div>';return;
-  }
-  wait.innerHTML=`<div class="processing-panel">
-    <div class="processing-orb" aria-hidden="true">✦</div>
-    <div class="processing-kicker">BRIEFREAD PROCESSING</div>
-    <h2>Analyzing your request</h2><p>Preparing a source-linked draft for review.</p>
-    <div class="processing-track" role="progressbar" aria-label="Brief processing" aria-valuemin="0" aria-valuemax="4" aria-valuenow="${processingIndex}"><i style="width:${processingIndex*25}%"></i></div>
-    <div class="processing-steps" aria-live="polite">${processingSteps.map(([title,sub],i)=>`<div class="processing-step ${i<processingIndex?'done':i===processingIndex?'current':''}"><span>${i<processingIndex?'✓':String(i+1).padStart(2,'0')}</span><div><strong>${title}</strong><small>${sub}</small></div>${i===processingIndex?'<b class="processing-pulse"></b>':''}</div>`).join('')}</div>
+  if(!waitingForReview){stopTipTimer();return;}
+  const total=studioTips.length;
+  const prev=studioTips[(tipIndex-1+total)%total];
+  const curr=studioTips[tipIndex];
+  const next=studioTips[(tipIndex+1)%total];
+  const eyebrow=studioProcessing?'<span class="tips-live-dot" aria-hidden="true"></span> Working on your brief':'Waiting for content';
+  const card=(tip,cls,delta)=>`<button type="button" class="tip-card ${cls} tone-${tip.tone}" ${delta?`data-tip-step="${delta}"`:''} aria-label="${esc(tip.title)}"><span class="tip-icon">${tip.svg}</span><strong>${esc(tip.title)}</strong><small>${esc(tip.desc)}</small></button>`;
+  wait.innerHTML=`<div class="tips-stage" data-tips-stage="1">
+    <div class="tips-heading">
+      <div class="tips-eyebrow">${eyebrow}</div>
+      <h2>Enjoy these tips while you wait</h2>
+    </div>
+    <div class="tips-carousel" role="region" aria-roledescription="carousel" aria-label="BriefRead workspace tips">
+      ${card(prev,'side left',-1)}
+      <button type="button" class="tip-arrow prev" data-tip-step="-1" aria-label="Previous tip">${STUDIO_SVGS.arrowLeft}</button>
+      ${card(curr,'current',0)}
+      <button type="button" class="tip-arrow next" data-tip-step="1" aria-label="Next tip">${STUDIO_SVGS.arrowRight}</button>
+      ${card(next,'side right',1)}
+    </div>
+    <div class="tip-dots" role="tablist" aria-label="Choose tip">${studioTips.map((t,i)=>`<button type="button" class="${i===tipIndex?'active':''}" data-tip-goto="${i}" role="tab" aria-selected="${i===tipIndex}" aria-label="Tip ${i+1}: ${esc(t.title)}"></button>`).join('')}</div>
+    ${!studioProcessing?'<button type="button" class="tips-editor-btn" data-xaction="edit">Open brief editor</button>':''}
   </div>`;
+  if(!tipTimer)startTipTimer();
 }
 const processingPause=()=>new Promise(resolve=>setTimeout(resolve,350));
 async function collectStudioSource(){
@@ -299,20 +522,50 @@ async function collectStudioSource(){
 }
 async function startStudioAnalysis(){
   const run=++processingRun;
-  studioProcessing=true;waitingForReview=true;studioResultReady=false;processingIndex=0;paintStudioWait();
-  const advance=async index=>{processingIndex=index;paintStudioWait();await processingPause();return run===processingRun;};
+  const startedAt=performance.now();
+  studioProcessing=true;waitingForReview=true;studioResultReady=false;processingIndex=0;
+  const checklist=buildDynamicChecklist(state.text,state.files,'auto');
+  const activeMsg={
+    id:'m'+(++msgSeq),
+    role:'assistant',
+    meta:'Smart Router · Evaluating request…',
+    text:'',
+    checklist:checklist.length?checklist:null,
+    streaming:true,
+    feedback:null
+  };
+  studioMessages.push(activeMsg);
+  const setStep=(idx,status)=>{
+    if(!activeMsg.checklist||!activeMsg.checklist[idx])return;
+    activeMsg.checklist[idx].status=status;
+    paintStudioMessages();
+  };
+  paintStudioMessages();paintStudioWait();
+  const advance=async idx=>{
+    if(activeMsg.checklist){
+      activeMsg.checklist.forEach((s,i)=>{
+        if(i<idx)s.status='done';
+        else if(i===idx)s.status='running';
+      });
+    }
+    processingIndex=idx;
+    paintStudioMessages();paintStudioWait();
+    await processingPause();
+    return run===processingRun;
+  };
   try{
+    if(!await advance(0))return;
     const collected=await collectStudioSource();
-    if(run!==processingRun||!await advance(1))return;
+    if(run!==processingRun)return;
+    setStep(0,'done');
     let brief=buildLocalDraft(collected.source);
     brief.validation_warnings.push(...collected.warnings);
-    if(!await advance(2))return;
+    if(!await advance(1))return;
     if(state.api){
       const form=new FormData();form.set('original_request',state.text);
       if(state.context.trim())form.set('project_context',state.context.trim());
       state.files.forEach(file=>form.append('files',file,file.name));
       try{
-        // Adaptive Intelligence Router: choose cheapest reliable model tier BEFORE calling models
         const routeRes=await post('/api/ai/route-intent',{
           text:state.text,
           has_attachments:state.files.length>0,
@@ -321,22 +574,38 @@ async function startStudioAnalysis(){
           execute_decision_if_selected:true,
         }).catch(()=>({route:'decision_then_llm',use_decision_model:true,use_llm_model:true,reason:'Default dual-model pipeline.',estimated_usage:'Decision Gate + LLM'}));
         state.routeDecision=routeRes;
+        const routeLabel=tierLabel(routeRes.route);
+        activeMsg.meta=`Smart Router · ${routeLabel} · Working…`;
 
         if(routeRes.route==='deterministic'){
-          studioMessages.push({role:'assistant',text:`[Smart Router · Local Rules · 0 AI calls] ${routeRes.reason}`});
-        }else if(routeRes.route==='decision_only'){
+          activeMsg.checklist=null;
+          activeMsg.meta=`Smart Router · ${routeLabel} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          studioProcessing=false;waitingForReview=false;
+          streamMessageText(activeMsg,routeRes.reason||'Handled locally without calling an AI model.');
+          paintStudioWait();
+          return;
+        }
+        if(routeRes.route==='decision_only'){
           state.gate=routeRes.decision_2_signals?{verdict:'clarify',decision_2_signals:routeRes.decision_2_signals}:null;
           const sig=routeRes.decision_2_signals;
+          activeMsg.checklist=buildDynamicChecklist(state.text,state.files,'decision_only').map(s=>({...s,status:'done'}));
+          activeMsg.meta=`Smart Router · ${routeLabel} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
           const summary=sig
             ?`Vague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`
-            :'Decision model triage completed (zero LLM output tokens).';
+            :'Decision model triage completed with zero LLM output tokens.';
           studioProcessing=false;studioResultReady=Boolean(state.brief);waitingForReview=false;
-          studioMessages.push({role:'assistant',text:`[Smart Router · Decision Model Only · 0 LLM output tokens]\n${routeRes.reason}\n${summary}`});
-          paintStudioMessages();paintStudioWait();
+          streamMessageText(activeMsg,`${routeRes.reason}\n${summary}`);
+          paintStudioWait();
           return;
         }
 
-        // Call Decision API separately ONLY when router chose dual-model; skip on llm_only to save tokens & latency
+        if(routeRes.route==='llm_only'&&activeMsg.checklist&&activeMsg.checklist.length>3){
+          activeMsg.checklist=buildDynamicChecklist(state.text,state.files,'llm_only');
+          activeMsg.checklist[0].status='done';
+          activeMsg.checklist[1].status='running';
+          paintStudioMessages();
+        }
+        if(activeMsg.checklist&&activeMsg.checklist[2])setStep(2,'running');
         const [result,gate]=await Promise.all([
           api('/api/extract',{method:'POST',body:form,signal:AbortSignal.timeout(30000)}),
           routeRes.use_decision_model && state.text.trim().length>=2
@@ -353,20 +622,30 @@ async function startStudioAnalysis(){
       }
       if(run!==processingRun)return;
     }
-    if(!await advance(3))return;
+    if(activeMsg.checklist){
+      activeMsg.checklist.forEach((s,i)=>{s.status=i<activeMsg.checklist.length-1?'done':'running';});
+      paintStudioMessages();
+    }
+    await processingPause();
     if(run!==processingRun)return;
     state.brief=brief;state.demo=false;resetResults();
     if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
     log('Analyzed & saved brief '+brief.request_id);
+    if(activeMsg.checklist)activeMsg.checklist.forEach(s=>{s.status='done';});
+    const elapsed=formatElapsed(performance.now()-startedAt);
+    const tier=tierLabel(state.routeDecision?.route);
+    activeMsg.meta=`Smart Router · ${tier} · Ran for ${elapsed}`;
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
-    const rBadge=state.routeDecision?` [Smart Router: ${state.routeDecision.estimated_usage||state.routeDecision.route}]`:'';
-    studioMessages.push({role:'assistant',text:'Your draft is ready. '+brief.confirmed_items.length+' requirement(s) and '+(brief.missing_decisions||[]).length+' open decision(s) ready in the preview.'+rBadge+(brief.provider_metadata?.provider==='local'?' (Offline fallback draft)':'')});
+    const isOffline=brief.provider_metadata?.provider==='local';
+    const replyText=`Your draft is ready. Found ${brief.confirmed_items.length} requirement(s) and ${(brief.missing_decisions||[]).length} open decision(s) to review in the preview.${isOffline?' (Offline fallback draft)':''}`;
     paintStudioMessages();paintStudioWait();
+    streamMessageText(activeMsg,replyText);
     sendToStudio('loadDraft',{brief,text:state.text,context:state.context,files:state.files});
   }catch{
     if(run!==processingRun)return;
     studioProcessing=false;waitingForReview=true;paintStudioWait();
-    studioMessages.push({role:'assistant',text:'The draft could not be prepared. Your request is still available in the editor.'});paintStudioMessages();
+    activeMsg.meta='BriefRead Studio · Interrupted';
+    streamMessageText(activeMsg,'The draft could not be prepared. Your request is still available in the editor.');
   }
 }
 function showStudioPage(page){
@@ -402,36 +681,49 @@ function briefChatAnswer(text,brief){
 }
 function sendStudioMessage(text){
   text=text.trim();if(!text)return;
+  const startedAt=performance.now();
   const q=text.toLowerCase();
   const currentBrief=state.brief&&(!state.text.trim()||!state.brief.original_request||state.brief.original_request.trim().startsWith(state.text.trim()))?state.brief:null;
+  if(/^(hi|hello|hey|yo|sup|good morning|good evening)[!.?\s]*$/i.test(q)){
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
+    pushAssistantReply('Hi! What client request would you like to scope today?',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+    return;
+  }
   if(window.briefreadChatAgent){
-    studioMessages.push({role:'user',text});paintStudioMessages();
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});paintStudioMessages();
     void window.briefreadChatAgent.handleChatMessage(text).then(async handled=>{
       if(handled)return;
       const answer=briefChatAnswer(text,currentBrief);
-      if(answer){studioMessages.push({role:'assistant',text:answer+' [Smart Router: 0 AI calls]'});paintStudioMessages();return;}
-      // Adaptive triage: if user asks a risk/readiness question, run Decision Model ONLY (0 LLM tokens!)
+      if(answer){
+        pushAssistantReply(answer,{meta:`Smart Router · Local Rules · 0 AI calls · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+        return;
+      }
       if(state.api && /\b(is this|check if|ready to quote|too vague|scope creep|risky|safe|injection|audit)\b/i.test(text)){
+        const triageMsg={id:'m'+(++msgSeq),role:'assistant',meta:'Smart Router · Decision Model Only · Running…',text:'',checklist:buildDynamicChecklist(text,[],'decision_only').map((s,i)=>({...s,status:i===0?'running':'pending'})),streaming:true,feedback:null};
+        studioMessages.push(triageMsg);paintStudioMessages();
         try{
           const triage=await post('/api/ai/route-intent',{text,has_active_brief:Boolean(currentBrief),task_hint:'triage',execute_decision_if_selected:true});
           const sig=triage?.decision_2_signals;
           if(sig){
-            studioMessages.push({role:'assistant',text:`[Smart Router · Decision Model Only · 0 LLM output tokens]\nVague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Deliverables: ${Math.round((sig.p_deliverables||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`});
-            paintStudioMessages();return;
+            triageMsg.checklist.forEach(s=>{s.status='done';});
+            triageMsg.meta=`Smart Router · Decision Model Only · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+            streamMessageText(triageMsg,`Vague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Deliverables: ${Math.round((sig.p_deliverables||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`);
+            return;
           }
-        }catch{}
+          studioMessages.pop();paintStudioMessages();
+        }catch{studioMessages.pop();paintStudioMessages();}
       }
       if(q.endsWith('?')&&!/^open /.test(q)){
-        studioMessages.push({role:'assistant',text:'I can edit your brief/plan (e.g. "Set budget to $4,500", "Add exclusion: paid fonts", "Switch to Option A"), fetch imported client messages, or answer questions about the brief.'});
-        paintStudioMessages();return;
+        pushAssistantReply('I can edit your brief/plan (e.g. "Set budget to $4,500", "Add exclusion: paid fonts", "Switch to Option A"), fetch imported client messages, or answer questions about the brief.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+        return;
       }
-      const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['permissions','permissions'],['cms','cms'],['export','exports']];
+      const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+      const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['permissions','permissions'],['export','exports'],...(isOwner?[['vault','cms'],['cms','cms']]:[])];
       const command=commands.find(([phrase])=>q===phrase||q==='open '+phrase);
       if(command){
         if(command[1]==='sample'){waitingForReview=false;paintStudioWait();sendToStudio('sample');}
         else showStudioPage(command[1]);
-        studioMessages.push({role:'assistant',text:'Opening '+command[0]+' in the preview.'});
-        paintStudioMessages();
+        pushAssistantReply('Opening '+command[0]+' in the preview.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
       }else{
         state.text=text;state.files=[];startStudioAnalysis();
       }
@@ -440,23 +732,26 @@ function sendStudioMessage(text){
   }
   const answer=briefChatAnswer(text,currentBrief);
   if(answer){
-    studioMessages.push({role:'user',text},{role:'assistant',text:answer});paintStudioMessages();return;
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
+    pushAssistantReply(answer,{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+    return;
   }
   if(q.endsWith('?')&&!/^open /.test(q)){
-    studioMessages.push({role:'user',text},{role:'assistant',text:'I can summarize the active brief, list missing items, risks and client questions, or open a workspace tool. Try “What is missing?”'});
-    paintStudioMessages();return;
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
+    pushAssistantReply('I can summarize the active brief, list missing items, risks and client questions, or open a workspace tool. Try "What is missing?"',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+    return;
   }
   const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['export','exports']];
   const command=commands.find(([phrase])=>q===phrase||q==='open '+phrase);
   if(command){
-    studioMessages.push({role:'user',text});
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
     if(command[1]==='sample'){waitingForReview=false;paintStudioWait();sendToStudio('sample');}
     else showStudioPage(command[1]);
-    studioMessages.push({role:'assistant',text:'Opening that tool in the preview.'});
+    pushAssistantReply('Opening that tool in the preview.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
   }else{
     if(state.text.trim()&&state.text!==text&&!confirm('Replace the current brief request with this message?'))return;
     state.text=text;state.files=[];
-    studioMessages.push({role:'user',text});
+    studioMessages.push({id:'m'+(++msgSeq),role:'user',text});
     startStudioAnalysis();
   }
   paintStudioMessages();
@@ -466,6 +761,22 @@ function splitNotice(text){
   clearTimeout(splitNotice.timer);splitNotice.timer=setTimeout(()=>el.hidden=true,3200);
 }
 document.addEventListener('click',async e=>{
+  const tipBtn=e.target.closest('[data-tip-step],[data-tip-goto]');
+  if(tipBtn){
+    if(tipBtn.dataset.tipStep)stepStudioTip(Number(tipBtn.dataset.tipStep));
+    else{tipIndex=Number(tipBtn.dataset.tipGoto)%studioTips.length;paintStudioWait();}
+    startTipTimer();
+    return;
+  }
+  const fbBtn=e.target.closest('[data-msg-feedback]');
+  if(fbBtn){
+    const target=studioMessages.find(m=>m.id===fbBtn.dataset.msgTarget);
+    if(target){
+      target.feedback=target.feedback===fbBtn.dataset.msgFeedback?null:fbBtn.dataset.msgFeedback;
+      paintStudioMessages();
+    }
+    return;
+  }
   const tour=e.target.closest('[data-tour-index]');
   if(tour){
     const index=Number(tour.dataset.tourIndex);if(!landingTours[index])return;
@@ -503,7 +814,7 @@ document.addEventListener('click',async e=>{
   if(a==='device')$('splitFrameWrap').classList.toggle('mobile');
   if(a==='fullscreen'){try{if(document.fullscreenElement)await document.exitFullscreen();else await $('splitStage').requestFullscreen();}catch{splitNotice('Fullscreen is unavailable in this browser.');}}
   if(a==='attach')$('splitFile').click();
-  if(a==='clear'){studioMessages.length=0;studioMessages.push({role:'assistant',text:'Chat cleared.'});paintStudioMessages();}
+  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;pushAssistantReply('Chat cleared. Paste a new client request or ask about the active brief.',{meta:'BriefRead Studio · Ready',stream:false});}
   if(a==='share'){try{await navigator.clipboard.writeText(location.origin+location.pathname+'#studio');splitNotice('Studio link copied. Brief data stays local.');}catch{splitNotice('Copy the studio address from your browser.');}}
 });
 document.addEventListener('submit',e=>{
@@ -524,15 +835,20 @@ if(embeddedPreview){
   document.body.classList.add('is-preview');
   const mountPreviewSubnav=()=>{
     const bar=document.querySelector('.topbar');
-    if(!bar||document.querySelector('.preview-subnav'))return;
-    const nav=document.createElement('nav');
-    nav.className='preview-subnav';
-    nav.setAttribute('aria-label','Preview pages');
-    const items=[['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],['questions','Questions'],['tasks','Task Plan'],['dod','DoD'],['changes','Changes'],['blueprint','Blueprint'],['exports','Exports'],['plugins','Plugins'],['freelance','Freelance'],['permissions','Permissions'],['cms','CMS'],['settings','Settings']];
+    if(!bar)return;
+    let nav=document.querySelector('.preview-subnav');
+    if(!nav){
+      nav=document.createElement('nav');
+      nav.className='preview-subnav';
+      nav.setAttribute('aria-label','Preview pages');
+      bar.insertAdjacentElement('afterend',nav);
+    }
+    const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+    const items=[['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],['questions','Questions'],['tasks','Task Plan'],['dod','DoD'],['changes','Changes'],['blueprint','Blueprint'],['exports','Exports'],['plugins','Plugins'],['freelance','Freelance'],['permissions','Permissions'],...(isOwner?[['cms','Vault']]:[]),['settings','Settings']];
     nav.innerHTML=items.map(([id,label])=>`<button type="button" data-nav="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('');
-    bar.insertAdjacentElement('afterend',nav);
   };
   setTimeout(mountPreviewSubnav,0);
+  window.addEventListener('briefread:auth-change',mountPreviewSubnav);
   window.addEventListener('hashchange',()=>{
     document.querySelectorAll('.preview-subnav button').forEach(b=>b.classList.toggle('active',b.dataset.nav===state.page));
   });
@@ -555,12 +871,14 @@ if(embeddedPreview){
     if(e.origin!==location.origin||e.source!==$('splitFrame')?.contentWindow)return;
     if(e.data?.type==='briefread-studio-submit'){
       state.text=e.data.text||'';state.context=e.data.context||'';state.files=e.data.files||[];
-      studioMessages.push({role:'user',text:state.text||'Review the attached files'});paintStudioMessages();startStudioAnalysis();return;
+      studioMessages.push({id:'m'+(++msgSeq),role:'user',text:state.text||'Review the attached files'});paintStudioMessages();startStudioAnalysis();return;
     }
     if(e.data?.type!=='briefread-studio-snapshot')return;
     state.brief=e.data.brief;state.text=e.data.text||'';state.context=e.data.context||'';state.files=e.data.files||[];state.demo=Boolean(e.data.demo);
     if($('splitPath'))$('splitPath').textContent=e.data.page==='new'?'/':'/'+e.data.page;
   });
+  document.addEventListener('mouseover',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=true;});
+  document.addEventListener('mouseout',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=false;});
 }
 if(!embeddedPreview&&!location.hash){
   state.page='welcome';history.replaceState({page:'welcome'},'', '#welcome');

@@ -41,11 +41,12 @@ const groups=[
   ['Review',[['overview','Brief overview','grid'],['evidence','Evidence','scan'],['decision','Decisions','gauge'],['questions','Client questions','chat'],['research','Web research','globe']]],
   ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file']]],
   ['Delivery',[['tasks','Task plan','list'],['dod','Definition of Done','check'],['changes','Change orders','compare'],['blueprint','IDE Blueprint','code'],['exports','Export center','download']]],
-  ['General',[['activity','Activity','activity'],['settings','Settings','settings'],['permissions','Permissions','shield'],['cms','API Keys CMS','shield'],['policies','Policies & terms','file'],['help','Documentation','help']]]
+  ['General',[['activity','Activity','activity'],['settings','Settings','settings'],['permissions','Permissions','shield'],['policies','Policies & terms','file'],['help','Documentation','help']]]
 ];
 const pages=Object.fromEntries(groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])));
 pages.studio='Brief studio';
 pages.welcome='Start';
+pages.cms='Owner Vault';
 Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
 const legacyComposerPages=new Set(['playground','images','video','audio','teacher']);
 function resolvePage(page){return legacyComposerPages.has(page)?'new':pages[page]?page:'new';}
@@ -238,7 +239,7 @@ function view(){
         <div class="row"><div class="grow"><h2>Active brief</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · '+esc(b.request_id)+' · '+esc(b.provider_metadata?.model||'verified'):'No brief is currently open. Paste a client request to analyze live.'}</p></div>${b?tag(b.provider_metadata?.provider==='local'?'Offline fallback':'Live API',b.provider_metadata?.provider==='local'):''}</div>
         <div class="row">${b?'<button class="primary" data-nav="overview">Open overview</button><button class="secondary" data-action="copyPrompt">Copy Prompt</button><button class="secondary" data-action="copyQuestionnaire">Copy Questionnaire</button>':'<button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Starter templates</button>'}</div>
       </div>
-      <div class="card panel stack"><h2>Full-stack tools</h2><div class="row">${[['plugins','Client plugins'],['freelance','Freelance toolkit'],['tasks','Task plan (Option A/B)'],['dod','Definition of Done'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center'],['settings','API Health']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}<a class="secondary" href="/freelancer" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Universal Studio V2</a>${isOwner?'<a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Owner Key Vault CMS</a>':''}</div></div>
+      <div class="card panel stack"><h2>Full-stack tools</h2><div class="row">${[['plugins','Client plugins'],['freelance','Freelance toolkit'],['tasks','Task plan (Option A/B)'],['dod','Definition of Done'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center'],['settings','API Health']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}<a class="secondary" href="/freelancer" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Universal Studio V2</a>${isOwner?'<a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Owner Vault</a>':''}</div></div>
     </div>`;
   }
   if(state.page==='samples')return heading('Sample gallery','Load a real project request template and analyze it with the live API.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div></div><blockquote class="quote">${esc(s.text)}</blockquote><button class="secondary" data-sample="${i}">Load template ${icon('arrow',15)}</button></article>`).join('')}</div>`;
@@ -391,7 +392,9 @@ function openCommand(){
 }
 function commandResults(){
   const q=$('commandInput').value.toLowerCase();
-  $('commandResults').innerHTML=groups.flatMap(([group,items])=>items.filter(([,name])=>name.toLowerCase().includes(q)).map(([id,name,ic])=>`<button class="command-result" data-nav="${id}">${icon(ic,17)} ${name}<small>${group}</small></button>`)).join('')||'<div class="empty">No matching pages.</div>';
+  const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+  const pool=isOwner?[...groups,['Owner',[['cms','Owner Vault','shield']]]]:groups;
+  $('commandResults').innerHTML=pool.flatMap(([group,items])=>items.filter(([,name])=>name.toLowerCase().includes(q)).map(([id,name,ic])=>`<button class="command-result" data-nav="${id}">${icon(ic,17)} ${name}<small>${group}</small></button>`)).join('')||'<div class="empty">No matching pages.</div>';
 }
 document.addEventListener('click',async event=>{
   const el=event.target.closest('button');if(!el)return;

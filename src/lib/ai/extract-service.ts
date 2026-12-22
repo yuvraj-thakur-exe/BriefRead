@@ -25,12 +25,14 @@ import {
 import { normalizeRawModelOutput } from '@/lib/ai/response-normalizer';
 import { routeStructuredGeneration, type RouterOptions } from '@/lib/ai/router';
 import { logOperationalEvent } from '@/lib/ai/logger';
+import { logStructured } from '@/lib/logger';
 import {
   auditExtractedClaimsWithDecision2,
   evaluateDecision2,
   resolveDecisionThresholds,
   type DecisionClientFactory,
 } from '@/lib/ai/decision-gate';
+import { classifyExecutionRoute } from '@/lib/ai/adaptive-router';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 
 export function createRequestId(): string {
@@ -142,9 +144,24 @@ export async function executeExtraction(
       missing_category_hints: deterministicPrecheck.missing_category_hints,
     }
   );
+  const routeDecision = classifyExecutionRoute({
+    text: originalRequest,
+    has_attachments: Boolean(options.attachments?.length),
+    task_hint: 'extract',
+    multimodal_decision_enabled: process.env.DECISION_ALLOW_MULTIMODAL === 'true',
+  });
   const runDecision2 =
-    Boolean(options.decisionClientFactory) || !options.routerOptions?.providers?.fake;
+    Boolean(options.decisionClientFactory) ||
+    (!options.routerOptions?.providers?.fake && routeDecision.use_decision_model);
   const maxRepairAttempts = options.maxRepairAttempts ?? 1;
+
+  logStructured('info', 'adaptive_route_selected', {
+    request_id: requestId,
+    route: routeDecision.route,
+    use_decision_model: runDecision2,
+    use_llm_model: routeDecision.use_llm_model,
+    complexity_score: routeDecision.signals.complexity_score,
+  });
 
   let decision2Signals = null;
   const decisionPromise = runDecision2

@@ -312,9 +312,36 @@ async function startStudioAnalysis(){
       if(state.context.trim())form.set('project_context',state.context.trim());
       state.files.forEach(file=>form.append('files',file,file.name));
       try{
+        // Adaptive Intelligence Router: choose cheapest reliable model tier BEFORE calling models
+        const routeRes=await post('/api/ai/route-intent',{
+          text:state.text,
+          has_attachments:state.files.length>0,
+          has_active_brief:Boolean(state.brief),
+          task_hint:'extract',
+          execute_decision_if_selected:true,
+        }).catch(()=>({route:'decision_then_llm',use_decision_model:true,use_llm_model:true,reason:'Default dual-model pipeline.',estimated_usage:'Decision Gate + LLM'}));
+        state.routeDecision=routeRes;
+
+        if(routeRes.route==='deterministic'){
+          studioMessages.push({role:'assistant',text:`[Smart Router · Local Rules · 0 AI calls] ${routeRes.reason}`});
+        }else if(routeRes.route==='decision_only'){
+          state.gate=routeRes.decision_2_signals?{verdict:'clarify',decision_2_signals:routeRes.decision_2_signals}:null;
+          const sig=routeRes.decision_2_signals;
+          const summary=sig
+            ?`Vague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`
+            :'Decision model triage completed (zero LLM output tokens).';
+          studioProcessing=false;studioResultReady=Boolean(state.brief);waitingForReview=false;
+          studioMessages.push({role:'assistant',text:`[Smart Router · Decision Model Only · 0 LLM output tokens]\n${routeRes.reason}\n${summary}`});
+          paintStudioMessages();paintStudioWait();
+          return;
+        }
+
+        // Call Decision API separately ONLY when router chose dual-model; skip on llm_only to save tokens & latency
         const [result,gate]=await Promise.all([
           api('/api/extract',{method:'POST',body:form,signal:AbortSignal.timeout(30000)}),
-          state.text.trim().length>=2?post('/api/ai/decision',{original_request:state.text}).catch(()=>null):Promise.resolve(null)
+          routeRes.use_decision_model && state.text.trim().length>=2
+            ? post('/api/ai/decision',{original_request:state.text}).catch(()=>null)
+            : Promise.resolve(null),
         ]);
         if(!result.decision_gate||!Array.isArray(result.confirmed_items))throw new Error('Unexpected response');
         const hasBinaryFiles=state.files.some(f=>!/\.(txt|md|csv|json)$/i.test(f.name));
@@ -332,7 +359,8 @@ async function startStudioAnalysis(){
     if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
     log('Analyzed & saved brief '+brief.request_id);
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
-    studioMessages.push({role:'assistant',text:'Your draft is ready. '+brief.confirmed_items.length+' candidate requirements and '+(brief.missing_decisions||[]).length+' open decisions are available to review in the preview.'+(brief.provider_metadata?.provider==='local'?' This is a local first pass.':'')});
+    const rBadge=state.routeDecision?` [Smart Router: ${state.routeDecision.estimated_usage||state.routeDecision.route}]`:'';
+    studioMessages.push({role:'assistant',text:'Your draft is ready. '+brief.confirmed_items.length+' requirement(s) and '+(brief.missing_decisions||[]).length+' open decision(s) ready in the preview.'+rBadge+(brief.provider_metadata?.provider==='local'?' (Offline fallback draft)':'')});
     paintStudioMessages();paintStudioWait();
     sendToStudio('loadDraft',{brief,text:state.text,context:state.context,files:state.files});
   }catch{
@@ -378,10 +406,21 @@ function sendStudioMessage(text){
   const currentBrief=state.brief&&(!state.text.trim()||!state.brief.original_request||state.brief.original_request.trim().startsWith(state.text.trim()))?state.brief:null;
   if(window.briefreadChatAgent){
     studioMessages.push({role:'user',text});paintStudioMessages();
-    void window.briefreadChatAgent.handleChatMessage(text).then(handled=>{
+    void window.briefreadChatAgent.handleChatMessage(text).then(async handled=>{
       if(handled)return;
       const answer=briefChatAnswer(text,currentBrief);
-      if(answer){studioMessages.push({role:'assistant',text:answer});paintStudioMessages();return;}
+      if(answer){studioMessages.push({role:'assistant',text:answer+' [Smart Router: 0 AI calls]'});paintStudioMessages();return;}
+      // Adaptive triage: if user asks a risk/readiness question, run Decision Model ONLY (0 LLM tokens!)
+      if(state.api && /\b(is this|check if|ready to quote|too vague|scope creep|risky|safe|injection|audit)\b/i.test(text)){
+        try{
+          const triage=await post('/api/ai/route-intent',{text,has_active_brief:Boolean(currentBrief),task_hint:'triage',execute_decision_if_selected:true});
+          const sig=triage?.decision_2_signals;
+          if(sig){
+            studioMessages.push({role:'assistant',text:`[Smart Router · Decision Model Only · 0 LLM output tokens]\nVague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Deliverables: ${Math.round((sig.p_deliverables||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`});
+            paintStudioMessages();return;
+          }
+        }catch{}
+      }
       if(q.endsWith('?')&&!/^open /.test(q)){
         studioMessages.push({role:'assistant',text:'I can edit your brief/plan (e.g. "Set budget to $4,500", "Add exclusion: paid fonts", "Switch to Option A"), fetch imported client messages, or answer questions about the brief.'});
         paintStudioMessages();return;

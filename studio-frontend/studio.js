@@ -130,11 +130,18 @@ function demoBrief(){
 }
 async function api(path,options={}){
   const origin=state.api.replace(/\/+$/,'');
+  const headers={...(options.headers||{})};
+  try{
+    if(window.briefreadAuth?.getIdToken && !headers.Authorization && !headers.authorization){
+      const token=await window.briefreadAuth.getIdToken();
+      if(token)headers.Authorization='Bearer '+token;
+    }
+  }catch{}
   let response;
-  try{response=await fetch(origin+path,{cache:'no-store',...options});}
-  catch{throw new Error('Cannot reach the analysis service. Configure its API origin in Settings.');}
+  try{response=await fetch(origin+path,{cache:'no-store',...options,headers});}
+  catch{throw new Error('Cannot reach the analysis service. Check your connection or API origin in Settings.');}
   const type=response.headers.get('content-type')||'';
-  if(!type.includes('application/json'))throw new Error('The analysis service is unavailable. Configure its API origin in Settings.');
+  if(!type.includes('application/json'))throw new Error('The analysis service returned an unexpected response.');
   const data=await response.json();
   if(!response.ok)throw new Error(data.error?.message||data.message||'The service returned HTTP '+response.status+'.');
   return data;
@@ -166,37 +173,89 @@ function active(items){return (items||[]).filter(x=>!x.dismissed);}
 function heading(name,description,action=''){return `<div class="view-head"><div><div class="eyebrow">${independent.has(state.page)?'WORKSPACE':'BRIEF WORKSPACE'}</div><h1>${name}</h1><p>${description}</p></div>${action}</div>`;}
 function btn(label,action,ic='arrow',extra=''){return `<button type="button" class="secondary" data-action="${action}" ${extra}>${icon(ic,15)} ${label}</button>`;}
 function tag(label,warn=false){return `<span class="tag ${warn?'warn':''}">${esc(label)}</span>`;}
+function healthStatusCards(h){
+  if(!h)return '';
+  const pools=(h.ai_key_pools||[]).map(p=>`<span class="tag ${p.healthy?'':'warn'}">${esc(p.pool)}: ${p.healthy?'healthy':'degraded'}</span>`).join(' ');
+  const circuits=(h.circuits||[]).map(c=>`<span class="tag ${c.state==='CLOSED'?'':'warn'}">${esc(c.pool)} circuit: ${esc(c.state)}</span>`).join(' ');
+  return `<div class="view-stack" style="margin-top:12px">
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <div class="quote"><small class="muted">API Status</small><div style="font-size:18px;font-weight:700;margin-top:4px">${esc(String(h.status||'ok').toUpperCase())}</div></div>
+      <div class="quote"><small class="muted">Primary LLM</small><div style="font-size:14px;font-weight:600;margin-top:4px">${esc(h.providers?.gemini?.model||'unconfigured')}</div></div>
+      <div class="quote"><small class="muted">Decision API</small><div style="font-size:14px;font-weight:600;margin-top:4px">${esc(h.decision_api?.model||'unconfigured')}</div></div>
+      <div class="quote"><small class="muted">Rate Limiter</small><div style="font-size:14px;font-weight:600;margin-top:4px">${esc(h.rate_limiter?.backend||'memory')}</div></div>
+    </div>
+    <div class="row" style="flex-wrap:wrap">${pools} ${circuits}</div>
+    <details><summary>Inspect raw health JSON</summary><pre style="max-height:300px;overflow:auto">${esc(JSON.stringify(h,null,2))}</pre></details>
+  </div>`;
+}
+function decisionSignalsPanel(b){
+  const sig=b?.decision_2_signals||state.gate?.decision_2_signals;
+  const gate=state.gate;
+  if(!sig && !gate)return '';
+  const pct=v=>Math.round(Math.max(0,Math.min(1,Number(v)||0))*100);
+  const bars=sig?[
+    ['Clear budget',sig.p_clear_budget,false],
+    ['Hard deadline',sig.p_hard_deadline,false],
+    ['Target audience',sig.p_target_audience,false],
+    ['Deliverables stated',sig.p_deliverables,false],
+    ['Vague phrasing risk',sig.p_vague_adjectives,true],
+    ['Prompt injection risk',sig.p_prompt_injection,true]
+  ]:[];
+  return `<section class="card panel stack">
+    <div class="row"><div class="grow"><h2>Decision API v2.0 Signals</h2><p class="muted">${esc(sig?.model||'gemini-decision-2')} · calibrated intake probabilities & boundary verdict.</p></div>${gate?.verdict?tag('Verdict: '+gate.verdict.toUpperCase(),gate.verdict!=='allow'):''}</div>
+    ${gate?.reason_codes?.length?`<div class="row" style="flex-wrap:wrap">${gate.reason_codes.map(c=>tag(c,true)).join('')}</div>`:''}
+    ${bars.length?`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">${bars.map(([label,val,isRisk])=>{
+      const p=pct(val);const color=isRisk?(p>=60?'#f28b82':'#8ce1cd'):(p>=52?'#8ce1cd':'#efd09b');
+      return `<div class="quote" style="margin:0"><div class="row"><span class="grow" style="font-size:12px">${label}</span><strong style="font-size:12px">${p}%</strong></div><div style="height:6px;border-radius:99px;background:rgba(255,255,255,0.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:${p}%;background:${color}"></div></div></div>`;
+    }).join('')}</div>`:''}
+  </section>`;
+}
 function view(){
   const b=state.brief;
   if(state.page==='policies')return policyView();
   if(state.page==='freelance')return freelanceView();
   if(state.page==='plugins')return clientPluginsView();
-  if(state.page==='dashboard')return heading('Workspace dashboard','Your briefs and delivery tools in one place.')+`<div class="view-stack">
-    <div class="card panel"><h2>Active brief</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · '+esc(b.request_id):'No brief is currently open.'}</p>
-    <div class="row" style="margin-top:12px">${b?'<button class="primary" data-nav="overview">Open overview</button>':'<button class="primary" data-nav="new">New brief</button><button class="secondary" data-action="preview">Preview sample</button>'}</div></div>
-    <div class="card panel"><h2>My briefs</h2><p class="muted">${state.saved.length} saved in this browser.</p><button class="secondary" style="margin-top:10px" data-nav="saved">View saved briefs</button></div>
-    <div class="card panel"><h2>Delivery tools</h2><div class="row">${[['tasks','Task plan'],['dod','Definition of Done'],['questions','Client questions'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}</div></div></div>`;
-  if(state.page==='samples')return heading('Sample gallery','Load a starting request or explore a curated output.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div></div><blockquote class="quote">${esc(s.text)}</blockquote><button class="secondary" data-sample="${i}">Use this sample ${icon('arrow',15)}</button></article>`).join('')}</div>`;
-  if(state.page==='saved')return heading('Saved projects','Projects are stored in this browser on this device.')+(state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())}${s.demo?' · Sample':''}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card empty">No saved projects yet. Save a brief from its overview.</div>');
-  if(state.page==='activity')return heading('Activity','Actions in this browser session.')+(state.events.length?`<div class="card panel stack">${state.events.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card empty">Your session activity will appear here.</div>');
-  if(state.page==='settings')return heading('Settings','Manage workspace preferences and the optional analysis service.')+`<div class="view-stack"><div class="card panel"><h2>Profile & preferences</h2><p class="muted">Configure your local profile, project types, starting workspace and motion preference.</p><button class="secondary" data-setup-action="account">Edit workspace setup</button></div><div class="card panel"><h2>Analysis service</h2><p class="muted">Enter the backend origin from your BriefRead deployment. Leave blank for a same-origin API. The service must allow this website’s origin.</p><form id="settingsForm" class="stack"><div class="field"><label for="apiOrigin">API origin</label><input id="apiOrigin" type="url" placeholder="http://localhost:8000" value="${esc(state.api)}"></div><div class="row"><button class="primary" type="submit">Save connection</button>${btn('Check health','health','activity')}</div></form>${state.health?`<pre>${esc(JSON.stringify(state.health,null,2))}</pre>`:''}<div id="serviceMessage" role="status"></div></div></div>`;
-  if(state.page==='help')return heading('Help & workflow','A guide to turning client requests into reviewable scope.')+`<div class="stack">${[['1 · Capture','Paste the original client request or attach source files, then run analysis with your connected service.'],['2 · Review','Inspect evidence quotes, unclear language and missing decisions. Review each item before sharing.'],['3 · Deliver','Use the task plan and client questions, then export the reviewed brief.'],['Explore offline','Choose the E-commerce website preview in the Sample briefs gallery to explore a curated example. Live analysis requires a configured backend.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
-  if(!b)return heading(esc(pages[state.page]),'Open a brief to use this workspace tool.')+'<div class="card panel"><h2>No active brief</h2><p class="muted">Start a new analysis or explore the curated sample.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-action="preview">Preview sample</button></div></div>';
-  const banner=state.demo?'<div class="notice" style="margin-bottom:16px">Curated sample · This example is provided for exploring the workspace.</div>':
-    b.provider_metadata?.provider==='local'?'<div class="notice" style="margin-bottom:16px"><strong>Local first pass</strong> · '+esc((b.validation_warnings||[]).join(' '))+'</div>':'';
+  if(state.page==='dashboard'){
+    const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+    const isOwner=gUser?.email?.toLowerCase()==='yuvrajlaptop2008@gmail.com';
+    const exclCount=b&&typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).length:0;
+    return heading('Workspace dashboard','Live brief metrics, backend status, and direct access to every scoping & delivery tool.')+`<div class="view-stack">
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+        <div class="card metric"><span class="metric-icon">${icon('scan',18)}</span><b>${b?active(b.confirmed_items).length:0}</b><small>Requirements</small></div>
+        <div class="card metric"><span class="metric-icon">${icon('gauge',18)}</span><b>${b?active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).length:0}</b><small>Open decisions</small></div>
+        <div class="card metric"><span class="metric-icon">${icon('chat',18)}</span><b>${b?active(b.client_questions).length:0}</b><small>Client questions</small></div>
+        <div class="card metric"><span class="metric-icon">${icon('shield',18)}</span><b>${exclCount}</b><small>Exclusions</small></div>
+      </div>
+      <div class="card panel stack">
+        <div class="row"><div class="grow"><h2>Active brief</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · '+esc(b.request_id)+' · '+esc(b.provider_metadata?.model||'verified'):'No brief is currently open. Paste a client request to analyze live.'}</p></div>${b?tag(b.provider_metadata?.provider==='local'?'Offline fallback':'Live API',b.provider_metadata?.provider==='local'):''}</div>
+        <div class="row">${b?'<button class="primary" data-nav="overview">Open overview</button><button class="secondary" data-action="copyPrompt">Copy Prompt</button><button class="secondary" data-action="copyQuestionnaire">Copy Questionnaire</button>':'<button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Starter templates</button>'}</div>
+      </div>
+      <div class="card panel stack"><h2>Full-stack tools</h2><div class="row">${[['plugins','Client plugins'],['freelance','Freelance toolkit'],['tasks','Task plan (Option A/B)'],['dod','Definition of Done'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center'],['settings','API Health']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}<a class="secondary" href="/freelancer" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Universal Studio V2</a>${isOwner?'<a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Owner Key Vault CMS</a>':''}</div></div>
+    </div>`;
+  }
+  if(state.page==='samples')return heading('Sample gallery','Load a real project request template and analyze it with the live API.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div></div><blockquote class="quote">${esc(s.text)}</blockquote><button class="secondary" data-sample="${i}">Load template ${icon('arrow',15)}</button></article>`).join('')}</div>`;
+  if(state.page==='saved')return heading('Saved projects','Projects saved in this browser on this device.')+(state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card empty">No saved projects yet. Save a brief from its overview.</div>');
+  if(state.page==='activity')return heading('Activity','Actions recorded in this browser session.')+(state.events.length?`<div class="card panel stack">${state.events.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card empty">Your session activity will appear here.</div>');
+  if(state.page==='settings')return heading('Settings','Manage your Google account, workspace preferences, and live Vercel API backend.')+`<div class="view-stack"><div class="card panel stack"><h2>Account & preferences</h2><p class="muted">${typeof activeGoogleUser==='function'&&activeGoogleUser()?'Signed in as '+esc(activeGoogleUser().email):'Guest session · Sign in with Google to attach identity to API requests.'}</p><button class="secondary" data-setup-action="account">Manage profile & Google Auth</button></div><div class="card panel stack"><h2>Live backend API</h2><p class="muted">Connected to BriefReady production API by default. Run a standard or deep health check anytime.</p><form id="settingsForm" class="stack"><div class="field"><label for="apiOrigin">API origin</label><input id="apiOrigin" type="url" placeholder="https://briefread-api.vercel.app" value="${esc(state.api)}"></div><div class="row"><button class="primary" type="submit">Save connection</button>${btn('Check health','health','activity')}${btn('Deep check','deepHealth','shield')}</div></form><div id="serviceMessage" role="status">${healthStatusCards(state.health)}</div></div></div>`;
+  if(state.page==='help')return heading('Help & workflow','How BriefRead turns raw client messages into quote-verified, build-ready specs.')+`<div class="stack">${[['1 · Capture & Analyze','Paste the client message, attach PDF/DOCX/TXT/image/audio files, or dictate by voice. Both /api/extract and Decisions API v2.0 evaluate the request live.'],['2 · Verify & Clarify','Check exact source quotes, review Decisions API probability signals, send 3-format questionnaires via Client Plugins, and match replies back with quote verification.'],['3 · Plan & Protect','Compare Option A vs Option B in Task Plan, track Definition of Done progress, detect scope creep with 3-tone pushback scripts, and estimate extras with your own rates.'],['4 · Export & Build','Copy Project Prompt, Questionnaire, or AI README, download the 17-file IDE Blueprint ZIP, or export Markdown/JSON/Print PDF.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
+  if(!b)return heading(esc(pages[state.page]),'Analyze a client request to unlock this tool.')+'<div class="card panel"><h2>No active brief</h2><p class="muted">Paste a client message in New Brief to analyze it live with Gemini + Decisions API v2.0.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Starter templates</button></div></div>';
+  const banner=b.provider_metadata?.provider==='local'?'<div class="notice error" style="margin-bottom:16px"><strong>Offline fallback draft</strong> · Live backend could not be reached. '+esc((b.validation_warnings||[]).join(' '))+'</div>':'';
   return banner+briefView(b);
 }
 function briefView(b){
   const confirmed=active(b.confirmed_items),unclear=active(b.unclear_items),missing=active(b.missing_decisions),questions=active(b.client_questions);
   switch(state.page){
-    case 'overview':return heading('Brief overview','Review the scope, evidence and open decisions for this project.',btn('Save project','save','folder'))+`
-      <div class="view-stack"><div class="grid">${[[confirmed.length,b.provider_metadata?.provider==='local'?'Candidate requirements':'Confirmed requirements','scan'],[unclear.length,'Unclear terms','chat'],[missing.filter(x=>!x.resolved_value).length,'Open decisions','gauge']].map(([n,l,ic])=>`<div class="card metric"><span class="metric-icon">${icon(ic,18)}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
-      <div class="card panel"><div class="row"><div class="grow"><h2>${esc(title(b.decision_gate.project_type))} project</h2><p class="muted">Brief ${esc(b.request_id)}</p></div>${tag('Review required',true)}</div><p style="margin-top:12px">Start by checking the source quotes and resolving the open decisions before committing to delivery.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="evidence">Review evidence ${icon('arrow',16)}</button><button class="secondary" data-nav="decision">Decision Gate</button></div></div>
-      <div class="card panel"><h2>Next questions</h2>${questions.length?questions.slice(0,3).map(q=>`<div class="quote">${esc(q.question)}</div>`).join(''):'<p class="muted">No questions recorded.</p>'}<button class="secondary" data-nav="questions">View client questions</button></div>
+    case 'overview':return heading('Brief overview','Live scope, source evidence, quick exports, and open decisions.',btn('Save project','save','folder'))+`
+      <div class="view-stack">
+      <div class="card panel row" style="flex-wrap:wrap"><button type="button" class="primary" data-action="copyPrompt">${icon('copy',15)} Copy Prompt</button><button type="button" class="secondary" data-action="copyQuestionnaire">${icon('chat',15)} Copy Questionnaire</button><button type="button" class="secondary" data-action="copyAgent">${icon('file',15)} Copy AI README</button><button type="button" class="secondary" data-action="exportPack">${icon('download',15)} Download ZIP</button><button type="button" class="secondary" data-nav="plugins">Client Plugins</button><button type="button" class="secondary" data-nav="changes">Change Orders</button></div>
+      <div class="grid">${[[confirmed.length,b.provider_metadata?.provider==='local'?'Candidate requirements':'Confirmed requirements','scan'],[unclear.length,'Unclear terms','chat'],[missing.filter(x=>!x.resolved_value).length,'Open decisions','gauge']].map(([n,l,ic])=>`<div class="card metric"><span class="metric-icon">${icon(ic,18)}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
+      <div class="card panel"><div class="row"><div class="grow"><h2>${esc(title(b.decision_gate.project_type))} project</h2><p class="muted">Brief ${esc(b.request_id)} · ${esc(b.provider_metadata?.provider||'api')} / ${esc(b.provider_metadata?.model||'verified')}</p></div>${tag(b.provider_metadata?.provider==='local'?'Offline fallback':'Live verified',b.provider_metadata?.provider==='local')}</div><p style="margin-top:12px">Start by checking verbatim source quotes and resolving open decisions before committing timeline or price.</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="evidence">Review evidence ${icon('arrow',16)}</button><button class="secondary" data-nav="decision">Decision Gate</button><button class="secondary" data-nav="tasks">Option A / B Plan</button></div></div>
+      <div class="card panel"><h2>Next questions</h2>${questions.length?questions.slice(0,3).map(q=>`<div class="quote">${esc(q.question)}</div>`).join(''):'<p class="muted">No questions recorded.</p>'}<div class="row"><button class="secondary" data-nav="questions">View client questions</button><button class="secondary" data-nav="plugins">Send via Client Plugins</button></div></div>
       ${readinessPanel(b)}
       ${active(b.risk_alerts).map(r=>`<div class="card panel"><div class="row">${tag(r.severity,true)}<h3>${esc(r.title)}</h3></div><p class="muted">${esc(r.reason)}</p></div>`).join('')}</div>`;
     case 'evidence':return heading('Evidence','Compare interpreted requirements with their original source quotes.')+`<div class="toolbar" style="margin-bottom:12px"><input id="evidenceSearch" placeholder="Search evidence…" aria-label="Search evidence"></div><div id="evidenceList" class="stack">${confirmed.map((e,i)=>evidenceCard(e,i)).join('')||'<div class="card empty">No confirmed requirements.</div>'}</div>`;
-    case 'decision':return heading('Decision Gate','Review uncertainty and unresolved scope before committing.')+`<div class="view-stack"><div class="card panel"><h2>Scope signals</h2><div class="stack">${[['Budget',b.decision_gate.has_clear_budget],['Hard deadline',b.decision_gate.has_hard_deadline],['Target audience',b.decision_gate.has_target_audience],['Deliverables',b.decision_gate.has_deliverables]].map(([l,v])=>`<div class="row"><span class="grow">${l}</span>${tag(v?'Specified':'To be confirmed',!v)}</div>`).join('')}</div></div>
+    case 'decision':return heading('Decision Gate','Live Decisions API v2.0 signals, unclear terms, and unresolved scope before committing.')+`<div class="view-stack">${decisionSignalsPanel(b)}<div class="card panel"><h2>Scope signals</h2><div class="stack">${[['Budget',b.decision_gate.has_clear_budget],['Hard deadline',b.decision_gate.has_hard_deadline],['Target audience',b.decision_gate.has_target_audience],['Deliverables',b.decision_gate.has_deliverables]].map(([l,v])=>`<div class="row"><span class="grow">${l}</span>${tag(v?'Specified':'To be confirmed',!v)}</div>`).join('')}</div></div>
+      ${active(b.conflicts).length?`<div class="card panel stack"><h2>Detected conflicts (${active(b.conflicts).length})</h2>${active(b.conflicts).map(c=>`<div class="quote"><strong>${esc(c.summary)}</strong></div>`).join('')}</div>`:''}
       <div class="card panel"><h2>Unclear language</h2>${unclear.map(u=>`<div class="quote"><strong>${esc(u.term)}</strong><p>${esc(u.reason)}</p></div>`).join('')||'<p class="muted">No unclear terms recorded.</p>'}</div>
       <div class="card panel"><h2>Missing decisions</h2>${missing.map(m=>`<div class="field"><label for="decision-${esc(m.id)}">${esc(m.field)}</label><input id="decision-${esc(m.id)}" data-decision="${esc(m.id)}" value="${esc(m.resolved_value||'')}" placeholder="To be confirmed"><small class="muted">${esc(m.why_it_matters||'')}</small></div>`).join('')}</div></div>`;
     case 'tasks':return enhancedTaskPlanView(b);
@@ -290,12 +349,18 @@ function normalizeBriefForApi(brief){
   return out;
 }
 async function serviceAction(action){
-  const target=action==='health'?$('serviceMessage'):$('blueprintOutput');
-  if(target)target.innerHTML='<div class="notice" style="margin-top:10px">Connecting to service…</div>';
+  const isHealth=action==='health'||action==='deepHealth';
+  const target=isHealth?$('serviceMessage'):$('blueprintOutput');
+  if(target)target.innerHTML='<div class="notice" style="margin-top:10px">Connecting to live backend…</div>';
   try{
-    if(action==='health'){state.health=await api('/api/health');if(target)target.innerHTML='<pre>'+esc(JSON.stringify(state.health,null,2))+'</pre>';return;}
+    if(isHealth){
+      state.health=await api(action==='deepHealth'?'/api/health?deep=1':'/api/health');
+      if(target)target.innerHTML=healthStatusCards(state.health);
+      log(action==='deepHealth'?'Ran deep API health check':'Checked API health');
+      return;
+    }
     state.blueprint=await post('/api/ai/generate-prompt',{brief:normalizeBriefForApi(state.brief),preset:'multi_file_zip',gate_mode:'allow_open_placeholders',stack:{},project_title:title(state.brief.decision_gate.project_type)+' project',prefer_ai:true});
-    log('Generated IDE Blueprint');if(target)target.innerHTML=blueprintCards();
+    log('Generated IDE Blueprint');if(target)target.innerHTML=enhancedBlueprintCards();
   }catch(e){if(target)target.innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}
 }
 function saveProjects(){try{writeLocal(storageKey,state.saved);return true;}catch{toast('Browser storage is unavailable or full.');return false;}}
@@ -330,7 +395,7 @@ document.addEventListener('click',async event=>{
       case 'copyBrief':await copy(markdown(!!$('includeSource')?.checked));break;
       case 'copyAgent':await copy(agentReadme(state.brief));break;
       case 'print':window.print();break;
-      case 'health':case 'blueprint':await serviceAction(d.action);break;
+      case 'health':case 'deepHealth':case 'blueprint':await serviceAction(d.action);break;
       case 'blueprintZip':download('briefread-blueprint.zip',zip(state.blueprint.sections.map(s=>({name:s.filename||s.title+'.md',content:s.content}))));toast('Blueprint pack prepared.');break;
       default:if(d.action.startsWith('export'))exportBrief(d.action);
     }

@@ -14,7 +14,7 @@ const freelanceDetails={
   design:[['screens','Screens or assets'],['style','Brand and visual references'],['formats','Sizes and delivery formats']],
   other:[['scope','Project-specific requirements']]
 };
-const freelanceState={type:'website',request:'',goal:'',deliverables:'',constraints:'',budget:'',deadline:'',revisions:'',details:{},prompt:'',proposal:'',checks:{},dirty:false,workNotes:'',review:null};
+const freelanceState={type:'website',request:'',goal:'',deliverables:'',constraints:'',budget:'',deadline:'',revisions:'',details:{},prompt:'',proposal:'',checks:{},dirty:false,workNotes:'',review:null,analysis:null,analysisMode:'',analyzing:false,analysisError:''};
 function freelancePrompt(data){
   const type=freelanceTypes[data.type]||freelanceTypes.other;
   const fields=freelanceFields.map(([key,label])=>'### '+label+'\n'+(data[key]?.trim()?quotedText(data[key].trim()):'Not provided — ask the client if needed.'));
@@ -68,8 +68,13 @@ function freelanceView(){
     `<textarea name="${key}" data-freelance-field="${key}" maxlength="20000" ${key==='request'?'required':''} placeholder="${placeholder}">${esc(f[key])}</textarea>`:
     `<input name="${key}" data-freelance-field="${key}" maxlength="1000" value="${esc(f[key])}" placeholder="${placeholder}">`}</label>`;
   const checks=freelanceCheckList(f.type),done=checks.filter((_,i)=>f.checks[i]==='done'||f.checks[i]==='na').length;
-  return heading('Freelance workspace','Prepare a detailed client prompt, proposal and delivery review.')+`
-    <div class="freelance-display"><strong>Current display</strong><span id="freelanceViewport">${freelanceViewport()}</span><small>Layout adjusts to the available browser width.</small></div>
+  return heading('Freelance workspace','Real multi-workstream analysis via /api/universal/analyze with Quote Readiness 2.0, editable prompt, proposal, and delivery review.','<a class="secondary" href="/freelancer" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Open Full Universal Studio V2</a>')+`
+    <div class="freelance-display"><strong>Current display</strong><span id="freelanceViewport">${freelanceViewport()}</span><small>Connected to ${esc(state.api||'live backend')}.</small></div>
+    ${f.analysis?`<section class="card panel stack" style="margin-bottom:16px">
+      <div class="row"><div class="grow"><h2>Live Universal Analysis</h2><p class="muted">Detected ${esc((f.analysis.workstreams||f.analysis.detected_categories||[]).map(c=>c.label||c.category_id||c.id).join(', ')||'General project')} · Mode: ${esc(f.analysisMode||'live')}</p></div>${tag('Quote Readiness: '+(f.analysis.quote_readiness?.score ?? '—')+'/100',(f.analysis.quote_readiness?.score??0)<70)}</div>
+      ${(f.analysis.deliverables||[]).length?`<div class="quote"><small class="muted">Extracted deliverables (${f.analysis.deliverables.length})</small><ul style="margin:6px 0 0;padding-left:18px">${f.analysis.deliverables.slice(0,8).map(d=>`<li><strong>${esc(d.name||d.title||'Deliverable')}</strong>${d.quantity&&d.quantity!=='To be confirmed'?' ×'+esc(String(d.quantity)):''}${d.description?' — '+esc(d.description):''}</li>`).join('')}</ul></div>`:''}
+    </section>`:''}
+    ${f.analysisError?`<div class="notice error" style="margin-bottom:16px">${esc(f.analysisError)}</div>`:''}
     <div class="freelance-layout">
       <form id="freelanceForm" class="card panel stack">
         <div class="row"><div class="grow"><h2>Project details</h2><p class="muted">Use the client’s own words where possible.</p></div>
@@ -85,7 +90,7 @@ function freelanceView(){
         ${field('budget','Budget','Leave blank if unknown')}
         ${field('deadline','Deadline','Leave blank if unknown')}
         ${field('revisions','Revisions and milestones','Record agreed limits or milestones')}
-        <button class="primary" type="submit">Generate prompt and proposal</button>
+        <button class="primary" type="submit" ${f.analyzing?'disabled':''}>${f.analyzing?'Analyzing with live API…':'Analyze & generate prompt + proposal'}</button>
       </form>
       <div class="view-stack">
         <section class="card panel stack"><h2>Project prompt</h2><p class="muted">Copy into your preferred AI agent. Review its output before delivery.</p>
@@ -126,11 +131,27 @@ document.addEventListener('change',event=>{
   if(el.id==='freelanceType'){freelanceState.type=el.value;freelanceState.checks={};markFreelanceDirty();render();}
   if(el.dataset.freelanceCheck!==undefined){freelanceState.checks[el.dataset.freelanceCheck]=el.value;render();}
 });
-document.addEventListener('submit',event=>{
+document.addEventListener('submit',async event=>{
   if(event.target.id!=='freelanceForm')return;
   event.preventDefault();if(!freelanceState.request.trim()){toast('Enter the client request first.');return;}
+  freelanceState.analyzing=true;freelanceState.analysisError='';render();
+  try{
+    if(state.api){
+      const res=await post('/api/universal/analyze',{original_request:freelanceState.request.trim()});
+      freelanceState.analysis=res?.analysis||null;
+      freelanceState.analysisMode=res?.analysis_mode||'live';
+      if(freelanceState.analysis?.deliverables?.length && !freelanceState.deliverables.trim()){
+        freelanceState.deliverables=freelanceState.analysis.deliverables.map(d=>d.name||d.title||d.description).filter(Boolean).join('\n');
+      }
+      log('Ran Universal V2 freelance analysis');
+    }
+  }catch(err){
+    freelanceState.analysisError='Live /api/universal/analyze unavailable ('+(err?.message||'network error')+'). Using structured local draft.';
+  }finally{
+    freelanceState.analyzing=false;
+  }
   freelanceState.prompt=freelancePrompt(freelanceState);
-  freelanceState.proposal=freelanceProposal(freelanceState);freelanceState.checks={};freelanceState.dirty=false;render();toast('Prompt and proposal prepared.');
+  freelanceState.proposal=freelanceProposal(freelanceState);freelanceState.checks={};freelanceState.dirty=false;render();toast('Analysis, prompt, and proposal ready.');
 });
 document.addEventListener('click',async event=>{
   const action=event.target.closest('[data-freelance-action]')?.dataset.freelanceAction;if(!action)return;

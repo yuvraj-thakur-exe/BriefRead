@@ -300,12 +300,18 @@ async function startStudioAnalysis(){
       if(state.context.trim())form.set('project_context',state.context.trim());
       state.files.forEach(file=>form.append('files',file,file.name));
       try{
-        const result=await api('/api/extract',{method:'POST',body:form,signal:AbortSignal.timeout(30000)});
+        const [result,gate]=await Promise.all([
+          api('/api/extract',{method:'POST',body:form,signal:AbortSignal.timeout(30000)}),
+          state.text.trim().length>=2?post('/api/ai/decision',{original_request:state.text}).catch(()=>null):Promise.resolve(null)
+        ]);
         if(!result.decision_gate||!Array.isArray(result.confirmed_items))throw new Error('Unexpected response');
         const hasBinaryFiles=state.files.some(f=>!/\.(txt|md|csv|json)$/i.test(f.name));
         brief={...result,original_request:hasBinaryFiles?(result.original_request||collected.source):collected.source,
           confirmed_items:result.confirmed_items.map(item=>({...item,human_approved:false}))};
-      }catch{brief.validation_warnings.push('Connected analysis was unavailable. This is a local first pass.');}
+        state.gate=gate;
+      }catch(err){
+        brief.validation_warnings.push('Live API unavailable ('+(err?.message||'network error')+'). Showing offline fallback draft.');
+      }
       if(run!==processingRun)return;
     }
     if(!await advance(3))return;

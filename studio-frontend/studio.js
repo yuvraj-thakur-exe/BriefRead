@@ -123,7 +123,7 @@ function go(page){
   if(!pages[page])return;
   if(state.page&&state.page!=='studio'&&page==='studio')lastNonStudioPage=state.page;
   if(state.page!==page)history.pushState({page},'', '#'+page);
-  state.page=page;closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);
+  state.page=page;closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
 }
 function closeMenu(){$('sidebar').classList.remove('open');$('scrim').classList.remove('open');$('scrim').hidden=true;$('menuToggle').setAttribute('aria-expanded','false');}
 function render(){
@@ -239,19 +239,22 @@ function active(items){return (items||[]).filter(x=>!x.dismissed);}
 function heading(name,description,action=''){return `<div class="view-head"><div><div class="eyebrow">${independent.has(state.page)?'WORKSPACE':'BRIEF WORKSPACE'}</div><h1>${name}</h1><p>${description}</p></div>${action}</div>`;}
 function btn(label,action,ic='arrow',extra=''){return `<button type="button" class="secondary" data-action="${action}" ${extra}>${icon(ic,15)} ${label}</button>`;}
 function tag(label,warn=false){return `<span class="tag ${warn?'warn':''}">${esc(label)}</span>`;}
+function friendlyRouteLabel(route){
+  if(route==='deterministic')return 'Local rules';
+  if(route==='decision_only')return 'Quick triage';
+  if(route==='llm_only')return 'Fast analysis';
+  if(route==='decision_then_llm')return 'Deep check';
+  return 'Smart routing';
+}
 function healthStatusCards(h){
   if(!h)return '';
+  const isOk=String(h.status||'ok').toLowerCase()==='ok';
+  const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
   const pools=(h.ai_key_pools||[]).map(p=>`<span class="tag ${p.healthy?'':'warn'}">${esc(p.pool)}: ${p.healthy?'healthy':'degraded'}</span>`).join(' ');
-  const circuits=(h.circuits||[]).map(c=>`<span class="tag ${c.state==='CLOSED'?'':'warn'}">${esc(c.pool)} circuit: ${esc(c.state)}</span>`).join(' ');
+  const circuits=(h.circuits||[]).map(c=>`<span class="tag ${c.state==='CLOSED'?'':'warn'}">${esc(c.pool)}: ${esc(c.state)}</span>`).join(' ');
   return `<div class="view-stack" style="margin-top:12px">
-    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-      <div class="quote"><small class="muted">API Status</small><div style="font-size:18px;font-weight:700;margin-top:4px">${esc(String(h.status||'ok').toUpperCase())}</div></div>
-      <div class="quote"><small class="muted">Primary LLM</small><div style="font-size:14px;font-weight:600;margin-top:4px">${esc(h.providers?.gemini?.model||'unconfigured')}</div></div>
-      <div class="quote"><small class="muted">Decision API</small><div style="font-size:14px;font-weight:600;margin-top:4px">${esc(h.decision_api?.model||'unconfigured')}</div></div>
-      <div class="quote"><small class="muted">Rate Limiter</small><div style="font-size:14px;font-weight:600;margin-top:4px">${esc(h.rate_limiter?.backend||'memory')}</div></div>
-    </div>
-    <div class="row" style="flex-wrap:wrap">${pools} ${circuits}</div>
-    <details><summary>Inspect raw health JSON</summary><pre style="max-height:300px;overflow:auto">${esc(JSON.stringify(h,null,2))}</pre></details>
+    <div class="notice ${isOk?'':'error'}">${isOk?'All core scoping services are responding normally.':'One or more services need attention.'}</div>
+    ${isOwner?`<div class="row" style="flex-wrap:wrap">${pools} ${circuits}</div><details class="dev-details"><summary>Diagnostics</summary><pre style="max-height:240px;overflow:auto;margin-top:8px">${esc(JSON.stringify(h,null,2))}</pre></details>`:''}
   </div>`;
 }
 function decisionSignalsPanel(b){
@@ -268,7 +271,7 @@ function decisionSignalsPanel(b){
     ['Prompt injection risk',sig.p_prompt_injection,true]
   ]:[];
   return `<section class="card panel stack">
-    <div class="row"><div class="grow"><h2>Decision API v2.0 Signals</h2><p class="muted">${esc(sig?.model||'gemini-decision-2')} · calibrated intake probabilities & boundary verdict.</p></div>${gate?.verdict?tag('Verdict: '+gate.verdict.toUpperCase(),gate.verdict!=='allow'):''}</div>
+    <div class="row"><div class="grow"><h2>Scope confidence signals</h2><p class="muted">Automated intake clarity check & boundary verdict.</p></div>${gate?.verdict?tag('Status: '+title(gate.verdict),gate.verdict!=='allow'):''}</div>
     ${gate?.reason_codes?.length?`<div class="row" style="flex-wrap:wrap">${gate.reason_codes.map(c=>tag(c,true)).join('')}</div>`:''}
     ${bars.length?`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">${bars.map(([label,val,isRisk])=>{
       const p=pct(val);const color=isRisk?(p>=60?'#f28b82':'#8ce1cd'):(p>=52?'#8ce1cd':'#efd09b');
@@ -327,7 +330,7 @@ function view(){
     const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
     const isOwner=gUser?.email?.toLowerCase()==='yuvrajlaptop2008@gmail.com';
     const exclCount=b&&typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).length:0;
-    return heading('Workspace dashboard','Live brief metrics, review stages, and direct access to every scoping & delivery tool.')+`<div class="view-stack">
+    return heading('Dashboard','Overview of your active brief, saved projects, and workspace tools.')+`<div class="view-stack">
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
         <div class="card metric"><span class="metric-icon">${icon('scan',18)}</span><b>${b?active(b.confirmed_items).length:0}</b><small>Requirements</small></div>
         <div class="card metric"><span class="metric-icon">${icon('gauge',18)}</span><b>${b?active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).length:0}</b><small>Open decisions</small></div>
@@ -335,32 +338,78 @@ function view(){
         <div class="card metric"><span class="metric-icon">${icon('shield',18)}</span><b>${exclCount}</b><small>Exclusions</small></div>
       </div>
       <div class="card panel stack">
-        <div class="row"><div class="grow"><h2>Active brief</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · '+esc(b.request_id)+' · '+esc(b.provider_metadata?.model||'verified'):'No brief is currently open. Paste a client request to unlock the 5-stage review flow.'}</p></div>${b?tag(b.provider_metadata?.provider==='local'?'Offline fallback':'Live API',b.provider_metadata?.provider==='local'):''}</div>
-        ${b?reviewFlowStrip(b):'<div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Starter templates</button><button class="secondary" data-nav="saved">My briefs</button></div>'}
-        ${b?'<div class="row"><button class="primary" data-nav="overview">Open overview</button><button class="secondary" data-action="copyPrompt">Copy Prompt</button><button class="secondary" data-action="copyQuestionnaire">Copy Questionnaire</button></div>':''}
+        <div class="row"><div class="grow"><h2>${b?esc(generateSmartBriefTitle(b)):'No active brief'}</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · Ready for review':'Start a new brief or load a sample template to review scope and deliverables.'}</p></div>${b?tag(b.provider_metadata?.provider==='local'?'Draft':'Verified',b.provider_metadata?.provider==='local'):''}</div>
+        ${b?reviewFlowStrip(b):'<div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div>'}
+        ${b?'<div class="row"><button class="primary" data-nav="overview">Open brief</button><button class="secondary" data-action="copyPrompt">Copy prompt</button><button class="secondary" data-action="copyQuestionnaire">Copy questionnaire</button></div>':''}
       </div>
-      <div class="card panel stack"><h2>Full-stack tools</h2><div class="row">${[['plugins','Client plugins'],['freelance','Freelance toolkit'],['tasks','Task plan (Option A/B)'],['dod','Definition of Done'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center'],['settings','API Health']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}<a class="secondary" href="/freelancer" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Universal Studio V2</a>${isOwner?'<a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Owner Vault</a>':''}</div></div>
+      <div class="card panel stack"><h2>Delivery & tools</h2><div class="row">${[['tasks','Task plan'],['dod','Definition of Done'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center'],['plugins','Client plugins'],['freelance','Freelance toolkit'],['permissions','Permissions']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}${isOwner?'<button class="primary" data-nav="cms">Owner Vault</button>':''}</div></div>
     </div>`;
   }
-  if(state.page==='samples')return heading('Sample gallery','Load a real project request template and analyze it with the live API.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div></div><blockquote class="quote">${esc(s.text)}</blockquote><button class="secondary" data-sample="${i}">Load template ${icon('arrow',15)}</button></article>`).join('')}</div>`;
+  if(state.page==='samples')return heading('Sample gallery','Load a ready-made client request template to explore the workflow.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel stack"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div><button class="primary" data-sample="${i}">Use template ${icon('arrow',15)}</button></div><blockquote class="quote" style="margin:0">${esc(s.text)}</blockquote></article>`).join('')}</div>`;
   if(state.page==='saved'){
     const bp=window.briefreadPersistence;
     if(bp && bp.cloudStatus==='unknown'){void bp.probeAndSyncCloud().then(()=>{if(state.page==='saved')render();});}
     const cloudList=bp?.cloudBriefs||[];
     const resumeBtn=state.brief?'<button type="button" class="primary" data-nav="overview">Resume active brief</button>':'';
-    const statusBanner=bp?.cloudStatus==='connected'
-      ?`<div class="notice" style="margin-bottom:14px">Cloud DB connected · Supabase + MongoDB synced (${cloudList.length} cloud brief(s)).</div>`
-      :`<div class="notice" style="margin-bottom:14px"><strong>Persistent Browser DB active</strong> · Projects & history save automatically across reloads. ${esc(bp?.lastSyncError||'Add SUPABASE_* & MONGODB_URI in Vercel to sync across devices.')}</div>`;
-    const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Cloud Saved Briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.status||'draft')} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete cloud brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
-    const localCards=state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())} · ${esc(s.storage==='cloud'?'Cloud synced':'Saved in browser')}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card empty">No saved projects yet. Every analyzed brief is auto-saved here.</div>';
-    return heading('Saved projects','Auto-saved project briefs with cloud DB sync (Supabase + MongoDB) when configured.',`<div class="row">${resumeBtn}${btn('Sync cloud DB','syncCloud','activity')}</div>`)+statusBanner+cloudCards+localCards;
+    const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Synced briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
+    const localCards=state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card panel empty">No saved briefs yet. Analyzed briefs appear here automatically.</div>';
+    return heading('My briefs','Open, resume, or organize your saved project briefs.',`<div class="row">${resumeBtn}${state.saved.length||cloudList.length?tag(bp?.cloudStatus==='connected'?'Synced':'Saved locally',false):''}</div>`)+cloudCards+localCards;
   }
   if(state.page==='activity'){
     const hist=window.briefreadPersistence?window.briefreadPersistence.loadLocalHistory():state.events;
-    return heading('Project history & activity','Persistent log of every brief analysis, approval, reply match, change order, and export.',btn('Clear history','clearHistory','close'))+(hist.length?`<div class="card panel stack">${hist.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card empty">Your persistent project history will appear here.</div>');
+    return heading('Activity','Recent briefs, edits, approvals, and exports.',btn('Clear','clearHistory','close'))+(hist.length?`<div class="card panel stack">${hist.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card panel empty">No activity yet.</div>');
   }
-  if(state.page==='settings')return heading('Settings','Manage your Google account, workspace preferences, and live Vercel API backend.')+`<div class="view-stack"><div class="card panel stack"><h2>Account & preferences</h2><p class="muted">${typeof activeGoogleUser==='function'&&activeGoogleUser()?'Signed in as '+esc(activeGoogleUser().email):'Guest session · Sign in with Google to attach identity to API requests.'}</p><button class="secondary" data-setup-action="account">Manage profile & Google Auth</button></div><div class="card panel stack"><h2>Live backend API</h2><p class="muted">Connected to BriefReady production API by default. Run a standard or deep health check anytime.</p><form id="settingsForm" class="stack"><div class="field"><label for="apiOrigin">API origin</label><input id="apiOrigin" type="url" placeholder="https://briefread-api.vercel.app" value="${esc(state.api)}"></div><div class="row"><button class="primary" type="submit">Save connection</button>${btn('Check health','health','activity')}${btn('Deep check','deepHealth','shield')}</div></form><div id="serviceMessage" role="status">${healthStatusCards(state.health)}</div></div></div>`;
-  if(state.page==='help')return heading('Help & workflow','How BriefRead turns raw client messages into quote-verified, build-ready specs.')+`<div class="stack">${[['1 · Capture & Analyze','Paste the client message, attach PDF/DOCX/TXT/image/audio files, or dictate by voice. Both /api/extract and Decisions API v2.0 evaluate the request live.'],['2 · Verify & Clarify','Check exact source quotes, review Decisions API probability signals, send 3-format questionnaires via Client Plugins, and match replies back with quote verification.'],['3 · Plan & Protect','Compare Option A vs Option B in Task Plan, track Definition of Done progress, detect scope creep with 3-tone pushback scripts, and estimate extras with your own rates.'],['4 · Export & Build','Copy Project Prompt, Questionnaire, or AI README, download the 17-file IDE Blueprint ZIP, or export Markdown/JSON/Print PDF.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
+  if(state.page==='settings'){
+    const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+    const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+    const prefs=typeof localSetup==='function'?localSetup():{reduceMotion:false,destination:'new'};
+    const statusOk=!state.health||state.health.status==='ok';
+    return heading('Settings','Manage your account, preferences, and privacy.')+`<div class="settings-grid">
+      <section class="card panel">
+        <h2>Account</h2>
+        <div class="settings-row">
+          <div><strong>${gUser?esc(gUser.displayName):'Guest session'}</strong><small>${gUser?esc(gUser.email):'Sign in with Google to save your profile'}</small></div>
+          <div class="row">${gUser?'<button class="secondary" data-setup-action="account">Profile</button><button class="secondary" data-setup-action="signout">Sign out</button>':'<button class="primary" data-setup-action="signin-page">Sign in</button>'}</div>
+        </div>
+      </section>
+      <section class="card panel">
+        <h2>Preferences</h2>
+        <div class="settings-row">
+          <div><strong>Default start view</strong><small>Where BriefRead opens after sign-in</small></div>
+          <span class="tag">${prefs.destination==='freelance'?'Freelance toolkit':'New brief'}</span>
+        </div>
+        <div class="settings-row">
+          <div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard smooth transitions'}</small></div>
+          <button class="secondary" data-setup-action="account">Edit preferences</button>
+        </div>
+        <div class="settings-row">
+          <div><strong>Activity history</strong><small>Clear recent workspace log entries in this browser</small></div>
+          <button class="secondary" data-action="clearHistory">Clear history</button>
+        </div>
+      </section>
+      <section class="card panel">
+        <h2>Privacy & permissions</h2>
+        <div class="settings-row">
+          <div><strong>Assistant permissions</strong><small>Choose whether AI may propose edits or read imported replies</small></div>
+          <button class="secondary" data-nav="permissions">Manage</button>
+        </div>
+        <div class="settings-row">
+          <div><strong>Policies & terms</strong><small>Data handling, acceptable use, and AI guidelines</small></div>
+          <button class="secondary" data-nav="policies">View</button>
+        </div>
+      </section>
+      <section class="card panel">
+        <h2>Service status</h2>
+        <div class="settings-row">
+          <div><strong>Analysis service</strong><small>Status of the live scoping engine</small></div>
+          <div class="row"><span class="status-pill ${statusOk?'':'offline'}"><i></i>${statusOk?'Ready':'Check needed'}</span><button class="secondary" data-action="health">Test</button></div>
+        </div>
+        <div id="serviceMessage" role="status">${state.health?healthStatusCards(state.health):''}</div>
+        ${isOwner?`<details class="dev-details"><summary>Owner diagnostics</summary><form id="settingsForm" class="stack" style="margin-top:10px"><label class="field"><span>Service origin</span><input id="apiOrigin" type="url" value="${esc(state.api)}"></label><div class="row"><button class="primary" type="submit">Save</button>${btn('Deep check','deepHealth','shield')}</div></form></details>`:''}
+      </section>
+    </div>`;
+  }
+  if(state.page==='help')return heading('Help','How to turn a client message into a clear, reviewed brief.')+`<div class="stack">${[['1. Capture','Paste a client request, attach files, or dictate by voice from New brief.'],['2. Review','Check verbatim source quotes, resolve open decisions, and flag unclear wording.'],['3. Clarify','Send concise follow-up questions through Client plugins and review client replies before applying.'],['4. Deliver','Compare Option A vs Option B, check acceptance criteria, copy your prompt, or download the handoff ZIP.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
   if(!b)return heading(esc(pages[state.page]),'Open or analyze a brief to unlock this review page.')+'<div class="card panel stack"><h2>No active brief</h2><p class="muted">Paste a client message in New brief, load a sample template, or open a saved project.</p><div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div></div>';
   const banner=b.provider_metadata?.provider==='local'?'<div class="notice error" style="margin-bottom:16px"><strong>Offline fallback draft</strong> · Live backend could not be reached. '+esc((b.validation_warnings||[]).join(' '))+'</div>':'';
   return briefSubnav(b)+banner+briefView(b);
@@ -373,7 +422,7 @@ function briefView(b){
       ${reviewFlowStrip(b)}
       <div class="card panel row" style="flex-wrap:wrap"><button type="button" class="primary" data-action="copyPrompt">${icon('copy',15)} Copy Prompt</button><button type="button" class="secondary" data-action="copyQuestionnaire">${icon('chat',15)} Copy Questionnaire</button><button type="button" class="secondary" data-action="copyAgent">${icon('file',15)} Copy AI README</button><button type="button" class="secondary" data-action="exportPack">${icon('download',15)} Download ZIP</button><button type="button" class="secondary" data-nav="plugins">Client Plugins</button><button type="button" class="secondary" data-nav="changes">Change Orders</button></div>
       <div class="grid">${[[confirmed.length,b.provider_metadata?.provider==='local'?'Candidate requirements':'Confirmed requirements','scan'],[unclear.length,'Unclear terms','chat'],[missing.filter(x=>!x.resolved_value).length,'Open decisions','gauge']].map(([n,l,ic])=>`<div class="card metric"><span class="metric-icon">${icon(ic,18)}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
-      <div class="card panel"><div class="row"><div class="grow"><h2>${esc(title(b.decision_gate.project_type))} project</h2><p class="muted">Brief ${esc(b.request_id)} · ${esc(b.provider_metadata?.provider||'api')} / ${esc(b.provider_metadata?.model||'verified')}</p></div>${state.routeDecision?tag('Router: '+(state.routeDecision.route||'auto'),state.routeDecision.route==='decision_then_llm'):''}${tag(b.provider_metadata?.provider==='local'?'Offline fallback':'Live verified',b.provider_metadata?.provider==='local')}</div><p style="margin-top:12px">${state.routeDecision?esc(state.routeDecision.reason)+' — ':'Start by checking verbatim source quotes and resolving open decisions before committing timeline or price.'}</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="evidence">Review evidence ${icon('arrow',16)}</button><button class="secondary" data-nav="decision">Decision Gate</button><button class="secondary" data-nav="tasks">Option A / B Plan</button></div></div>
+      <div class="card panel"><div class="row"><div class="grow"><h2>${esc(generateSmartBriefTitle(b))}</h2><p class="muted">${esc(title(b.decision_gate.project_type))} · ${esc(b.request_id)}</p></div>${state.routeDecision?tag(friendlyRouteLabel(state.routeDecision.route),false):''}${tag(b.provider_metadata?.provider==='local'?'Draft':'Verified',b.provider_metadata?.provider==='local')}</div><p style="margin-top:12px">${state.routeDecision?esc(state.routeDecision.reason)+' — ':'Start by checking verbatim source quotes and resolving open decisions before committing timeline or price.'}</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="evidence">Review evidence ${icon('arrow',16)}</button><button class="secondary" data-nav="decision">Decision Gate</button><button class="secondary" data-nav="tasks">Option A / B Plan</button></div></div>
       <div class="card panel"><h2>Next questions</h2>${questions.length?questions.slice(0,3).map(q=>`<div class="quote">${esc(q.question)}</div>`).join(''):'<p class="muted">No questions recorded.</p>'}<div class="row"><button class="secondary" data-nav="questions">View client questions</button><button class="secondary" data-nav="plugins">Send via Client Plugins</button></div></div>
       ${readinessPanel(b)}
       ${active(b.risk_alerts).map(r=>`<div class="card panel"><div class="row">${tag(r.severity,true)}<h3>${esc(r.title)}</h3></div><p class="muted">${esc(r.reason)}</p></div>`).join('')}</div>`;
@@ -383,7 +432,7 @@ function briefView(b){
       const shown=confirmed.filter(e=>evidenceFilter==='approved'?e.human_approved:evidenceFilter==='pending'?!e.human_approved:true);
       return heading('Evidence','Compare interpreted requirements with their original source quotes.')+`<div class="toolbar" style="margin-bottom:12px"><input id="evidenceSearch" placeholder="Search evidence…" aria-label="Search evidence"><div class="filter-pills" role="group" aria-label="Filter evidence">${[['all',`All (${confirmed.length})`],['approved',`Approved (${approvedCount})`],['pending',`Pending (${pendingCount})`]].map(([id,label])=>`<button type="button" class="filter-pill ${evidenceFilter===id?'active':''}" data-ev-filter="${id}">${label}</button>`).join('')}</div></div><div id="evidenceList" class="stack">${shown.map(e=>evidenceCard(e,confirmed.indexOf(e))).join('')||'<div class="card empty">No requirements match this filter.</div>'}</div>`;
     }
-    case 'decision':return heading('Decision Gate','Live Decisions API v2.0 signals, unclear terms, and unresolved scope before committing.')+`<div class="view-stack">${decisionSignalsPanel(b)}<div class="card panel"><h2>Scope signals</h2><div class="stack">${[['Budget',b.decision_gate.has_clear_budget],['Hard deadline',b.decision_gate.has_hard_deadline],['Target audience',b.decision_gate.has_target_audience],['Deliverables',b.decision_gate.has_deliverables]].map(([l,v])=>`<div class="row"><span class="grow">${l}</span>${tag(v?'Specified':'To be confirmed',!v)}</div>`).join('')}</div></div>
+    case 'decision':return heading('Decision Gate','Scope signals, unclear wording, and open decisions before committing.')+`<div class="view-stack">${decisionSignalsPanel(b)}<div class="card panel"><h2>Scope signals</h2><div class="stack">${[['Budget',b.decision_gate.has_clear_budget],['Hard deadline',b.decision_gate.has_hard_deadline],['Target audience',b.decision_gate.has_target_audience],['Deliverables',b.decision_gate.has_deliverables]].map(([l,v])=>`<div class="row"><span class="grow">${l}</span>${tag(v?'Specified':'To be confirmed',!v)}</div>`).join('')}</div></div>
       ${active(b.conflicts).length?`<div class="card panel stack"><h2>Detected conflicts (${active(b.conflicts).length})</h2>${active(b.conflicts).map(c=>`<div class="quote"><strong>${esc(c.summary)}</strong></div>`).join('')}</div>`:''}
       <div class="card panel"><h2>Unclear language</h2>${unclear.map(u=>`<div class="quote"><strong>${esc(u.term)}</strong><p>${esc(u.reason)}</p></div>`).join('')||'<p class="muted">No unclear terms recorded.</p>'}</div>
       <div class="card panel"><h2>Missing decisions</h2>${missing.map(m=>`<div class="field"><label for="decision-${esc(m.id)}">${esc(m.field)}</label><input id="decision-${esc(m.id)}" data-decision="${esc(m.id)}" value="${esc(m.resolved_value||'')}" placeholder="To be confirmed"><small class="muted">${esc(m.why_it_matters||'')}</small></div>`).join('')}</div></div>`;
@@ -624,7 +673,7 @@ document.addEventListener('keydown',event=>{
 });
 window.addEventListener('popstate',()=>{
   const page=location.hash.slice(1);
-  state.page=resolvePage(page);if(legacyComposerPages.has(page))history.replaceState({page:'new'},'', '#new');closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);
+  state.page=resolvePage(page);if(legacyComposerPages.has(page))history.replaceState({page:'new'},'', '#new');closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
 });
 const initialPage=location.hash.slice(1);
 state.page=resolvePage(initialPage);

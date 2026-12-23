@@ -34,14 +34,13 @@ let selectedPolicy='terms';
 function landingPolicyContent(id){
   const p=policyDocuments[id];if(!p)return '';
   return `<h2 id="landingPolicyTitle">${p.title}</h2><p>${p.summary}</p>
-    <div class="notice">Live deployment · BriefReady Studio (briefready-unitycodes.web.app) · Transient guest default, real Google Auth, zero auto-send.</div>
     ${p.sections.map(([title,body])=>`<section><h3>${title}</h3><p>${body}</p></section>`).join('')}`;
 }
 function policyView(){
   const p=policyDocuments[selectedPolicy]||policyDocuments.terms;
-  return heading('Policies & terms','Information about using this BriefRead deployment.')+`<div class="policy-layout">
+  return heading('Policies & terms','Information about using BriefRead Studio.')+`<div class="policy-layout">
     <nav class="policy-nav" aria-label="Policy documents">${Object.entries(policyDocuments).map(([id,doc])=>`<button data-policy-open="${id}" class="${id===selectedPolicy?'selected':''}" aria-current="${id===selectedPolicy?'page':'false'}">${doc.title}</button>`).join('')}</nav>
-    <article class="card panel policy-article"><div class="notice">Live deployment · BriefReady Studio (briefready-unitycodes.web.app) + API (briefread-api.vercel.app). Review drafts with legal counsel before signing binding contracts.</div>
+    <article class="card panel policy-article">
       <h2>${p.title}</h2><p class="muted">${p.summary}</p>
       ${p.sections.map(([title,body])=>`<section><h3>${title}</h3><p>${body}</p></section>`).join('')}
     </article></div>`;

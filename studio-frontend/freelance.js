@@ -14,7 +14,7 @@ const freelanceDetails={
   design:[['screens','Screens or assets'],['style','Brand and visual references'],['formats','Sizes and delivery formats']],
   other:[['scope','Project-specific requirements']]
 };
-const freelanceState={type:'website',request:'',goal:'',deliverables:'',constraints:'',budget:'',deadline:'',revisions:'',details:{},prompt:'',proposal:'',checks:{},dirty:false,workNotes:'',review:null,analysis:null,analysisMode:'',analyzing:false,analysisError:''};
+const freelanceState={type:'website',tab:'prompt',request:'',goal:'',deliverables:'',constraints:'',budget:'',deadline:'',revisions:'',details:{},prompt:'',proposal:'',checks:{},dirty:false,workNotes:'',review:null,analysis:null,analysisMode:'',analyzing:false,analysisError:''};
 function freelancePrompt(data){
   const type=freelanceTypes[data.type]||freelanceTypes.other;
   const fields=freelanceFields.map(([key,label])=>'### '+label+'\n'+(data[key]?.trim()?quotedText(data[key].trim()):'Not provided — ask the client if needed.'));
@@ -68,49 +68,68 @@ function freelanceView(){
     `<textarea name="${key}" data-freelance-field="${key}" maxlength="20000" ${key==='request'?'required':''} placeholder="${placeholder}">${esc(f[key])}</textarea>`:
     `<input name="${key}" data-freelance-field="${key}" maxlength="1000" value="${esc(f[key])}" placeholder="${placeholder}">`}</label>`;
   const checks=freelanceCheckList(f.type),done=checks.filter((_,i)=>f.checks[i]==='done'||f.checks[i]==='na').length;
-  return heading('Freelance workspace','Real multi-workstream analysis via /api/universal/analyze with Quote Readiness 2.0, editable prompt, proposal, and delivery review.','<a class="secondary" href="/freelancer" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 12px">Open Full Universal Studio V2</a>')+`
-    <div class="freelance-display"><strong>Current display</strong><span id="freelanceViewport">${freelanceViewport()}</span><small>Connected to ${esc(state.api||'live backend')}.</small></div>
-    ${f.analysis?`<section class="card panel stack" style="margin-bottom:16px">
-      <div class="row"><div class="grow"><h2>Live Universal Analysis</h2><p class="muted">Detected ${esc((f.analysis.workstreams||f.analysis.detected_categories||[]).map(c=>c.label||c.category_id||c.id).join(', ')||'General project')} · Mode: ${esc(f.analysisMode||'live')}</p></div>${tag('Quote Readiness: '+(f.analysis.quote_readiness?.score ?? '—')+'/100',(f.analysis.quote_readiness?.score??0)<70)}</div>
-      ${(f.analysis.deliverables||[]).length?`<div class="quote"><small class="muted">Extracted deliverables (${f.analysis.deliverables.length})</small><ul style="margin:6px 0 0;padding-left:18px">${f.analysis.deliverables.slice(0,8).map(d=>`<li><strong>${esc(d.name||d.title||'Deliverable')}</strong>${d.quantity&&d.quantity!=='To be confirmed'?' ×'+esc(String(d.quantity)):''}${d.description?' — '+esc(d.description):''}</li>`).join('')}</ul></div>`:''}
+  const activeTab=f.tab||'prompt';
+  const score=f.analysis?.quote_readiness?.score;
+  const workstreams=(f.analysis?.workstreams||f.analysis?.detected_categories||[]).map(c=>c.label||c.category_id||c.id).filter(Boolean);
+  let outputPanel='';
+  if(activeTab==='prompt'){
+    outputPanel=`<div class="stack">
+      <div class="notice" id="freelanceStale" ${f.dirty?'':'hidden'}>Project details changed. Rebuild to refresh the prompt and proposal.</div>
+      ${f.prompt?`<textarea class="fl-output" aria-label="Editable project prompt" data-freelance-output="prompt">${esc(f.prompt)}</textarea>
+      <div class="row"><button type="button" class="primary" data-freelance-action="copyPrompt" ${f.dirty?'disabled':''}>${icon('copy',15)} Copy prompt</button><button type="button" class="secondary" data-freelance-action="download" ${f.dirty?'disabled':''}>${icon('download',15)} Download Markdown</button></div>`:'<div class="empty">Fill in the client request and click <strong>Generate prompt & proposal</strong> to create a structured project prompt.</div>'}
+    </div>`;
+  }else if(activeTab==='proposal'){
+    outputPanel=f.proposal
+      ?`<div class="stack"><textarea class="fl-output" aria-label="Editable client proposal" data-freelance-output="proposal">${esc(f.proposal)}</textarea><div class="row"><button type="button" class="primary" data-freelance-action="copyProposal" ${f.dirty?'disabled':''}>${icon('copy',15)} Copy proposal</button></div></div>`
+      :'<div class="empty">Generate a brief to draft an editable client proposal.</div>';
+  }else if(activeTab==='checklist'){
+    outputPanel=`<div class="stack">
+      <div class="row"><strong class="grow">Delivery readiness</strong>${tag(`${done}/${checks.length} reviewed`,done<checks.length)}</div>
+      <div class="freelance-progress"><i style="width:${done/checks.length*100}%"></i></div>
+      <div>${checks.map((c,i)=>`<label class="freelance-check"><span>${c}</span><select data-freelance-check="${i}">${[['','Pending'],['done','Checked'],['rework','Needs work'],['na','N/A']].map(([v,l])=>`<option value="${v}" ${(f.checks[i]||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+    </div>`;
+  }else{
+    outputPanel=`<div class="stack">
+      <p class="muted">Paste your delivery notes to check whether every agreed deliverable is covered.</p>
+      <textarea aria-label="Delivery notes" rows="5" data-freelance-notes placeholder="Paste delivery notes…">${esc(f.workNotes)}</textarea>
+      <div class="row"><button type="button" class="primary" data-freelance-action="review">Compare notes</button></div>
+      ${f.review?`<div id="freelanceReviewResult" class="stack">${f.reviewCoverage!==undefined?`<div class="row"><strong class="grow">Deliverable coverage</strong>${tag(f.reviewCoverage+'%',f.reviewCoverage<100)}</div>`:''}${f.review.length?f.review.map(r=>`<div class="freelance-check"><span>${esc(r.text)}</span><small>${r.status==='partial_review'?'Partial':r.mentioned?'Mentioned':'Missing'}</small></div>`).join(''):'<p class="muted">Add one deliverable per line in the form to compare.</p>'}${f.reviewFollowup?`<div class="quote stack" style="margin:0"><small class="muted">Suggested follow-up</small><p style="white-space:pre-wrap;margin:4px 0">${esc(f.reviewFollowup)}</p><button type="button" class="secondary" data-freelance-action="copyFollowup">Copy follow-up</button></div>`:''}</div>`:''}
+    </div>`;
+  }
+  return heading('Freelance toolkit','Build structured prompts, client proposals, and delivery checks for any project type.',
+    state.brief?'<button type="button" class="secondary" data-freelance-action="import">Import active brief</button>':'')+`
+    ${f.analysis?`<section class="card panel row" style="margin-bottom:16px;flex-wrap:wrap;gap:12px">
+      <div class="grow"><h2>${esc(workstreams.join(', ')||type.label)}</h2><p class="muted">${(f.analysis.deliverables||[]).length} deliverable(s) identified</p></div>
+      ${score!==undefined?tag(`Readiness: ${score}/100`,score<70):''}
     </section>`:''}
     ${f.analysisError?`<div class="notice error" style="margin-bottom:16px">${esc(f.analysisError)}</div>`:''}
-    <div class="freelance-layout">
+    <div class="fl-grid">
       <form id="freelanceForm" class="card panel stack">
-        <div class="row"><div class="grow"><h2>Project details</h2><p class="muted">Use the client’s own words where possible.</p></div>
-        ${state.brief?'<button type="button" class="secondary" data-freelance-action="import">Use current brief</button>':''}</div>
-        <label class="field">Project type<select id="freelanceType">${Object.entries(freelanceTypes).map(([id,t])=>`<option value="${id}" ${id===f.type?'selected':''}>${t.label}</option>`).join('')}</select></label>
-        ${field('request','Client request','Paste the original request…',true)}
-        ${field('goal','Goal and audience','Who is it for and what should it achieve?')}
-        ${field('deliverables','Deliverables','List the agreed outputs…',true)}
-        ${field('constraints','Constraints and references','Formats, brand references or other agreed constraints…',true)}
-        <fieldset class="freelance-details"><legend>Project-specific details</legend>
-          ${(freelanceDetails[f.type]||freelanceDetails.other).map(([key,label])=>`<label class="field">${label}<textarea data-freelance-detail="${key}" maxlength="4000" placeholder="Record agreed details…">${esc(f.details[f.type]?.[key]||'')}</textarea></label>`).join('')}
-        </fieldset>
-        ${field('budget','Budget','Leave blank if unknown')}
-        ${field('deadline','Deadline','Leave blank if unknown')}
-        ${field('revisions','Revisions and milestones','Record agreed limits or milestones')}
-        <button class="primary" type="submit" ${f.analyzing?'disabled':''}>${f.analyzing?'Analyzing with live API…':'Analyze & generate prompt + proposal'}</button>
+        <div class="fl-row-2">
+          <label class="field"><span>Project type</span><select id="freelanceType">${Object.entries(freelanceTypes).map(([id,t])=>`<option value="${id}" ${id===f.type?'selected':''}>${t.label}</option>`).join('')}</select></label>
+          ${field('goal','Goal & audience','Who is it for?')}
+        </div>
+        ${field('request','Client request','Paste the client’s message…',true)}
+        ${field('deliverables','Deliverables','One deliverable per line…',true)}
+        <div class="fl-row-2">
+          ${field('budget','Budget','Leave blank if unconfirmed')}
+          ${field('deadline','Deadline','Leave blank if unconfirmed')}
+        </div>
+        <div class="fl-row-2">
+          ${field('revisions','Revisions & milestones','e.g. 2 rounds')}
+          ${field('constraints','Constraints','Tools, style, brand rules')}
+        </div>
+        <details class="fl-details"><summary>More project details (${(freelanceDetails[f.type]||freelanceDetails.other).length})</summary>
+          <div class="stack">${(freelanceDetails[f.type]||freelanceDetails.other).map(([key,label])=>`<label class="field"><span>${label}</span><textarea rows="2" data-freelance-detail="${key}" maxlength="4000" placeholder="Optional agreed details…">${esc(f.details[f.type]?.[key]||'')}</textarea></label>`).join('')}</div>
+        </details>
+        <div class="row"><button class="primary" type="submit" ${f.analyzing?'disabled':''}>${f.analyzing?'Generating…':'Generate prompt & proposal'}</button></div>
       </form>
-      <div class="view-stack">
-        <section class="card panel stack"><h2>Project prompt</h2><p class="muted">Copy into your preferred AI agent. Review its output before delivery.</p>
-          <div class="notice" id="freelanceStale" ${f.dirty?'':'hidden'}>Project details changed. Generate again to update the prompt and proposal.</div>
-          ${f.prompt?`<textarea class="freelance-output" aria-label="Editable project prompt" data-freelance-output="prompt">${esc(f.prompt)}</textarea>
-          <div class="row"><button class="secondary" data-freelance-action="copyPrompt" ${f.dirty?'disabled':''}>Copy prompt</button><button class="secondary" data-freelance-action="download" ${f.dirty?'disabled':''}>Download Markdown</button></div>`:'<div class="notice">Generate a prompt from the project details.</div>'}
-        </section>
-        ${f.proposal?`<section class="card panel stack"><h2>Client proposal draft</h2><p class="muted">Edit the wording before sharing.</p>
-          <textarea class="freelance-output" aria-label="Editable proposal" data-freelance-output="proposal">${esc(f.proposal)}</textarea>
-          <button class="secondary" data-freelance-action="copyProposal" ${f.dirty?'disabled':''}>Copy proposal</button></section>`:''}
-        <section class="card panel stack"><h2>Delivery work check</h2><p class="muted">${done} of ${checks.length} reviewed or marked not applicable.</p>
-          <div class="freelance-progress"><i style="width:${done/checks.length*100}%"></i></div>
-          ${checks.map((c,i)=>`<label class="freelance-check"><span>${c}</span><select data-freelance-check="${i}">${[['','Pending'],['done','Checked'],['rework','Needs work'],['na','N/A']].map(([v,l])=>`<option value="${v}" ${(f.checks[i]||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>`).join('')}
-        </section>
-        <section class="card panel stack"><h2>Compare delivery notes</h2><p class="muted">Paste delivery notes to check whether each deliverable is mentioned. This text comparison cannot verify the actual work.</p>
-          <textarea aria-label="Delivery notes" data-freelance-notes placeholder="Paste delivery notes…">${esc(f.workNotes)}</textarea>
-          <button class="secondary" data-freelance-action="review">Compare notes</button>
-          ${f.review?`<div id="freelanceReviewResult" class="stack">${f.reviewCoverage!==undefined?`<div class="row"><strong class="grow">Text Mention Coverage</strong>${tag(f.reviewCoverage+'%',f.reviewCoverage<100)}</div>`:''}${f.review.length?f.review.map(r=>`<div class="freelance-check"><span>${esc(r.text)}</span><small>${r.status==='partial_review'?'Partial — review':r.mentioned?'Mentioned':'Not mentioned'}</small></div>`).join(''):'<p class="muted">Add one deliverable per line to compare.</p>'}${f.reviewFollowup?`<div class="quote stack" style="margin:0"><small class="muted">Draft client follow-up</small><p style="white-space:pre-wrap;margin:4px 0">${esc(f.reviewFollowup)}</p><button type="button" class="secondary" data-freelance-action="copyFollowup">Copy follow-up draft</button></div>`:''}</div>`:''}
-        </section>
-      </div>
+      <section class="card panel">
+        <div class="fl-tabs" role="tablist" aria-label="Toolkit output">
+          ${[['prompt','Prompt'],['proposal','Proposal'],['checklist',`Checklist (${done}/${checks.length})`],['review','Delivery check']].map(([id,lbl])=>`<button type="button" class="${activeTab===id?'active':''}" data-fl-tab="${id}">${lbl}</button>`).join('')}
+        </div>
+        ${outputPanel}
+      </section>
     </div>`;
 }
 window.addEventListener('resize',()=>{
@@ -157,14 +176,16 @@ document.addEventListener('submit',async event=>{
       log('Ran Universal V2 freelance analysis');
     }
   }catch(err){
-    freelanceState.analysisError='Live /api/universal/analyze unavailable ('+(err?.message||'network error')+'). Using structured local draft.';
+    freelanceState.analysisError='Using a structured local draft right now.';
   }finally{
     freelanceState.analyzing=false;
   }
   freelanceState.prompt=freelancePrompt(freelanceState);
-  freelanceState.proposal=freelanceProposal(freelanceState);freelanceState.checks={};freelanceState.dirty=false;render();toast('Analysis, prompt, and proposal ready.');
+  freelanceState.proposal=freelanceProposal(freelanceState);freelanceState.checks={};freelanceState.dirty=false;freelanceState.tab='prompt';render();toast('Prompt & proposal ready.');
 });
 document.addEventListener('click',async event=>{
+  const flTab=event.target.closest('[data-fl-tab]')?.dataset.flTab;
+  if(flTab){freelanceState.tab=flTab;render();return;}
   const action=event.target.closest('[data-freelance-action]')?.dataset.freelanceAction;if(!action)return;
   if(action==='import'&&state.brief){
     if(freelanceState.request&&!confirm('Replace the client request in this form with the current brief?'))return;
@@ -181,7 +202,7 @@ document.addEventListener('click',async event=>{
         freelanceState.review=(res.checks||[]).map(c=>({text:c.deliverable,mentioned:c.mentioned,status:c.status}));
         freelanceState.reviewFollowup=res.draft_followup_message||'';
         freelanceState.reviewCoverage=res.coverage_percent;
-        log('Ran /api/freelance/delivery-check ('+res.coverage_percent+'% mentioned)');
+        log('Checked delivery coverage ('+res.coverage_percent+'%)');
         render();
         toast('Delivery check complete ('+res.coverage_percent+'% mentioned).');
         return;

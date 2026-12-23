@@ -70,50 +70,51 @@ function entryScreen(page) {
   let body = '';
   if (page === 'signin' || page === 'signup') {
     if (gUser) {
-      body = `<span class="entry-eyebrow">SIGNED IN</span><h1>Welcome back, ${esc(gUser.displayName)}</h1>
-        <p>${esc(gUser.email)}</p>
+      const initial = (gUser.displayName || gUser.email || 'U')[0].toUpperCase();
+      body = `<span class="entry-eyebrow">ACCOUNT</span><h1>Welcome back</h1>
+        <div class="entry-profile-bar"><span class="account-avatar">${esc(initial)}</span><div><strong>${esc(gUser.displayName)}</strong><small>${esc(gUser.email)}</small></div></div>
         <button class="landing-primary entry-wide" data-setup-action="enter">Open workspace ${icon('arrow', 17)}</button>
-        <button class="entry-text-action" data-setup-action="account">Profile & preferences</button>
-        <button class="entry-text-action" data-setup-action="signout">Sign out of Google</button>`;
+        <div class="row" style="margin-top:10px;gap:8px">
+          <button class="entry-text-action grow" style="margin:0" data-setup-action="account">Profile & preferences</button>
+          <button class="entry-text-action grow" style="margin:0" data-setup-action="signout">Sign out</button>
+        </div>`;
     } else {
-      body = `<span class="entry-eyebrow">BRIEFREAD WORKSPACE</span><h1>Sign in to BriefRead</h1>
-        <p>Authenticate with Google to access your workspace, or continue as a guest with transient session privacy.</p>
+      body = `<span class="entry-eyebrow">BRIEFREAD STUDIO</span><h1>Sign in</h1>
+        <p>Sign in with Google to save your profile across sessions, or continue as a guest.</p>
         <button class="google-entry-button" data-setup-action="google-signin" ${authBusy ? 'disabled' : ''}>
-          <span class="google-letter" aria-hidden="true">G</span> ${authBusy ? 'Connecting Google…' : 'Continue with Google'}
+          <span class="google-letter" aria-hidden="true">G</span> ${authBusy ? 'Connecting…' : 'Continue with Google'}
         </button>
         ${authErrorMessage ? `<p class="notice error" id="googleStatus" role="alert" style="margin-top:10px">${esc(authErrorMessage)}</p>` : ''}
-        ${!authReady ? '<p class="entry-note" role="status">Google Auth config not detected in this build.</p>' : ''}
-        <button class="entry-text-action" data-setup-action="guest">Continue as guest (no sign-in)</button>
-        <div class="entry-switch">Customize workspace preferences? <button data-setup-action="start">Workspace setup</button></div>`;
+        ${!authReady ? '<p class="entry-note" role="status">Google Sign-In is unavailable in this environment.</p>' : ''}
+        <button class="entry-text-action" data-setup-action="guest">Continue as guest</button>`;
     }
   } else if (page === 'account') {
-    body = `<span class="entry-eyebrow">ACCOUNT & PREFERENCES</span><h1>Profile & preferences</h1>
-      <p>${gUser ? `Signed in with Google as ${esc(gUser.email)}.` : 'Manage your workspace defaults in this browser.'}</p>
+    body = `<span class="entry-eyebrow">ACCOUNT</span><h1>Profile & preferences</h1>
+      <p>${gUser ? esc(gUser.email) : 'Manage your workspace defaults.'}</p>
       <form id="setupForm" class="entry-form">${setupForm(true)}<button class="landing-primary entry-wide" type="submit">Save preferences</button></form>
-      ${gUser ? '<button class="entry-text-action" data-setup-action="signout">Sign out of Google</button>' : '<button class="google-entry-button" style="margin-top:12px" data-setup-action="google-signin"><span class="google-letter" aria-hidden="true">G</span> Sign in with Google</button>'}`;
+      ${gUser ? '<button class="entry-text-action" data-setup-action="signout">Sign out</button>' : '<button class="google-entry-button" style="margin-top:12px" data-setup-action="google-signin"><span class="google-letter" aria-hidden="true">G</span> Sign in with Google</button>'}`;
   } else if (setupStep === 'welcome') {
-    body = `<span class="entry-eyebrow">WELCOME TO BRIEFREAD</span><h1>Set up your workspace</h1>
-      <p>Choose your project focus and starting view. Guest drafts remain transient by default.</p>
+    body = `<span class="entry-eyebrow">WELCOME</span><h1>Set up your workspace</h1>
+      <p>Choose your project focus and default start page.</p>
       <div class="entry-benefits"><span>${icon('file', 18)} Client briefs</span><span>${icon('code', 18)} Agent prompts</span><span>${icon('check', 18)} Delivery checks</span></div>
-      <button class="landing-primary entry-wide" data-setup-action="next">Begin setup ${icon('arrow', 17)}</button>
-      <button class="entry-text-action" data-setup-action="guest">Continue as guest</button>
-      <div class="entry-switch">Want to sign in with Google? <button data-setup-action="signin-page">Sign in</button></div>`;
+      <button class="landing-primary entry-wide" data-setup-action="next">Get started ${icon('arrow', 17)}</button>
+      <button class="entry-text-action" data-setup-action="guest">Skip for now</button>`;
   } else {
     const step = setupStep === 'profile' ? 1 : 2;
-    body = `<span class="entry-eyebrow">SETUP · STEP ${step} OF 2</span><div class="entry-progress"><i style="width:${step * 50}%"></i></div>
-      <h1>${step === 1 ? 'Your workspace profile' : 'Choose your workflow'}</h1>
-      <p>${step === 1 ? 'Set your display name and role.' : 'Pick your usual project types and starting page.'}</p>
+    body = `<span class="entry-eyebrow">STEP ${step} OF 2</span><div class="entry-progress"><i style="width:${step * 50}%"></i></div>
+      <h1>${step === 1 ? 'Your profile' : 'Your workflow'}</h1>
+      <p>${step === 1 ? 'Set your display name and role.' : 'Pick your usual project types.'}</p>
       <form id="setupForm" class="entry-form">${setupForm()}<button class="landing-primary entry-wide" type="submit">${step === 1 ? 'Continue' : 'Finish setup'}</button></form>
       <button class="entry-text-action" data-setup-action="back-step">Back</button>`;
   }
-  return `<div class="entry-page"><header class="entry-header"><button class="entry-back" data-setup-action="exit">← Back</button>
-    <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefRead <b>Studio</b></span></div></header>
-    <main class="entry-main"><aside class="entry-story"><div class="landing-badge"><i></i> Real Google Auth</div>
-      <h2>From client request to <span>reviewed handoff.</span></h2>
-      <p>Prepare source-linked briefs, project prompts, client reply matching, and delivery checks in one workspace.</p>
-      <div class="entry-story-art" aria-hidden="true"><span>${icon('file', 23)} Client request</span><span>${icon('scan', 23)} Reviewed scope</span><span>${icon('layers', 23)} Project handoff</span></div>
+  return `<div class="entry-page"><header class="entry-header"><button class="entry-back" data-setup-action="exit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6"/></svg> Back</button>
+    <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefRead</span></div></header>
+    <main class="entry-main"><aside class="entry-story"><div class="landing-badge"><i></i> BriefRead Studio</div>
+      <h2>From client request to <span>clear handoff.</span></h2>
+      <p>Turn messy requests into source-linked briefs, targeted questions, and ready-to-build prompts.</p>
+      <div class="entry-story-art" aria-hidden="true"><span>${icon('file', 20)} Request</span><span>${icon('scan', 20)} Evidence</span><span>${icon('layers', 20)} Handoff</span></div>
     </aside><section class="entry-card">${body}
-      <p class="entry-disclosure">Client requests stay transient in memory unless you explicitly save or export. Zero auto-emails or auto-uploads.</p>
+      <div class="entry-disclosure"><span>Private by default</span><button type="button" data-nav="policies">Privacy & terms</button></div>
     </section></main></div>`;
 }
 function saveSetup() {

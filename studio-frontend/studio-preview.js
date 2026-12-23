@@ -159,7 +159,7 @@
         <div class="grow stack" style="gap:6px">
           <div class="row" style="gap:8px;flex-wrap:wrap">
             <span class="sp-eyebrow">${esc(b.request_id || 'DRAFT')}</span>
-            ${state.routeDecision?.route ? tag(`Router: ${state.routeDecision.route}`, false) : ''}
+            ${state.routeDecision?.route && typeof friendlyRouteLabel === 'function' ? tag(friendlyRouteLabel(state.routeDecision.route), false) : ''}
             ${tag(isOffline ? 'Offline fallback' : 'Source-linked', isOffline)}
             ${editing ? tag('Editing live — click Done to sync agent', true) : ''}
           </div>

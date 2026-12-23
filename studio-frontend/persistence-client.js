@@ -66,12 +66,12 @@
         const mongo = Boolean(health?.persistence?.mongodb_configured);
         if (!supa || !mongo) {
           this.cloudStatus = 'local_only';
-          this.lastSyncError = `Cloud DB env not configured on Vercel yet (Supabase: ${supa ? 'ready' : 'pending'}, MongoDB: ${mongo ? 'ready' : 'pending'}). Saving projects & history locally in your browser.`;
+          this.lastSyncError = '';
           return { connected: false, supabase: supa, mongodb: mongo };
         }
         if (!gUser) {
           this.cloudStatus = 'needs_signin';
-          this.lastSyncError = 'Sign in with Google to sync saved projects across devices.';
+          this.lastSyncError = '';
           return { connected: false, supabase: supa, mongodb: mongo };
         }
         const wsRes = await api('/api/workspaces');

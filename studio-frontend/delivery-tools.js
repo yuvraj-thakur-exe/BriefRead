@@ -215,7 +215,7 @@ function calcEstimateMarkup() {
       <div class="quote"><small class="muted">By % of original quote</small><div id="calcPctOut" style="font-size:20px;font-weight:700;margin-top:4px">${byPct !== null ? esc(cur + ' ' + byPct.toLocaleString()) : 'Enter quote & %'}</div></div>
       <div class="quote"><small class="muted">By hourly rate × extra hours</small><div id="calcHrsOut" style="font-size:20px;font-weight:700;margin-top:4px">${byHrs !== null ? esc(cur + ' ' + byHrs.toLocaleString()) : 'Enter rate & hours'}</div></div>
     </div>
-    <div class="row"><button type="button" class="secondary" data-action="verifyEstimate">Verify via /api/estimate/change-order</button><small id="calcApiStatus" class="muted"></small></div>
+    <div class="row"><button type="button" class="secondary" data-action="verifyEstimate">Recalculate on server</button><small id="calcApiStatus" class="muted"></small></div>
   </section>`;
 }
 
@@ -257,7 +257,7 @@ function enhancedTaskPlanView(brief) {
   return heading('Task plan', 'Option A vs Option B release comparison and phased delivery board derived strictly from the brief.', btn('Copy Prompt', 'copyPrompt', 'copy')) + `
     <div class="view-stack">
       <section class="card panel stack">
-        <div class="row"><div class="grow"><h2>Release Options (Option A vs Option B)</h2><p class="muted">Compare phased MVP vs full-scope launch before committing timeline or cost.</p></div>${tag(data ? '/api/plan synced' : 'AI / rule suggestion', true)}</div>
+        <div class="row"><div class="grow"><h2>Release Options (Option A vs Option B)</h2><p class="muted">Compare phased MVP vs full-scope launch before committing timeline or cost.</p></div>${tag(data ? 'Synced' : 'Draft suggestion', !data)}</div>
         <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
           ${options.map((opt) => `<article class="card panel stack" style="background:rgba(16,20,31,0.55)">
             <div class="row"><strong class="grow">${esc(opt.label)}</strong>${tag((opt.included_item_ids || []).length + ' in / ' + (opt.deferred_or_open_ids || []).length + ' open')}</div>
@@ -444,7 +444,7 @@ function enhancedExportView(brief) {
         <div class="row">${btn('Copy Questionnaire', 'copyQuestionnaire', 'copy')}<button type="button" class="secondary" data-nav="plugins">Open Client Plugins</button></div>
       </section>
       <section class="card panel stack">
-        <div class="row"><div class="grow"><h2>Explicit Exclusions — Not Included (${excl.filter((x) => !x.dismissed).length})</h2><p class="muted">Prevent unstated work from slipping into scope.</p></div>${btn('Sync API', 'syncBoundaries', 'activity')}${btn('Add exclusion', 'addExclusion', 'plus')}</div>
+        <div class="row"><div class="grow"><h2>Explicit Exclusions — Not Included (${excl.filter((x) => !x.dismissed).length})</h2><p class="muted">Prevent unstated work from slipping into scope.</p></div>${btn('Refresh', 'syncBoundaries', 'activity')}${btn('Add exclusion', 'addExclusion', 'plus')}</div>
         <div class="stack">${excl.map((ex) => `<div class="quote row" style="margin:0;opacity:${ex.dismissed ? 0.55 : 1}"><div class="grow"><strong>${esc(ex.item)}</strong><p class="muted">${esc(ex.reason || '')}</p></div><button type="button" class="secondary" data-toggle-excl="${esc(ex.id)}">${ex.dismissed ? 'Restore' : 'Dismiss'}</button></div>`).join('')}</div>
       </section>
       <section class="card panel stack">
@@ -560,7 +560,7 @@ document.addEventListener('click', async (event) => {
         const res = await post('/api/boundaries', { brief: normalizeBriefForApi(state.brief) });
         if (Array.isArray(res.exclusions)) state.brief.exclusions = res.exclusions;
         if (Array.isArray(res.boundary_clauses)) state.brief.boundary_clauses = res.boundary_clauses;
-        log('Synced exclusions & clauses via /api/boundaries');
+        log('Updated exclusions & clauses');
         render();
         toast('Boundaries synced from server.');
       } catch (err) {

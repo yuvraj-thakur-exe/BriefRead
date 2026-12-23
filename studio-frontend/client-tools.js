@@ -121,8 +121,8 @@ function clientPluginsView() {
   const type = current?.type || c.channel;
   const editing = contacts.find((x) => x.id === c.editing);
 
-  return heading('Client plugins', 'Prepare 3-format messages for WhatsApp, Email, Instagram, or Telegram and match client replies with quote verification.') + `
-    <div class="notice" style="margin-bottom:16px">Zero auto-send guarantee · Links open the destination app with your draft ready to review. Contacts stay strictly in this browser.</div>
+  return heading('Client plugins', 'Prepare messages for WhatsApp, Email, Instagram, or Telegram and match client replies back to open decisions.') + `
+    <div class="notice" style="margin-bottom:16px">Drafts open in your chosen app so you always review before sending.</div>
     <div class="client-tools-layout">
       <section class="tools-section">
         <div class="row"><div class="grow"><h2>Contact channels</h2><p class="muted">Save client routes locally for one-click drafting.</p></div><button class="secondary" data-client-action="add">${icon('plus', 16)} Add contact</button></div>
@@ -173,7 +173,7 @@ function replyMatcherSection(c, qs) {
   const proposals = result?.proposals || [];
   const unmatched = result?.unmatched_lines || [];
   return `<section class="card panel reply-tracker stack" style="margin-top:16px">
-    <div class="row"><div class="grow"><h2>Client Reply Matcher (Quote-Verified)</h2><p class="muted">Paste any client reply to propose updates to open Decisions & Unclear items via <code>/api/questionnaire/apply-reply</code>. Nothing updates until you click Approve & Apply.</p></div>${tag('Human approval required', true)}</div>
+    <div class="row"><div class="grow"><h2>Client reply matcher</h2><p class="muted">Paste a client reply to suggest updates to open decisions. Nothing applies until you approve.</p></div>${tag('Approval required', true)}</div>
     <textarea id="matchReplyInput" rows="4" maxlength="10000" placeholder='Paste client reply (e.g., "Budget is $4,500 USD. Launch deadline is 2027-02-15. Hosting will stay on our Vercel account.")…'>${esc(c.matchInput)}</textarea>
     <div class="row"><button type="button" class="primary" data-client-action="matchReply" ${c.matchBusy ? 'disabled' : ''}>${c.matchBusy ? 'Matching quotes…' : 'Match reply to open decisions'}</button></div>
     ${c.matchError ? `<div class="notice error">${esc(c.matchError)}</div>` : ''}

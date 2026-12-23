@@ -55,3 +55,9 @@
 - Removed global sidebar `REVIEW` group; added single `Active brief` pill + contextual `.brief-subnav` tab bar with live counts, 5-stage Review Flow strip on `Overview`, Evidence filter pills (`All / Approved / Pending`), and brief-derived query chips on `Web research`.
 - Replaced nested `<iframe>` with native `studio-frontend/studio-preview.js`: 6 tabs (`Preview` + editable 5-stage Flowchart, `Prompt`, `Questionnaire`, `AI README`, `Code / ZIP` instant 21-file code viewer, inline `Plugins`), functional `Edit`/`Preview` sync that notifies the AI chat on changes, `Share` & `Report` dialogs, `Remix` removed, `← Back` returns to prior page (`#new`).
 - Added instant local-first 17-file `buildInstantBlueprint()` (removed `"Connecting to live backend…"`), plus gated `/api/auth/bootstrap` to silence the unprovisioned `503`. Verified live: `18/18` E2E pass, `0` iframes, `0` JS errors, `32/32` requests `200`/`204`.
+
+## Latest Milestone (2026-12-23 — Unified Theme Reset, `100dvh` Scroll Lock & Full-Page Redesign)
+
+- Added `studio-frontend/theme-reset.css` as the single authoritative Obsidian design system locking `html`/`body`/`.app`/`.sidebar`/`.main`/`#experienceRoot`/`.split-studio` to `100dvh` with internal pane scrolling (zero outer viewport drift).
+- Removed `Delivery tools` accordion from global sidebar and topbar `Start` link; stripped all DB/env/endpoint developer copy (`Supabase: pending`, `MongoDB: pending`, `/api/universal/analyze`, raw `API origin` URL, `Current display`) from user-facing pages (`freelance.js`, `studio.js`, `persistence-client.js`, `client-tools.js`, `delivery-tools.js`, `onboarding.js`, `policies.js`).
+- Redesigned Freelance toolkit (2-col with 4 output tabs), Settings (grouped cards + owner-only diagnostics), Sign-In/Account, and Split Studio; verified visually (`7/7` screenshots, `scrollY=0`) and via strict `npm run test:e2e` (`18/18` pass, `failures: []`, `outerVerticalOverflow: false`, `hasDevNoise: false`).

@@ -99,6 +99,9 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
         hasSnippet: (document.body?.innerText || '').toLowerCase().includes(${JSON.stringify(expectedSnippet.toLowerCase())}),
         hasPublicCmsLabel: (document.body?.innerText || '').toLowerCase().includes('api keys cms'),
         hasSidebarReviewGroup: Array.from(document.querySelectorAll('#sidebar .nav-label')).some((el) => (el.textContent || '').trim().toUpperCase() === 'REVIEW'),
+        hasDevNoise: /cloud db env not configured|universal\\/analyze|current display\\s+\\d+\\s*px/i.test(document.body?.innerText || ''),
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
         hasEmoji: /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/u.test(document.body?.innerText || ''),
@@ -129,6 +132,10 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       hasEmoji: Boolean(data.hasEmoji),
       hasPublicCmsLabel: Boolean(data.hasPublicCmsLabel),
       hasSidebarReviewGroup: Boolean(data.hasSidebarReviewGroup),
+      hasDevNoise: Boolean(data.hasDevNoise),
+      outerVerticalOverflow: (data.scrollHeight ?? 0) > (data.innerHeight ?? 0) + 2,
+      scrollHeight: data.scrollHeight,
+      innerHeight: data.innerHeight,
       consoleErrors,
       exceptions,
       bodySample: data.bodySample,
@@ -208,9 +215,9 @@ async function main() {
     ];
     routeChecks.push(...(await checkRoute(cdp, '/', 'Turn freelance requests into', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#new', 'Build your briefs with BriefRead', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance workspace', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance toolkit', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'https://briefread-api.vercel.app', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'Service status', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#permissions', 'Permissions & Consent', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#cms', 'Owner Vault', viewports)));
@@ -227,6 +234,12 @@ async function main() {
       }
       if (rc.hasSidebarReviewGroup) {
         failures.push(`Route ${rc.route} @ ${rc.viewport} still renders global sidebar REVIEW group`);
+      }
+      if (rc.hasDevNoise) {
+        failures.push(`Route ${rc.route} @ ${rc.viewport} leaked developer/env plumbing text`);
+      }
+      if (rc.route !== '/cms' && rc.outerVerticalOverflow) {
+        failures.push(`Route ${rc.route} @ ${rc.viewport} scrolled outer viewport (${rc.scrollHeight}/${rc.innerHeight})`);
       }
       if ((rc.route === '/cms' || rc.route === '/#studio') && rc.hasEmoji) {
         failures.push(`Route ${rc.route} @ ${rc.viewport} rendered emoji characters`);

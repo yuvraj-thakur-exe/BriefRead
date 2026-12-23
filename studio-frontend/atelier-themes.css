@@ -1520,3 +1520,334 @@ html[data-theme="atelier"] {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
+
+/* ===== Collapsed Sidebar Overlap Fix + Home Page Scrollbar & Library Theme Alignment (a6) ===== */
+.app.nav-collapsed {
+  --rail: 64px !important;
+}
+.app.nav-collapsed .sidebar {
+  width: 64px !important;
+  flex: 0 0 64px !important;
+  padding: 8px 6px 10px !important;
+  align-items: center !important;
+}
+.app.nav-collapsed .studio-brand {
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: auto !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  padding: 4px 0 12px !important;
+  border-bottom: 1px solid var(--br-sidebar-border) !important;
+  margin-bottom: 8px !important;
+}
+.app.nav-collapsed .brand-home {
+  justify-content: center !important;
+  padding: 0 !important;
+  width: 36px !important;
+  height: 36px !important;
+}
+.app.nav-collapsed .brand-home strong,
+.app.nav-collapsed .nav-label,
+.app.nav-collapsed .nav-item span,
+.app.nav-collapsed .nav-live-badge,
+.app.nav-collapsed .studio-account > span:last-child {
+  display: none !important;
+}
+.app.nav-collapsed .nav-scroll {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+}
+.app.nav-collapsed .nav-group {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 4px !important;
+  margin-bottom: 12px !important;
+}
+.app.nav-collapsed .nav-item {
+  width: 40px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  border-left: 0 !important;
+}
+.app.nav-collapsed .nav-item.active {
+  border-left: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--br-brass) !important;
+}
+.app.nav-collapsed .studio-sidebar-foot {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 10px 0 2px !important;
+}
+.app.nav-collapsed .utility-row {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.app.nav-collapsed .utility-row button {
+  width: 36px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+}
+.app.nav-collapsed .studio-account {
+  width: 40px !important;
+  height: 40px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  align-items: center !important;
+  border-radius: 999px !important;
+}
+
+/* Home page (#new): scrollbar hugs far right edge, crisp header, zero overlapping */
+.app.home-page .main {
+  position: relative !important;
+  overflow: hidden !important;
+}
+.app.home-page .topbar {
+  position: relative !important;
+  height: 54px !important;
+  flex: 0 0 54px !important;
+  background: var(--br-glass-bg) !important;
+  border-bottom: 1px solid var(--br-border) !important;
+  pointer-events: auto !important;
+}
+.app.home-page .content {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 28px 32px 56px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  flex: 1 1 auto !important;
+}
+.studio-home {
+  width: 100% !important;
+  max-width: 1080px !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 28px !important;
+}
+.studio-center {
+  text-align: left !important;
+  padding-top: 4px !important;
+}
+.studio-center .workspace-kicker {
+  justify-content: flex-start !important;
+  margin-bottom: 10px !important;
+}
+.studio-center h1 {
+  font-size: clamp(2rem, 3.3vw, 2.75rem) !important;
+  margin: 0 0 8px !important;
+}
+.studio-center .composer-intro {
+  margin: 0 0 18px !important;
+  color: var(--br-muted) !important;
+  max-width: 640px !important;
+}
+.studio-prompt {
+  border-radius: 14px !important;
+  padding: 16px 18px 12px !important;
+}
+.suggestion-strip {
+  margin-top: 14px !important;
+  display: flex !important;
+  align-items: center !important;
+}
+.suggestion-scroll {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+
+/* Theme-aligned shortcut cards (replace legacy purple/teal/indigo boxes) */
+.workspace-shortcuts {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  margin: 0 !important;
+}
+.workspace-shortcuts button {
+  padding: 14px 16px !important;
+  border-radius: 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  text-align: left !important;
+  cursor: pointer !important;
+}
+.workspace-shortcuts button > span:first-child {
+  width: 38px !important;
+  height: 38px !important;
+  flex: 0 0 38px !important;
+  border-radius: 10px !important;
+  display: grid !important;
+  place-items: center !important;
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+  border: 1px solid var(--br-border) !important;
+}
+.workspace-shortcuts button strong {
+  display: block !important;
+  font-size: 14px !important;
+  color: var(--br-text) !important;
+}
+.workspace-shortcuts button small {
+  display: block !important;
+  font-size: 12px !important;
+  color: var(--br-muted) !important;
+}
+
+/* Theme-synced Library Cards (remove loud green/purple/peach gradients) */
+.studio-gallery {
+  background: var(--br-surface) !important;
+  border: 1px solid var(--br-border) !important;
+  border-radius: 16px !important;
+  padding: 22px !important;
+  margin: 0 !important;
+}
+.gallery-heading span {
+  color: var(--br-brass) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.12em !important;
+}
+.gallery-heading h2 {
+  font-family: var(--br-font-display) !important;
+  font-weight: 400 !important;
+  font-size: 26px !important;
+  color: var(--br-text) !important;
+  margin: 4px 0 12px !important;
+}
+.gallery-toolbar {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  margin-bottom: 16px !important;
+}
+.gallery-tabs {
+  display: inline-flex !important;
+  gap: 4px !important;
+  padding: 3px !important;
+  border-radius: 999px !important;
+  background: var(--br-inset) !important;
+  border: 1px solid var(--br-border) !important;
+}
+.gallery-tabs button {
+  padding: 6px 13px !important;
+  border-radius: 999px !important;
+  font-size: 12.5px !important;
+  color: var(--br-muted) !important;
+  background: transparent !important;
+  border: 0 !important;
+  cursor: pointer !important;
+}
+.gallery-tabs button.selected {
+  background: var(--br-accent) !important;
+  color: var(--br-accent-ink) !important;
+}
+.studio-gallery-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+.gallery-card {
+  display: flex !important;
+  flex-direction: column !important;
+  text-align: left !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border-radius: 12px !important;
+  cursor: pointer !important;
+}
+.gallery-art,
+.gallery-art.art-0,
+.gallery-art.art-1,
+.gallery-art.art-2 {
+  background: var(--br-inset) !important;
+  border-bottom: 1px solid var(--br-border) !important;
+  padding: 16px 14px 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  position: relative !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+}
+.ga-pill {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--br-raised);
+  color: var(--br-brass);
+  border: 1px solid var(--br-border);
+}
+.gallery-art .mini-window {
+  width: 92% !important;
+  border-radius: 8px 8px 0 0 !important;
+  background: var(--br-raised) !important;
+  border: 1px solid var(--br-border-strong) !important;
+  border-bottom: 0 !important;
+  box-shadow: var(--br-shadow-sm) !important;
+  overflow: hidden !important;
+}
+.gallery-art .mini-top {
+  background: var(--br-surface) !important;
+  border-bottom: 1px solid var(--br-border) !important;
+  color: var(--br-muted) !important;
+  padding: 5px 8px !important;
+  font-size: 10px !important;
+}
+.gallery-art .mini-top i { background: var(--br-border-strong) !important; }
+.gallery-art .mini-sidebar { background: var(--br-surface) !important; border-right: 1px solid var(--br-border) !important; }
+.gallery-art .mini-sidebar b { background: var(--br-border-strong) !important; }
+.gallery-art .mini-content em { color: var(--br-text) !important; font-style: normal !important; font-weight: 600 !important; font-size: 11px !important; }
+.gallery-art .mini-stats b { background: var(--br-accent-soft) !important; color: var(--br-accent) !important; border: 1px solid var(--br-border) !important; }
+.gallery-art .mini-quote { background: var(--br-brass-soft) !important; border-left: 2px solid var(--br-brass) !important; }
+.gallery-art .mini-checks b { background: var(--br-accent-soft) !important; color: var(--br-accent) !important; }
+.gallery-art .mini-lines i { background: var(--br-border) !important; }
+.gallery-card-copy {
+  padding: 12px 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+.gallery-card-copy strong { font-size: 14px !important; color: var(--br-text) !important; }
+.gallery-card-copy small { font-size: 12px !important; color: var(--br-muted) !important; }
+
+@media (max-width: 1024px) {
+  .workspace-shortcuts,
+  .studio-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .app.home-page .content { padding: 20px 20px 44px !important; }
+}
+@media (max-width: 680px) {
+  .workspace-shortcuts,
+  .studio-gallery-grid { grid-template-columns: 1fr !important; }
+  .app.home-page .content { padding: 16px 14px 40px !important; }
+}

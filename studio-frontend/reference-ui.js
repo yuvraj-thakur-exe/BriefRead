@@ -40,21 +40,23 @@ const suggestions=[
   ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
   ['chat','Client plugins','plugins'],['file','Freelance toolkit','freelance'],['folder','My briefs','saved'],['grid','Dashboard','dashboard']
 ];
-function galleryArt(index){
+function galleryArt(index, meta={}){
+  const label=meta.cat||'Brief';
+  const level=meta.level||'Template';
   const layouts=[
-    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>BriefRead</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b><b></b></div><div class="mini-content"><em>Project overview</em><div class="mini-stats"><b>05</b><b>02</b><b>03</b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`,
-    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Evidence review</span></div><div class="mini-body"><div class="mini-content"><em>Source evidence</em><div class="mini-quote"></div><div class="mini-quote short"></div><div class="mini-lines"><i></i><i></i></div></div></div></div>`,
-    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Scope workspace</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b></div><div class="mini-content"><em>Delivery plan</em><div class="mini-checks"><b>${icon('check',11)}</b><b>${icon('check',11)}</b><b></b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>${esc(label)}</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b></div><div class="mini-content"><em>Project overview</em><div class="mini-stats"><b>05</b><b>02</b><b>03</b></div><div class="mini-lines"><i></i><i></i></div></div></div></div>`,
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>${esc(label)}</span></div><div class="mini-body"><div class="mini-content"><em>Source evidence</em><div class="mini-quote"></div><div class="mini-quote short"></div><div class="mini-lines"><i></i><i></i></div></div></div></div>`,
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>${esc(label)}</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b></div><div class="mini-content"><em>Delivery plan</em><div class="mini-checks"><b>${icon('check',11)}</b><b>${icon('check',11)}</b><b></b></div><div class="mini-lines"><i></i><i></i></div></div></div></div>`
   ];
-  return `<div class="gallery-art art-${index%3}" aria-hidden="true">${layouts[index%3]}</div>`;
+  return `<div class="gallery-art art-${index%3}" aria-hidden="true"><span class="ga-pill">${esc(level)}</span>${layouts[index%3]}</div>`;
 }
 function galleryBody(){
   if(galleryTab==='saved'){
     if(!state.saved.length)return '<div class="gallery-empty">No saved briefs yet. Save a project from its overview to see it here.</div>';
-    return `<div class="studio-gallery-grid">${state.saved.slice(0,6).map((s,i)=>`<button class="gallery-card" data-open="${i}">${galleryArt(i)}<span class="gallery-card-copy"><strong>${esc(s.title)}</strong><small>Saved in this browser</small></span></button>`).join('')}</div>`;
+    return `<div class="studio-gallery-grid">${state.saved.slice(0,6).map((s,i)=>`<button type="button" class="gallery-card" data-open="${i}">${galleryArt(i,{cat:title(s.brief?.decision_gate?.project_type||'Project'),level:'Saved'})}<span class="gallery-card-copy"><strong>${esc(s.title)}</strong><small>Saved in this browser</small></span></button>`).join('')}</div>`;
   }
-  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Overview','overview'],['Evidence review','evidence'],['Decision Gate','decision']].map(([name,page],i)=>`<button class="gallery-card" data-nav="${page}">${galleryArt(i)}<span class="gallery-card-copy"><strong>${name}</strong><small>Explore the active brief</small></span></button>`).join('')}</div>`;
-  return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i)}<span class="gallery-card-copy"><strong>${s.name}</strong><small>${i===0?'Curated brief · Preview':s.sub}</small></span></button>`).join('')}</div>`;
+  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Overview','overview','Step 01'],['Evidence review','evidence','Step 02'],['Decision Gate','decision','Step 03']].map(([name,page,step],i)=>`<button type="button" class="gallery-card" data-nav="${page}">${galleryArt(i,{cat:'Workflow',level:step})}<span class="gallery-card-copy"><strong>${name}</strong><small>Explore the active brief</small></span></button>`).join('')}</div>`;
+  return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button type="button" class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i,{cat:s.cat||'Template',level:s.level||'Standard'})}<span class="gallery-card-copy"><strong>${esc(s.name)}</strong><small>${i===0?'Curated brief · Preview':esc(s.sub)}</small></span></button>`).join('')}</div>`;
 }
 function studioHome(){
   const headingText='Build your briefs with BriefRead';
@@ -81,7 +83,7 @@ function studioHome(){
         </div>
       </div>
       <div id="analysisError" class="prompt-error" role="alert"></div>
-      <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${suggestions.map(([ic,label,target])=>`<button class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div><button class="strip-next" id="stripNext" aria-label="Scroll suggestions">${studioIcon('next',18)}</button></div>
+      <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${suggestions.map(([ic,label,target])=>`<button type="button" class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div></div>
     </section>
     <section class="workspace-shortcuts" aria-label="Workspace shortcuts">
       <button data-nav="${state.brief?'overview':'samples'}"><span>${icon('scan',20)}</span><div><strong>${state.brief?'Open active brief':'Sample gallery'}</strong><small>${state.brief?active(state.brief.confirmed_items).length+' requirement(s) ready':'Load real project templates'}</small></div>${icon('arrow',16)}</button>
@@ -114,7 +116,6 @@ function bindStudioComposer(){
   $('drop').ondrop=e=>{e.preventDefault();addFiles(e.dataTransfer.files);};
   $('analyse').onclick=()=>submitBriefToStudio();
   $('surprise').onclick=()=>{const sample=samples[Math.floor(Math.random()*samples.length)];if(state.text.trim()&&!confirm('Replace the current request with an example?'))return;state.text=sample.text;$('request').value=state.text;fitPrompt();updateAnalyse();$('request').focus();};
-  $('stripNext').onclick=()=>{const strip=$('suggestionScroll');strip.scrollBy({left:strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-5?-strip.scrollWidth:260,behavior:'smooth'});};
   bindVoice();renderFiles();updateAnalyse();
 }
 function bindVoice(){

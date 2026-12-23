@@ -1,28 +1,29 @@
-/* BriefRead Theme Engine (4 full themes) & restrained Motion / Reveal system. */
+/* BriefRead Theme Engine (Dark-First Graphite + 4 full themes) & Advanced Text / Scroll Motion system. */
 (function () {
   const THEME_KEY = 'briefread.studio.theme.v1';
   const THEMES = [
-    { id: 'atelier', name: 'Atelier', desc: 'Warm ivory editorial canvas · Forest & brass', swatchA: '#EFECE3', swatchB: '#F5F2EA', swatchAccent: '#344C40' },
-    { id: 'obsidian', name: 'Obsidian', desc: 'Deep charcoal workspace · Warm ink & copper', swatchA: '#111211', swatchB: '#1D1F1D', swatchAccent: '#C29568' },
+    { id: 'obsidian', name: 'Obsidian', desc: 'AI Studio graphite dark · Emerald mint precision', swatchA: '#14171C', swatchB: '#101216', swatchAccent: '#75D6B1' },
+    { id: 'atelier', name: 'Atelier', desc: 'Warm ivory editorial canvas · Forest & brass', swatchA: '#EFECE3', swatchB: '#F6F7F5', swatchAccent: '#087F5B' },
     { id: 'midnight', name: 'Midnight', desc: 'Deep navy & slate · Muted teal precision', swatchA: '#0B111B', swatchB: '#151F2E', swatchAccent: '#5B9AA9' },
     { id: 'forest', name: 'Forest', desc: 'Sage cream canvas · Deep forest sidebar', swatchA: '#1F3028', swatchB: '#F7F8F4', swatchAccent: '#284538' },
   ];
   const VALID = new Set(THEMES.map((t) => t.id));
   let revealObserver = null;
+  let placeholderTimer = null;
 
   function getTheme() {
     try {
       const saved = localStorage.getItem(THEME_KEY);
       if (saved && VALID.has(saved)) return saved;
     } catch {}
-    return 'atelier';
+    return 'obsidian';
   }
 
   function applyTheme(id, persist = true) {
-    const next = VALID.has(id) ? id : 'atelier';
+    const next = VALID.has(id) ? id : 'obsidian';
     document.documentElement.dataset.theme = next;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = THEMES.find((t) => t.id === next)?.swatchB || '#F5F2EA';
+    if (meta) meta.content = THEMES.find((t) => t.id === next)?.swatchB || '#101216';
     if (persist) {
       try { localStorage.setItem(THEME_KEY, next); } catch {}
     }
@@ -31,7 +32,7 @@
       btn.setAttribute('aria-pressed', String(btn.dataset.themePick === next));
     });
     const chipName = document.getElementById('topbarThemeName');
-    if (chipName) chipName.textContent = THEMES.find((t) => t.id === next)?.name || 'Atelier';
+    if (chipName) chipName.textContent = THEMES.find((t) => t.id === next)?.name || 'Obsidian';
     window.dispatchEvent(new CustomEvent('briefread:theme-change', { detail: { theme: next } }));
     return next;
   }
@@ -49,8 +50,56 @@
     </div>`;
   }
 
+  function isReducedMotion() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('reduce-motion');
+  }
+
+  function initTextMotion(root) {
+    const scope = root || document;
+    const reduce = isReducedMotion();
+    scope.querySelectorAll('[data-br-text-reveal]').forEach((el) => {
+      if (el.dataset.brRevealed === '1') return;
+      el.dataset.brRevealed = '1';
+      const mode = el.dataset.brTextReveal || 'words';
+      const raw = el.textContent || '';
+      if (reduce || !raw.trim()) {
+        el.classList.add('is-revealed');
+        return;
+      }
+      if (mode === 'chars') {
+        const chars = Array.from(raw);
+        el.innerHTML = chars.map((ch, i) => ch === ' '
+          ? ' '
+          : `<span class="br-char" style="--br-i:${i}">${ch.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</span>`).join('');
+      } else {
+        const words = raw.trim().split(/\s+/);
+        el.innerHTML = words.map((w, i) => `<span class="br-word-mask"><span class="br-word" style="--br-i:${i}">${w.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</span></span>`).join(' ');
+      }
+      requestAnimationFrame(() => el.classList.add('is-revealed'));
+    });
+
+    if (placeholderTimer) { clearInterval(placeholderTimer); placeholderTimer = null; }
+    const promptEl = document.getElementById('request');
+    if (promptEl && !reduce) {
+      const phrases = [
+        'Describe your client’s project, deliverables, and constraints…',
+        'Paste a website or SaaS development request…',
+        'Upload a product requirement document or meeting transcript…',
+        'Describe the mobile app or video campaign you want to scope…',
+      ];
+      let pi = 0;
+      placeholderTimer = setInterval(() => {
+        if (!document.body.contains(promptEl)) { clearInterval(placeholderTimer); placeholderTimer = null; return; }
+        if (document.activeElement === promptEl || promptEl.value.trim()) return;
+        pi = (pi + 1) % phrases.length;
+        promptEl.setAttribute('placeholder', phrases[pi]);
+      }, 3600);
+    }
+  }
+
   function initReveals(root) {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('reduce-motion');
+    initTextMotion(root);
+    const reduce = isReducedMotion();
     const nodes = (root || document).querySelectorAll('.br-reveal');
     if (!nodes.length) return;
     if (reduce || !('IntersectionObserver' in window)) {
@@ -97,6 +146,7 @@
     cycle: cycleTheme,
     renderSwatches: renderThemeSwatches,
     initReveals,
+    initTextMotion,
   };
 
   applyTheme(getTheme(), false);

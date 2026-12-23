@@ -52,3 +52,11 @@
 | 2026-12-23 | Split Studio Structural Redesign (`a7`): lock `.split-studio` to `100dvh` with `Workspace / <Title>` breadcrumb, add collapsible & drag-resizable AI panel (`300–480px`), fix double-boxed copper user bubble, auto-collapse completed `<details class="chat-checklist">`, add `smartWordCase()` acronym preservation (`B2B`, `SaaS`), replace 4 oversized KPI boxes with compact `.sp-kpi-strip`, make 5 pipeline stages clickable without redundant 2nd edge row, and add Requirement `Approve`/`Reject`/state pills + inline `.sp-quote` | Adopted & Verified Live | Fixes cramped/unbalanced `#studio` workspace hierarchy, checklist domination, redundant flowchart edge strip, missing requirement reject/status controls, and `B2b`/`Saas` title-casing regression. |
 
 Add future decisions with date, context, alternatives, impact, and evidence. Do not rewrite history silently.
+
+## 2026-12-23 — Saved brief views
+
+Recently viewed uses browser-local open timestamps. The Created by you view shows local briefs and omits synced briefs until ownership is available in list data. This keeps the filter grounded in available information.
+
+## Voice input session handling
+
+Use cumulative result reconciliation and resume browser-ended sessions while the user has listening enabled. Stop on explicit cancellation, permission errors or manual edits.

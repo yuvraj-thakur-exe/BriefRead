@@ -39,3 +39,18 @@
 - **Firebase Spark Hosting (`https://briefready-unitycodes.web.app`):** Target configured in `.firebaserc` (`briefready-6356c` → `briefready-unitycodes`). Static export built via `npm run build:firebase` (`scripts/build-firebase-static.mjs`) with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`. Zero server API keys exist in `out/`.
 - **Server-Side API (`https://briefread-api.vercel.app`):** Hosts all **40** rate-limited API route handlers (core AI/Decisions v2.0, Change-Order, Option A/B Plan, 3-Format Questionnaire, Blueprint Pack, Universal V2/V2.1, Decision Gate persistence, Auth/Workspaces, and Owner-Locked CMS Vault) with multi-origin allowlisted CORS (`src/lib/http/cors.ts`) and encrypted server env vars.
 - **Security:** Rotate both the Gemini and OpenRouter API keys previously shared in chat before public demo/submission.
+
+## Local continuation — 2026-12-23
+
+- Integrated keyboard navigation in the command palette and browser-local recently viewed tracking for saved briefs.
+- Local Chrome smoke checks passed for the home theme, palette, showcase, documentation and saved-brief controls. TypeScript and 146 tests passed. ESLint reported 37 warnings and no errors.
+- Changes remain local. Next milestone is visual review of the redesigned screens at desktop and mobile sizes before release.
+
+- Visual review completed for the desktop and mobile showcase and desktop documentation portal. Release remains pending.
+
+## Voice input stabilization
+
+- Replaced cumulative transcript appending with per-session transcript reconciliation.
+- Added listening status, a stop control and automatic resume after browser-ended sessions.
+- Improved chat composer sizing and message scroll retention.
+- Browser simulation verified cumulative results and automatic resume. Physical microphone testing remains pending.

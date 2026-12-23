@@ -196,7 +196,6 @@ function clientPluginsView() {
   const editing = contacts.find((x) => x.id === c.editing);
 
   return heading('Client plugins', 'Prepare messages for WhatsApp, Email, Instagram, or Telegram and match client replies back to open decisions.') + `
-    <div class="notice" style="margin-bottom:16px">Drafts open in your chosen app so you always review before sending. No fake live connections or auto-sending.</div>
     <div class="client-tools-layout">
       <section class="tools-section">
         <div class="row"><div class="grow"><h2>Contact channels</h2><p class="muted">Select a plugin below to edit and preview its template.</p></div><button class="secondary" data-client-action="add">${icon('plus', 16)} Add contact</button></div>

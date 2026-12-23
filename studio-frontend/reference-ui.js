@@ -59,12 +59,12 @@ function galleryBody(){
   return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button type="button" class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i,{cat:s.cat||'Template',level:s.level||'Standard'})}<span class="gallery-card-copy"><strong>${esc(s.name)}</strong><small>${i===0?'Curated brief · Preview':esc(s.sub)}</small></span></button>`).join('')}</div>`;
 }
 function studioHome(){
-  const headingText='Build your briefs with BriefRead';
+  const headingText='Turn client requests into clear project scope.';
   return `<div class="studio-home">
     <section class="studio-center">
-      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefRead logo"><img class="studio-emblem" src="mark.svg" alt=""></button><span>BRIEFING WORKSPACE</span></div>
-      <h1>${headingText}</h1>
-      <p class="composer-intro">Start with the client’s words. Review requirements, resolve open decisions and prepare a clear handoff.</p>
+      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefReady logo"><img class="studio-emblem" src="mark.svg" alt=""></button><span class="br-track-kicker">BRIEFREADY STUDIO</span></div>
+      <h1 data-br-text-reveal="words">${headingText}</h1>
+      <p class="composer-intro">Bring conversations, documents, and ideas together. Build evidence-backed briefs and reliable project handoffs.</p>
       <div class="studio-prompt">
         <label class="composer-label" for="request"><span>New client request</span><small>Enter to send · Shift + Enter for a new line</small></label>
         <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="What client request would you like to scope?">${esc(state.text)}</textarea>
@@ -119,17 +119,93 @@ function bindStudioComposer(){
   bindVoice();renderFiles();updateAnalyse();
 }
 function bindVoice(){
+  bindSpeechInput($('voice'),$('request'),message=>toast(message));
+}
+let activeSpeechSession=null;
+function stopSpeechInput(){
+  if(activeSpeechSession){activeSpeechSession.stop();activeSpeechSession=null;}
+}
+function bindSpeechInput(button,input,notify){
+  if(!button||!input)return;
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const button=$('voice');
-  if(!Recognition){button.disabled=true;button.title='Voice input is unavailable in this browser';return;}
-  let recognition=null;
+  let session=null, running=false, restartTimer=null, writing=false, failures=0;
+  const status=document.createElement('span');
+  status.className='voice-status';status.hidden=true;status.setAttribute('role','status');
+  status.innerHTML='<i aria-hidden="true"></i><span>Listening</span>';
+  button.insertAdjacentElement('afterend',status);
+  const micMarkup=button.innerHTML;
+  const controller={stop(){
+    running=false;clearTimeout(restartTimer);
+    const old=session;session=null;
+    if(old){old.onend=null;old.onresult=null;old.onerror=null;try{old.stop();}catch{}}
+    if(activeSpeechSession===controller)activeSpeechSession=null;
+    button.classList.remove('listening');button.innerHTML=micMarkup;
+    button.setAttribute('aria-pressed','false');button.title='Voice input';
+    button.setAttribute('aria-label','Voice input');status.hidden=true;
+    input.removeEventListener('input',onManualInput);
+  }};
+  function onManualInput(){if(!writing)controller.stop();}
   button.onclick=()=>{
-    if(recognition){recognition.stop();return;}
-    recognition=new Recognition();recognition.lang=document.documentElement.lang||'en';
-    recognition.onresult=e=>{if(!$('request'))return;const transcript=Array.from(e.results).map(r=>r[0].transcript).join(' ');state.text=($('request').value+' '+transcript).trim().slice(0,20000);$('request').value=state.text;updateAnalyse();};
-    recognition.onend=()=>{recognition=null;button.classList.remove('listening');button.setAttribute('aria-pressed','false');};
-    recognition.onerror=()=>toast('Voice input could not start. Check your browser microphone settings.');
-    try{recognition.start();button.classList.add('listening');button.setAttribute('aria-pressed','true');}catch{recognition=null;toast('Voice input is unavailable.');}
+    if(running){controller.stop();return;}
+    if(!Recognition||!window.isSecureContext){notify('Voice input requires a supported browser on HTTPS or localhost.');return;}
+    stopSpeechInput();
+    running=true;failures=0;activeSpeechSession=controller;
+    button.classList.add('listening');button.setAttribute('aria-pressed','true');
+    button.title='Stop voice input';button.setAttribute('aria-label','Stop voice input');
+    button.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
+    status.hidden=false;input.addEventListener('input',onManualInput);input.focus();
+    const start=input.selectionStart??input.value.length;
+    const end=input.selectionEnd??start;
+    let before=input.value.slice(0,start),after=input.value.slice(end);
+    function listen(){
+      if(!running||!input.isConnected){controller.stop();return;}
+      const recognition=new Recognition();session=recognition;
+      recognition.lang=document.documentElement.lang||'en';
+      recognition.continuous=true;recognition.interimResults=true;
+      let finalText='',currentText='';
+      recognition.onresult=e=>{
+        if(!running||session!==recognition)return;
+        failures=0;
+        // Results are cumulative within each recognition session.
+        finalText='';currentText='';
+        for(let i=0;i<e.results.length;i++){
+          const part=e.results[i][0]?.transcript?.trim()||'';
+          if(!part)continue;
+          if(e.results[i].isFinal)finalText+=(finalText?' ':'')+part;
+          else currentText+=(currentText?' ':'')+part;
+        }
+        const spoken=[finalText,currentText].filter(Boolean).join(' ');
+        const prefix=before&&!/\s$/.test(before)&&spoken?' ':'';
+        const suffix=after&&!/^\s/.test(after)&&spoken?' ':'';
+        const value=before+prefix+spoken+suffix+after;
+        const max=input.maxLength>0?input.maxLength:Infinity;
+        if(value.length>max){controller.stop();notify('Text limit reached.');return;}
+        writing=true;
+        input.value=value;
+        const cursor=(before+prefix+spoken).length;
+        input.setSelectionRange(cursor,cursor);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        writing=false;
+      };
+      recognition.onerror=e=>{
+        if(!running)return;
+        if(e.error==='no-speech'){failures++;return;}
+        controller.stop();
+        if(e.error!=='aborted')notify(e.error==='not-allowed'||e.error==='service-not-allowed'?'Allow microphone access in your browser to use voice input.':'Voice input stopped. Please try again.');
+      };
+      recognition.onend=()=>{
+        if(!running||session!==recognition)return;
+        session=null;
+        if(failures>=5){controller.stop();notify('No speech detected. Tap the microphone to try again.');return;}
+        // Browsers may end a continuous session after silence. Keep the
+        // completed text and resume until the user explicitly stops.
+        before=input.value.slice(0,input.selectionStart??input.value.length);
+        after=input.value.slice(input.selectionStart??input.value.length);
+        restartTimer=setTimeout(listen,300);
+      };
+      try{recognition.start();}catch{controller.stop();notify('Voice input is unavailable.');}
+    }
+    listen();
   };
 }
 document.addEventListener('click',event=>{

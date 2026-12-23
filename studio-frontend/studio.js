@@ -85,14 +85,31 @@ const samples=[
   {name:'Student hostel app',sub:'Product · Mobile',cat:'Mobile',level:'Complex',tags:['Discovery','Compare','Admin'],icon:'phone',text:'Build an app where students can discover nearby hostels, compare them, and contact hostel owners. It should be simple to use. We need an admin panel too. Payment can be considered later. We have some sample hostel data in a spreadsheet.'},
   {name:'SaaS brand identity',sub:'Visual system · Design',cat:'Design',level:'Standard',tags:['Logo','Typography','Palette'],icon:'layers',text:'We are launching a B2B invoicing SaaS and need a clean, trustworthy visual identity. Include logo variations, color palette, typography guidelines, and social media banner templates. Launch is next quarter.'},
   {name:'YouTube documentary edit',sub:'Long-form · Video',cat:'Video',level:'Standard',tags:['15 min cut','Captions','Thumbnail'],icon:'play',text:'Edit a 15-minute documentary video from 3 hours of raw interview and B-roll footage. Add subtle motion graphics, clean audio mixing, burned-in captions for shorts, and one thumbnail concept.'},
-  {name:'B2B analytics dashboard',sub:'Web app · SaaS',cat:'Websites',level:'Complex',tags:['Roles','CSV export','Charts'],icon:'grid',text:'Build an internal web dashboard where our sales team can view regional pipeline CSV imports, filter by quarter, assign lead owners, and export clean PDF summaries. Authentication is required.'},
+  {name:'B2B analytics dashboard',sub:'Web app · SaaS',cat:'SaaS',level:'Complex',tags:['Roles','CSV export','Charts'],icon:'grid',text:'Build an internal web dashboard where our sales team can view regional pipeline CSV imports, filter by quarter, assign lead owners, and export clean PDF summaries. Authentication is required.'},
   {name:'Restaurant landing page',sub:'Hospitality · Website',cat:'Websites',level:'Lean MVP',tags:['Menu','Hours','Booking link'],icon:'globe',text:'Design a warm one-page website for our neighborhood bakery featuring our daily menu, opening hours, photo gallery, map directions, and a WhatsApp pre-order button.'},
-  {name:'AI support triage flow',sub:'Automation · AI',cat:'AI & Automation',level:'Standard',tags:['Routing','Draft replies','Privacy'],icon:'code',text:'Set up an automated support triage workflow that classifies incoming email tickets into billing, bug, or general questions and drafts replies for human agents to review before sending.'}
+  {name:'AI support triage flow',sub:'Automation · AI',cat:'AI & Automation',level:'Standard',tags:['Routing','Draft replies','Privacy'],icon:'code',text:'Set up an automated support triage workflow that classifies incoming email tickets into billing, bug, or general questions and drafts replies for human agents to review before sending.'},
+  {name:'Multi-vendor marketplace',sub:'Platform · SaaS',cat:'SaaS',level:'Complex',tags:['Vendors','Payouts','Search'],icon:'grid',text:'Create a multi-vendor local crafts marketplace where independent sellers list products, buyers filter by category, and admins approve new seller profiles. Stripe payouts will be scoped separately.'},
+  {name:'Educational course portal',sub:'LMS · Websites',cat:'Websites',level:'Standard',tags:['Modules','Quizzes','Certificates'],icon:'globe',text:'We need a clean online learning portal for our design bootcamp with cohort lessons, downloadable worksheets, video embeds, and student progress tracking.'},
+  {name:'Fitness coaching mobile app',sub:'Health · Mobile',cat:'Mobile',level:'Standard',tags:['Workouts','Progress','Reminders'],icon:'phone',text:'Design an iOS and Android workout companion app where clients view weekly training plans, log weights, and message their coach. Wearable sync is out of scope for phase one.'},
+  {name:'Internal ops & inventory tool',sub:'Operations · AI & Automation',cat:'AI & Automation',level:'Standard',tags:['Barcodes','Alerts','Audit log'],icon:'code',text:'Build an internal warehouse inventory tool that tracks stock levels across two locations, flags low-stock thresholds, and generates weekly CSV replenishment sheets.'}
 ];
 let sampleCategoryFilter='All';
+let sampleSearchQuery='';
 let savedSearchQuery='';
 let savedTypeFilter='all';
 let savedSortOrder='newest';
+let savedScopeTab='all';
+let savedViewMode='list';
+const recentViewsKey='briefread.recentViews.v1';
+function briefViewKey(entry){return 'local:'+String(entry.brief?.request_id||'')+':'+String(entry.savedAt||entry.title);}
+function recordBriefView(key){
+  const views=readLocal(recentViewsKey,{});
+  views[key]=Date.now();
+  try{writeLocal(recentViewsKey,views);}catch{}
+}
+let activeDocId='getting-started';
+let activeDocCodeTab='prompt';
+let docFeedbackState={};
 const reviewNavItems=[
   ['overview','Brief overview','grid'],
   ['evidence','Evidence','scan'],
@@ -461,66 +478,115 @@ function view(){
   }
   if(state.page==='samples'){
     const cats=['All',...new Set(samples.map(s=>s.cat))];
-    const filtered=samples.map((s,i)=>({s,i})).filter(({s})=>sampleCategoryFilter==='All'||s.cat===sampleCategoryFilter);
-    return heading('Sample gallery','Explore 8 real-world project templates across websites, video, mobile, design, and AI automation.')+`
-      <div class="sample-filter-row" role="group" aria-label="Filter templates by discipline">
-        ${cats.map(c=>`<button type="button" class="filter-pill ${sampleCategoryFilter===c?'active':''}" data-sample-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+    const q=sampleSearchQuery.trim().toLowerCase();
+    const filtered=samples.map((s,i)=>({s,i})).filter(({s})=>(sampleCategoryFilter==='All'||s.cat===sampleCategoryFilter)&&(!q||s.name.toLowerCase().includes(q)||s.sub.toLowerCase().includes(q)||s.text.toLowerCase().includes(q)||(s.tags||[]).some(t=>t.toLowerCase().includes(q))));
+    return `
+      <section class="showcase-hero">
+        <div class="showcase-hero-copy">
+          <span class="br-track-kicker">SHOWCASE GALLERY</span>
+          <h1 data-br-text-reveal="words">Explore what’s possible.</h1>
+          <p class="muted">Explore structured project examples, reusable brief templates, and complete evidence-linked scoping workflows.</p>
+        </div>
+        <div class="showcase-hero-actions">
+          <button type="button" class="primary" data-nav="new">Or start from a prompt ${icon('arrow',15)}</button>
+        </div>
+      </section>
+      <div class="showcase-toolbar">
+        <div class="sample-filter-row" role="tablist" aria-label="Filter templates by discipline">
+          ${cats.map(c=>`<button type="button" role="tab" aria-selected="${sampleCategoryFilter===c}" class="showcase-tab ${sampleCategoryFilter===c?'active':''}" data-sample-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+        </div>
+        <input type="search" id="sampleSearchInput" class="showcase-search" value="${esc(sampleSearchQuery)}" placeholder="Search templates…" aria-label="Search showcase templates">
       </div>
-      <div class="sample-grid">
-        ${filtered.map(({s,i})=>`<article class="sample-card">
-          <div class="sample-card-meta"><span>${esc(s.cat)}</span><span>${esc(s.level||'Standard')}</span></div>
-          <h3>${esc(s.name)}</h3>
-          <blockquote class="sample-excerpt">${esc(s.text)}</blockquote>
-          <div class="sample-tags">${(s.tags||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
-          <div class="row" style="gap:8px;margin-top:4px">
-            <button type="button" class="primary grow" data-sample="${i}">Use template ${icon('arrow',14)}</button>
-            <button type="button" class="secondary" data-sample-studio="${i}">Preview</button>
+      ${filtered.length?`<div class="showcase-grid">
+        ${filtered.map(({s,i})=>`<article class="showcase-card br-reveal">
+          ${typeof galleryArt==='function'?galleryArt(i,{cat:s.cat,level:s.level||'Standard'}):''}
+          <div class="showcase-card-body">
+            <h3>${esc(s.name)}</h3>
+            <p class="showcase-desc">${esc(s.text)}</p>
+            <div class="sample-tags">${(s.tags||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
+            <div class="row" style="gap:8px;margin-top:auto;padding-top:8px">
+              <button type="button" class="primary grow sp-sm-btn" data-sample="${i}">Use template ${icon('arrow',14)}</button>
+              <button type="button" class="secondary sp-sm-btn" data-sample-studio="${i}">Preview</button>
+            </div>
           </div>
         </article>`).join('')}
-      </div>`;
+      </div>`:`<div class="card panel empty" style="text-align:center;padding:40px 20px"><h3>No matching templates</h3><p class="muted">Clear your search or switch back to All categories.</p><button type="button" class="secondary" data-action="resetShowcase">Reset filters</button></div>`}`;
   }
   if(state.page==='saved'){
     const bp=window.briefreadPersistence;
     if(bp && bp.cloudStatus==='unknown'){void bp.probeAndSyncCloud().then(()=>{if(state.page==='saved')render();});}
-    const cloudList=bp?.cloudBriefs||[];
+    const views=readLocal(recentViewsKey,{});
+    const cloudList=(bp?.cloudBriefs||[]).filter(cb=>savedScopeTab==='all'||(savedScopeTab==='recent'&&views['cloud:'+cb.brief_id]));
     const resumeBtn=state.brief?'<button type="button" class="primary" data-nav="overview">Resume active brief</button>':'';
     const filteredLocal=state.saved
       .map((s,i)=>({s,i}))
       .filter(({s})=>{
         const q=savedSearchQuery.trim().toLowerCase();
         const type=String(s.brief?.decision_gate?.project_type||'other');
+        if(savedScopeTab==='recent'){
+          if(!views[briefViewKey(s)])return false;
+        }
         return (!q||s.title.toLowerCase().includes(q)||type.includes(q)) && (savedTypeFilter==='all'||type===savedTypeFilter);
       })
       .sort((a,bItem)=>{
+        if(savedScopeTab==='recent')return (views[briefViewKey(bItem.s)]||0)-(views[briefViewKey(a.s)]||0);
         if(savedSortOrder==='oldest')return new Date(a.s.savedAt)-new Date(bItem.s.savedAt);
         if(savedSortOrder==='title')return a.s.title.localeCompare(bItem.s.title);
         return new Date(bItem.s.savedAt)-new Date(a.s.savedAt);
       });
-    const localCards=filteredLocal.length?`<div class="stack">${filteredLocal.map(({s,i})=>{
-      const reqCount=active(s.brief?.confirmed_items).length;
-      const pType=title(s.brief?.decision_gate?.project_type||'other');
-      const isDraft=s.brief?.provider_metadata?.provider==='local';
-      return `<article class="card panel row" style="align-items:center;gap:12px;flex-wrap:wrap">
-        <div class="grow">
-          <div class="row" style="gap:8px;margin-bottom:3px"><h2 style="margin:0;font-size:16px">${esc(s.title)}</h2>${tag(isDraft?'Draft':'Reviewed',isDraft)}<span class="tag">${esc(pType)}</span></div>
-          <p class="muted" style="margin:0;font-size:12.5px">${reqCount} requirement(s) · Updated ${esc(new Date(s.savedAt).toLocaleString())}</p>
-        </div>
-        <div class="row" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="primary sp-sm-btn" data-open="${i}">Open</button>
-          <button type="button" class="secondary sp-sm-btn" data-rename-saved="${i}">Rename</button>
-          <button type="button" class="secondary sp-sm-btn" data-dup="${i}">Duplicate</button>
-          <button type="button" class="secondary sp-sm-btn" data-export-saved="${i}">JSON</button>
-          <button type="button" class="secondary sp-sm-btn" data-delete="${i}" aria-label="Delete saved project">Delete</button>
-        </div>
-      </article>`;
-    }).join('')}</div>`:`<div class="card panel empty">${state.saved.length?'No saved briefs match your current filter.':'No saved briefs yet. Analyzed briefs appear here automatically.'}</div>`;
+    const localBody=filteredLocal.length?(savedViewMode==='grid'
+      ? `<div class="showcase-grid">${filteredLocal.map(({s,i})=>{
+          const reqCount=active(s.brief?.confirmed_items).length;
+          const pType=title(s.brief?.decision_gate?.project_type||'other');
+          const isDraft=s.brief?.provider_metadata?.provider==='local';
+          return `<article class="showcase-card">
+            ${typeof galleryArt==='function'?galleryArt(i,{cat:pType,level:isDraft?'Draft':'Reviewed'}):''}
+            <div class="showcase-card-body">
+              <h3>${esc(s.title)}</h3>
+              <p class="muted" style="font-size:12.5px;margin:0">${reqCount} requirement(s) · ${esc(new Date(s.savedAt).toLocaleDateString())}</p>
+              <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:8px">
+                <button type="button" class="primary sp-sm-btn grow" data-open="${i}">Open</button>
+                <button type="button" class="secondary sp-sm-btn" data-rename-saved="${i}">Rename</button>
+                <button type="button" class="secondary sp-sm-btn" data-delete="${i}">Delete</button>
+              </div>
+            </div>
+          </article>`;
+        }).join('')}</div>`
+      : `<div class="saved-list">${filteredLocal.map(({s,i})=>{
+          const reqCount=active(s.brief?.confirmed_items).length;
+          const pType=title(s.brief?.decision_gate?.project_type||'other');
+          const isDraft=s.brief?.provider_metadata?.provider==='local';
+          return `<article class="saved-list-card">
+            <div class="saved-list-copy">
+              <div class="saved-list-title"><button type="button" class="saved-row-link" data-open="${i}"><strong>${esc(s.title)}</strong></button>${tag(isDraft?'Draft':'Reviewed',isDraft)}<span class="tag">${esc(pType)}</span></div>
+              <p class="muted">${reqCount} ${reqCount===1?'requirement':'requirements'} · Updated ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
+            </div>
+            <div class="saved-list-actions">
+              <button type="button" class="primary sp-sm-btn" data-open="${i}">Open</button>
+              <button type="button" class="secondary sp-sm-btn" data-rename-saved="${i}">Rename</button>
+              <button type="button" class="secondary sp-sm-btn" data-dup="${i}">Duplicate</button>
+              <button type="button" class="secondary sp-sm-btn" data-export-saved="${i}">JSON</button>
+              <button type="button" class="secondary sp-sm-btn" data-delete="${i}" aria-label="Delete saved project">Delete</button>
+            </div>
+          </article>`;
+        }).join('')}</div>`)
+      : `<div class="card panel empty">${state.saved.length?'No saved briefs match your current filter.':'No saved briefs yet. Analyzed briefs appear here automatically.'}</div>`;
     const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Synced briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
-    return heading('My briefs','Open, rename, duplicate, filter, or export your saved project briefs.',`<div class="row">${resumeBtn}<button type="button" class="secondary" data-nav="new">${icon('plus',15)} New brief</button></div>`)+
-      `<div class="saved-toolbar">
-        <input type="text" id="savedFilterInput" value="${esc(savedSearchQuery)}" placeholder="Filter saved briefs by title…" aria-label="Filter saved briefs">
+    return heading('My briefs','Your project scoping workspace.',`<div class="row">${resumeBtn}<button type="button" class="secondary" data-nav="samples">Explore showcase</button><button type="button" class="primary" data-nav="new">${icon('plus',15)} New brief</button></div>`)+
+      `<div class="saved-header-bar">
+        <div class="sp-seg" role="tablist" aria-label="Brief collection filter">
+          ${[['all','All briefs'],['you','Created by you'],['recent','Recently viewed']].map(([id,lbl])=>`<button type="button" role="tab" aria-selected="${savedScopeTab===id}" class="${savedScopeTab===id?'active':''}" data-saved-scope="${id}">${lbl}</button>`).join('')}
+        </div>
+        <div class="sp-seg" role="group" aria-label="View mode">
+          <button type="button" class="${savedViewMode==='list'?'active':''}" data-saved-view="list">List</button>
+          <button type="button" class="${savedViewMode==='grid'?'active':''}" data-saved-view="grid">Grid</button>
+        </div>
+      </div>
+      <div class="saved-toolbar">
+        <input type="text" id="savedFilterInput" value="${esc(savedSearchQuery)}" placeholder="Filter the list of my briefs…" aria-label="Filter saved briefs">
         <select id="savedTypeSelect" aria-label="Filter by project type"><option value="all" ${savedTypeFilter==='all'?'selected':''}>All types</option><option value="website" ${savedTypeFilter==='website'?'selected':''}>Websites</option><option value="video_production" ${savedTypeFilter==='video_production'?'selected':''}>Video</option><option value="mobile_app" ${savedTypeFilter==='mobile_app'?'selected':''}>Mobile apps</option><option value="branding_design" ${savedTypeFilter==='branding_design'?'selected':''}>Design</option></select>
-        <select id="savedSortSelect" aria-label="Sort saved briefs"><option value="newest" ${savedSortOrder==='newest'?'selected':''}>Newest first</option><option value="oldest" ${savedSortOrder==='oldest'?'selected':''}>Oldest first</option><option value="title" ${savedSortOrder==='title'?'selected':''}>Title A–Z</option></select>
-      </div>`+cloudCards+localCards;
+        <select id="savedSortSelect" aria-label="Sort saved briefs"><option value="newest" ${savedSortOrder==='newest'?'selected':''}>Updated ↓</option><option value="oldest" ${savedSortOrder==='oldest'?'selected':''}>Oldest first</option><option value="title" ${savedSortOrder==='title'?'selected':''}>Name A–Z</option></select>
+      </div>`+cloudCards+localBody;
   }
   if(state.page==='settings'){
     const tab=window.__brSettingsTab||'appearance';
@@ -550,31 +616,110 @@ function view(){
     }
     return heading('Settings','Organize your appearance, profile, workspace, AI services, privacy, security, and terms.')+`<div class="settings-shell"><nav class="settings-nav" aria-label="Settings sections">${navItems.map(([id,lbl])=>`<button type="button" class="${tab===id?'active':''}" data-settings-tab="${id}">${lbl}</button>`).join('')}</nav><div>${panel}</div></div>`;
   }
-  if(state.page==='help')return heading('Help & Guide','Practical walkthroughs for turning client messages into clear, verified project briefs.')+`
-    <div class="view-stack">
-      <div class="card panel stack">
-        <h2>Quick-Start Workflow (4 Steps)</h2>
-        <div class="help-grid">
-          <div class="help-card"><span class="tag">Step 1</span><h3>Paste or upload a request</h3><p>Open <strong>New brief</strong> or pick one of 8 templates from the <strong>Sample gallery</strong>. Attach PDF, DOCX, TXT, images, or audio if needed.</p></div>
-          <div class="help-card"><span class="tag">Step 2</span><h3>Verify verbatim evidence</h3><p>Every confirmed item displays its exact source quote. Approve valid items and edit anything overly broad before planning.</p></div>
-          <div class="help-card"><span class="tag">Step 3</span><h3>Clarify open decisions</h3><p>Missing budgets, dates, and revision caps stay marked <em>To be confirmed</em>. Prepare drafts in <strong>Client plugins</strong> — nothing sends automatically.</p></div>
-          <div class="help-card"><span class="tag">Step 4</span><h3>Export unified handoff</h3><p>Preview, edit, sync changes, copy Prompt / Questionnaire / AI README, or download the 24-file nested ZIP manifest.</p></div>
+  if(state.page==='help'){
+    const docsArticles=[
+      {id:'getting-started',group:'Start',title:'Getting Started',desc:'Turn raw client messages, files, and voice notes into verified project briefs in 4 steps.',sections:[
+        {id:'intake',h:'1. Submit source material',p:'Open New brief or pick any template from Showcase. Attach PDF, DOCX, TXT, images, or audio (up to 5 files, 20 MB total).'},
+        {id:'verify',h:'2. Verify verbatim quotes',p:'Every Confirmed requirement links directly to an exact substring quote in the client request. Approve valid items or reject/edit before planning.'},
+        {id:'handoff',h:'3. Export unified handoff',p:'Switch across Preview, Prompt, Questionnaire, AI README, and Code / ZIP. The 24-file ZIP archive matches the Code tree byte-for-byte.'}
+      ],code:{
+        prompt:`# BriefReady Scoping Contract\nOnly mark requirements Confirmed when supported by an exact verbatim client quote.\nLeave unstated budget, deadline, and revision terms marked "To be confirmed".`,
+        json:`{\n  "id": "E1",\n  "category": "Deliverable",\n  "detail": "Logo variations and typography guidelines",\n  "source_quote": "Include logo variations, color palette, typography guidelines",\n  "human_approved": true\n}`,
+        markdown:`## Confirmed Requirements\n- **[E1]** Logo variations and typography guidelines\n  > "Include logo variations, color palette, typography guidelines"`
+      }},
+      {id:'evidence',group:'Core Scoping',title:'Evidence & Verbatim Quotes',desc:'How BriefReady enforces zero-assumption scoping with deterministic substring verification.',sections:[
+        {id:'quote-rule',h:'Deterministic matching',p:'Substring quote validation proves the cited phrase exists verbatim in the original client text. Human review remains mandatory for semantic accuracy.'},
+        {id:'ask-ai',h:'Line-level Ask AI',p:'Click Ask AI on any requirement row in Studio Preview to quote that exact line into the assistant composer without altering the source text.'}
+      ],code:{
+        prompt:`Verify that every item in confirmed_items contains a verbatim substring of original_request.`,
+        json:`{ "verified": true, "human_approved": false, "human_rejected": false }`,
+        markdown:`> **Note:** Substring verification proves existence, not semantic entailment.`
+      }},
+      {id:'decision-gate',group:'Core Scoping',title:'Decision Gate & Missing Info',desc:'Flagging vague phrasing, missing budgets, and conflicts before committing scope.',sections:[
+        {id:'signals',h:'Calibrated signals',p:'Decision Gate checks budget, hard deadline, target audience, deliverables, and prompt-injection risk without inventing answers.'},
+        {id:'tbc',h:'To be confirmed fields',p:'Any missing parameter remains To be confirmed until resolved by you or answered via Client Questionnaire.'}
+      ],code:{
+        prompt:`POST /api/ai/decision { "original_request": "..." }`,
+        json:`{ "has_clear_budget": false, "has_hard_deadline": false, "project_type": "saas" }`,
+        markdown:`### Open Decisions\n- **Budget range:** To be confirmed`
+      }},
+      {id:'change-orders',group:'Delivery',title:'Change Orders & Baselines',desc:'Compare new client messages against your locked baseline without inventing prices.',sections:[
+        {id:'baseline',h:'Immutable baseline',p:'Locking a baseline preserves the original approved requirements. Follow-up requests generate structured Added / Modified / Removed deltas.'},
+        {id:'scripts',h:'3-tone pushback drafts',p:'Prepare Polite, Neutral, or Firm client responses in Client Plugins — nothing sends automatically.'}
+      ],code:{
+        prompt:`POST /api/change-order { "baseline": {...}, "followup_request": "..." }`,
+        json:`{ "added": 2, "modified": 1, "removed": 0 }`,
+        markdown:`- **Added:** Extra social media cutdowns`
+      }},
+      {id:'exports',group:'Delivery',title:'Code / ZIP & IDE Blueprint',desc:'Single-manifest 24-file developer handoff with automatic secret stripping.',sections:[
+        {id:'manifest',h:'Unified manifest parity',p:'Files shown in the Studio Code / ZIP explorer match the downloaded fflate ZIP archive path-for-path.'},
+        {id:'security',h:'Secret exclusion',p:'API keys, tokens, and private credentials never enter client bundles or exported archives.'}
+      ],code:{
+        prompt:`# Included in briefread-project-pack.zip\nREADME.md, PROMPT.md, QUESTIONNAIRE.md, MASTER_IDE_PROMPT.md, docs/*, data/*`,
+        json:`{ "files": 24, "secretsStripped": true }`,
+        markdown:`Click **Download ZIP** at the bottom of the Code / ZIP tab.`
+      }},
+      {id:'plugins-security',group:'Governance',title:'Client Plugins & Security',desc:'Draft client messages in 3 formats and control assistant permissions.',sections:[
+        {id:'plugins',h:'Editable plugin templates',p:'Customize greeting, closing, signature, and priority tags with live Preview and version history.'},
+        {id:'privacy',h:'Privacy by default',p:'Raw client requests stay transient in browser memory unless you explicitly save or export.'}
+      ],code:{
+        prompt:`Permissions: Require approval before applying AI edits or importing client replies.`,
+        json:`{ "auto_send": false, "transient_by_default": true }`,
+        markdown:`Manage permissions anytime under **Tools → Permissions**.`
+      }}
+    ];
+    const curIdx=Math.max(0,docsArticles.findIndex(a=>a.id===activeDocId));
+    const doc=docsArticles[curIdx];
+    const prevDoc=docsArticles[curIdx-1]||null;
+    const nextDoc=docsArticles[curIdx+1]||null;
+    const activeCode=doc.code[activeDocCodeTab]||doc.code.prompt;
+    const fb=docFeedbackState[doc.id]||null;
+    return `<div class="docs-shell">
+      <aside class="docs-nav" aria-label="Documentation topics">
+        <div class="docs-nav-head"><strong>Documentation</strong><small class="muted">BriefReady v2.1</small></div>
+        ${docsArticles.map(a=>`<button type="button" class="docs-nav-link ${a.id===doc.id?'active':''}" data-doc-id="${esc(a.id)}">${esc(a.title)}</button>`).join('')}
+      </aside>
+      <article class="docs-article">
+        <div class="docs-breadcrumb"><span>Documentation</span><span>/</span><span>${esc(doc.group)}</span><span>/</span><strong>${esc(doc.title)}</strong></div>
+        <div class="docs-title-row">
+          <div><h1 data-br-text-reveal="words">${esc(doc.title)}</h1><p class="muted">${esc(doc.desc)}</p></div>
+          <button type="button" class="secondary sp-sm-btn" data-action="copyDocPage">${icon('copy',14)} Copy page</button>
         </div>
-      </div>
-      <div class="card panel stack">
-        <h2>Feature Guides</h2>
-        <div class="help-grid">
-          <div class="help-card"><h3>Decision Gate & Change Orders</h3><p>Flag vague wording early and compare follow-up client requests against your locked baseline with 3-tone draft pushback scripts.</p></div>
-          <div class="help-card"><h3>Freelance Studio</h3><p>Switch across Website, Video, Software, Design, or Custom workflows with tailored prompt specs, proposals, and delivery note checks.</p></div>
-          <div class="help-card"><h3>Appearance & Themes</h3><p>Toggle instantaneously between <strong>Atelier</strong>, <strong>Obsidian</strong>, <strong>Midnight</strong>, and <strong>Forest</strong> from the top bar or Settings → Appearance.</p></div>
-          <div class="help-card"><h3>Honest Limits</h3><p>Quote matching proves a phrase exists verbatim — not full semantic entailment. Always review outputs with your client before signing.</p></div>
+        <div class="docs-callout"><strong>Zero-Assumption Guarantee</strong><span>Confirmed requirements always require a matching verbatim source quote. AI suggestions remain clearly separated until human approval.</span></div>
+        ${doc.sections.map(sec=>`<section id="doc-${esc(sec.id)}" class="docs-sec"><h2>${esc(sec.h)}</h2><p>${esc(sec.p)}</p></section>`).join('')}
+        <section class="docs-code-card">
+          <div class="docs-code-head">
+            <div class="sp-seg" role="tablist" aria-label="Code format">
+              ${[['prompt','Prompt'],['json','JSON Schema'],['markdown','Markdown']].map(([k,lbl])=>`<button type="button" class="${activeDocCodeTab===k?'active':''}" data-doc-code="${k}">${lbl}</button>`).join('')}
+            </div>
+            <button type="button" class="secondary sp-sm-btn" data-action="copyDocCode">${icon('copy',14)} Copy</button>
+          </div>
+          <pre class="docs-pre">${esc(activeCode)}</pre>
+        </section>
+        <div class="docs-pager">
+          ${prevDoc?`<button type="button" class="secondary" data-doc-id="${esc(prevDoc.id)}">← ${esc(prevDoc.title)}</button>`:'<span></span>'}
+          ${nextDoc?`<button type="button" class="primary" data-doc-id="${esc(nextDoc.id)}">${esc(nextDoc.title)} →</button>`:'<button type="button" class="primary" data-nav="new">Start New Brief →</button>'}
         </div>
-      </div>
-      <div class="card panel row" style="justify-content:space-between;flex-wrap:wrap;gap:12px"><div><h3 style="margin:0">Need legal or privacy details?</h3><p class="muted" style="margin:2px 0 0">Review Terms & Conditions, Privacy Policy, and AI Output Policy anytime.</p></div><div class="row"><button type="button" class="secondary" data-nav="policies">Open Policies</button><button type="button" class="primary" data-nav="new">Start New Brief</button></div></div>
+      </article>
+      <aside class="docs-toc" aria-label="On this page">
+        <span class="docs-toc-label">ON THIS PAGE</span>
+        ${doc.sections.map(sec=>`<button type="button" class="docs-toc-link" data-doc-scroll="doc-${esc(sec.id)}">${esc(sec.h)}</button>`).join('')}
+        <div class="docs-toc-box">
+          <small class="muted">Was this page helpful?</small>
+          <div class="row" style="gap:6px;margin-top:6px">
+            <button type="button" class="secondary sp-sm-btn ${fb==='yes'?'active':''}" data-doc-fb="yes">Yes</button>
+            <button type="button" class="secondary sp-sm-btn ${fb==='no'?'active':''}" data-doc-fb="no">Needs work</button>
+          </div>
+        </div>
+        <div class="docs-toc-links">
+          <button type="button" class="sp-link-btn" data-nav="policies">Policies & Terms</button>
+          <button type="button" class="sp-link-btn" data-nav="samples">Showcase Gallery</button>
+        </div>
+      </aside>
     </div>`;
+  }
   if(!b)return heading(esc(pages[state.page]),'Open or analyze a brief to unlock this review page.')+'<div class="card panel stack"><h2>No active brief</h2><p class="muted">Paste a client message in New brief, load a sample template, or open a saved project.</p><div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div></div>';
-  const banner=b.provider_metadata?.provider==='local'?'<div class="notice error" style="margin-bottom:16px"><strong>Offline fallback draft</strong> · Live backend could not be reached. '+esc((b.validation_warnings||[]).join(' '))+'</div>':'';
-  return briefSubnav(b)+banner+briefView(b);
+  return briefSubnav(b)+briefView(b);
 }
 function briefView(b){
   const confirmed=active(b.confirmed_items),unclear=active(b.unclear_items),missing=active(b.missing_decisions),questions=active(b.client_questions);
@@ -740,13 +885,46 @@ async function serviceAction(action){
   }
 }
 function saveProjects(){try{writeLocal(storageKey,state.saved);return true;}catch{toast('Browser storage is unavailable or full.');return false;}}
-function openCommand(){}
-function commandResults(){}
+function openCommand(){
+  const dlg=$('commandDialog'),inp=$('commandInput');
+  if(!dlg||!inp)return;
+  inp.value='';commandResults('');
+  if(!dlg.open)dlg.showModal();
+  setTimeout(()=>inp.focus(),20);
+}
+function commandResults(rawQ=''){
+  const box=$('commandResults');if(!box)return;
+  const q=String(rawQ||'').trim().toLowerCase();
+  const items=[
+    ...Object.entries(pages).map(([id,lbl])=>({kind:'Page',label:lbl,sub:'#'+id,act:'nav',val:id})),
+    ...state.saved.map((s,i)=>({kind:'Saved Brief',label:s.title,sub:`${active(s.brief?.confirmed_items).length} req`,act:'open',val:String(i)})),
+    ...samples.map((s,i)=>({kind:'Template',label:s.name,sub:s.cat,act:'sample',val:String(i)})),
+    {kind:'Theme',label:'Switch to Obsidian (Dark)',sub:'Graphite & Emerald Mint',act:'theme',val:'obsidian'},
+    {kind:'Theme',label:'Switch to Atelier (Light)',sub:'Warm Ivory & Pine',act:'theme',val:'atelier'},
+    {kind:'Theme',label:'Switch to Midnight',sub:'Deep Navy & Teal',act:'theme',val:'midnight'},
+    {kind:'Theme',label:'Switch to Forest',sub:'Sage & Deep Forest',act:'theme',val:'forest'},
+  ].filter(it=>!q||it.label.toLowerCase().includes(q)||it.sub.toLowerCase().includes(q)||it.kind.toLowerCase().includes(q)).slice(0,14);
+  box.innerHTML=items.length?items.map(it=>`<button type="button" class="command-result" data-cmd-act="${esc(it.act)}" data-cmd-val="${esc(it.val)}"><span><strong>${esc(it.label)}</strong><small>${esc(it.sub)}</small></span><span class="tag">${esc(it.kind)}</span></button>`).join(''):'<div class="empty" style="padding:20px;text-align:center">No matching briefs, templates, or pages.</div>';
+}
 document.addEventListener('click',async event=>{
   const el=event.target.closest('button');if(!el)return;
   const d=el.dataset;
   if(d.settingsTab){window.__brSettingsTab=d.settingsTab;render();return;}
   if(d.sampleCat){sampleCategoryFilter=d.sampleCat;render();return;}
+  if(d.savedScope){savedScopeTab=d.savedScope;render();return;}
+  if(d.savedView){savedViewMode=d.savedView;render();return;}
+  if(d.docId){activeDocId=d.docId;render();return;}
+  if(d.docCode){activeDocCodeTab=d.docCode;render();return;}
+  if(d.docScroll){document.getElementById(d.docScroll)?.scrollIntoView({behavior:'smooth',block:'start'});return;}
+  if(d.docFb){docFeedbackState[activeDocId]=d.docFb;render();toast('Thanks for the feedback.');return;}
+  if(d.cmdAct){
+    $('commandDialog')?.close();
+    if(d.cmdAct==='nav')go(d.cmdVal);
+    else if(d.cmdAct==='open'){const s=state.saved[+d.cmdVal];if(s){recordBriefView(briefViewKey(s));state.demo=!!s.demo;state.brief=structuredClone(s.brief);state.text=s.brief.original_request||'';resetResults();go('overview');}}
+    else if(d.cmdAct==='sample'){state.text=samples[+d.cmdVal].text;state.files=[];go('new');toast('Template loaded.');}
+    else if(d.cmdAct==='theme'){window.briefreadTheme?.set(d.cmdVal,true);}
+    return;
+  }
   if(d.sampleStudio!==undefined){state.text=samples[+d.sampleStudio].text;state.files=[];if(typeof submitBriefToStudio==='function')submitBriefToStudio();return;}
   if(d.dup!==undefined){
     const src=state.saved[+d.dup];
@@ -771,7 +949,7 @@ document.addEventListener('click',async event=>{
   if(d.openCloud){
     try{
       const doc=await window.briefreadPersistence.openCloudBrief(d.openCloud);
-      if(doc?.brief){state.brief=doc.brief;state.text=doc.brief.original_request||'';resetResults();log('Opened cloud brief '+doc.title);go('overview');toast('Loaded cloud brief.');}
+      if(doc?.brief){recordBriefView('cloud:'+d.openCloud);state.brief=doc.brief;state.text=doc.brief.original_request||'';resetResults();log('Opened cloud brief '+doc.title);go('overview');toast('Loaded cloud brief.');}
     }catch(e){toast(e?.message||'Could not load cloud brief.');}
     return;
   }
@@ -782,7 +960,7 @@ document.addEventListener('click',async event=>{
     }
     return;
   }
-  if(d.open!==undefined){const s=state.saved[+d.open];state.brief=structuredClone(s.brief);state.demo=!!s.demo;state.text=state.brief.original_request||'';resetResults();go('overview');return;}
+  if(d.open!==undefined){const s=state.saved[+d.open];if(!s)return;recordBriefView(briefViewKey(s));state.brief=structuredClone(s.brief);state.demo=!!s.demo;state.text=state.brief.original_request||'';resetResults();go('overview');return;}
   if(d.delete!==undefined){if(confirm('Delete this browser-local project?')){const old=state.saved;state.saved=old.filter((_,i)=>i!==+d.delete);if(!saveProjects())state.saved=old;render();}return;}
   if(d.quote!==undefined){await copy(active(state.brief.confirmed_items)[+d.quote].source_quote);return;}
   if(d.approve!==undefined){const e=active(state.brief.confirmed_items)[+d.approve];if(!sourceMatches(state.brief,e))return;e.human_approved=!e.human_approved;log(e.human_approved?'Approved a requirement':'Removed requirement approval');render();return;}
@@ -791,6 +969,10 @@ document.addEventListener('click',async event=>{
   if(d.blueprintFile!==undefined){const f=state.blueprint.sections[+d.blueprintFile];download(f.filename||'section.md',f.content,'text/markdown');return;}
   if(d.action){
     switch(d.action){
+      case 'openCommand':openCommand();break;
+      case 'resetShowcase':sampleCategoryFilter='All';sampleSearchQuery='';render();break;
+      case 'copyDocPage':{const pre=document.querySelector('.docs-article')?.innerText||'';await copy(pre);toast('Documentation page copied.');break;}
+      case 'copyDocCode':{const pre=document.querySelector('.docs-pre')?.textContent||'';await copy(pre);toast('Code snippet copied.');break;}
       case 'preview':if(state.brief&&!state.demo&&!confirm('Replace the active brief with the curated sample?'))return;preview();break;
       case 'syncCloud':{
         toast('Checking cloud database…');
@@ -831,6 +1013,8 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('input',event=>{
   const el=event.target;
+  if(el.id==='sampleSearchInput'){sampleSearchQuery=el.value;render();setTimeout(()=>{const n=$('sampleSearchInput');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},0);return;}
+  if(el.id==='commandInput'){commandResults(el.value);return;}
   if(el.id==='savedFilterInput'){savedSearchQuery=el.value;render();setTimeout(()=>{const n=$('savedFilterInput');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},0);return;}
   if(el.id==='evidenceSearch'){const q=el.value.toLowerCase();document.querySelectorAll('.evidence-entry').forEach(card=>card.hidden=!card.dataset.search.includes(q));}
   if(el.dataset.decision){const item=state.brief.missing_decisions.find(x=>x.id===el.dataset.decision);if(item){item.resolved_value=el.value;item.human_edited=true;}}
@@ -863,8 +1047,19 @@ document.addEventListener('submit',async event=>{
 });
 $('menuToggle').onclick=()=>{navCollapsed=false;document.querySelector('.app').classList.remove('nav-collapsed');renderNav();$('sidebar').classList.add('open');$('scrim').hidden=false;$('scrim').classList.add('open');$('menuToggle').setAttribute('aria-expanded','true');};
 $('scrim').onclick=closeMenu;
+$('commandClose')?.addEventListener('click',()=>$('commandDialog')?.close());
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape')closeMenu();
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openCommand();return;}
+  if($('commandDialog')?.open&&['ArrowDown','ArrowUp'].includes(event.key)){
+    const results=[...document.querySelectorAll('.command-result')];
+    if(results.length){
+      event.preventDefault();
+      const current=results.indexOf(document.activeElement);
+      const next=event.key==='ArrowDown'?(current+1)%results.length:(current<=0?results.length-1:current-1);
+      results[next].focus();
+    }
+  }
+  if(event.key==='Escape'){closeMenu();$('commandDialog')?.close();}
 });
 window.addEventListener('popstate',()=>{
   const raw=location.hash.slice(1);

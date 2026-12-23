@@ -258,14 +258,14 @@ async function runInteractiveWorkflows(cdp) {
   const shellAndGallery = await evalJs(cdp, `(() => ({
     hasActivityBtn: Boolean(document.querySelector('#sidebar [data-nav="activity"]')),
     hasSearchBtn: Boolean(document.getElementById('searchTrigger')),
-    sampleCards: document.querySelectorAll('.sample-card').length,
+    sampleCards: document.querySelectorAll('.showcase-card, .sample-card').length,
   }))()`);
   await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/` });
   await new Promise((r) => setTimeout(r, 800));
   const landingVideoOk = await evalJs(cdp, `Boolean(document.getElementById('landingHeroVideo') && document.querySelectorAll('#simSteps .sim-step').length === 4)`);
   workflows.push({
     name: 'cleaned_sidebar_gallery_and_video',
-    ok: !shellAndGallery.hasActivityBtn && !shellAndGallery.hasSearchBtn && shellAndGallery.sampleCards === 8 && Boolean(landingVideoOk),
+    ok: !shellAndGallery.hasActivityBtn && !shellAndGallery.hasSearchBtn && shellAndGallery.sampleCards === 12 && Boolean(landingVideoOk),
     detail: { ...shellAndGallery, landingVideoOk },
   });
 
@@ -322,7 +322,7 @@ async function main() {
     routeChecks.push(...(await checkRoute(cdp, '/#signin', 'Continue with Google', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#onboarding', 'Welcome to BriefRead.', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#dashboard', 'Recent projects', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Build your briefs with BriefRead', all7Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Turn client requests into clear project scope', all7Viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', all7Viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance toolkit', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="atelier">
+<html lang="en" data-theme="obsidian">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F5F2EA">
+  <meta name="theme-color" content="#101216">
   <title>BriefRead — Scoping Studio</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="design-refresh.css?v=20261223-d1">
   <link rel="stylesheet" href="polish-v2.css?v=20261223-p10">
   <link rel="stylesheet" href="theme-reset.css?v=20261223-p11">
-  <link rel="stylesheet" href="atelier-themes.css?v=20261223-a7">
+  <link rel="stylesheet" href="atelier-themes.css?v=20261223-a10">
 </head>
 <body>
   <div class="app">
@@ -35,17 +35,23 @@
     <main class="main">
       <header class="topbar">
         <div class="breadcrumbs"><button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-expanded="false"></button><strong id="crumb">Dashboard</strong></div>
-        <div class="top-actions"><button type="button" class="topbar-theme-chip" data-action="cycleTheme" aria-label="Switch theme" title="Switch theme"><i class="topbar-theme-dot" aria-hidden="true"></i><span id="topbarThemeName">Atelier</span></button><button class="studio-utility" data-nav="settings" aria-label="Settings" title="Settings" id="settingsTrigger"></button></div>
+        <div class="top-actions"><button type="button" class="topbar-search-pill" id="commandTrigger" data-action="openCommand" aria-label="Search briefs and pages (Ctrl+K)" title="Search briefs and pages (Ctrl+K)"><span>Search briefs &amp; docs…</span><kbd>Ctrl K</kbd></button><button type="button" class="topbar-theme-chip" data-action="cycleTheme" aria-label="Switch theme" title="Switch theme"><i class="topbar-theme-dot" aria-hidden="true"></i><span id="topbarThemeName">Obsidian</span></button><button class="studio-utility" data-nav="settings" aria-label="Settings" title="Settings" id="settingsTrigger"></button></div>
       </header>
       <div class="content" id="content"></div>
     </main>
   </div>
+  <dialog id="commandDialog" class="command-dialog" aria-label="Command palette">
+    <div class="command-box">
+      <div class="command-head"><input id="commandInput" type="search" placeholder="Search saved briefs, templates, docs, or jump to a page…" aria-label="Search commands"><button type="button" class="secondary sp-sm-btn" id="commandClose">Esc</button></div>
+      <div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
   <div id="experienceRoot" hidden></div>
   <script src="firebase-public-config.js?v=20261223-p1"></script>
   <script src="firebase-auth-bridge.js?v=20261223-p6"></script>
-  <script src="reference-ui.js?v=20261223-a6"></script>
-  <script src="client-tools.js?v=20261223-a3"></script>
+  <script src="reference-ui.js?v=20261223-a10"></script>
+  <script src="client-tools.js?v=20261223-a10"></script>
   <script src="local-draft.js"></script>
   <script src="handoff.js"></script>
   <script src="delivery-tools.js?v=20261223-p11"></script>
@@ -55,10 +61,10 @@
   <script src="policies.js?v=20261223-a3"></script>
   <script src="freelance.js?v=20261223-p11"></script>
   <script src="onboarding.js?v=20261223-a3"></script>
-  <script src="studio.js?v=20261223-a7"></script>
-  <script src="atelier-motion.js?v=20261223-a1"></script>
+  <script src="studio.js?v=20261223-a10"></script>
+  <script src="atelier-motion.js?v=20261223-a10"></script>
   <script src="artifact-store.js?v=20261223-p12"></script>
-  <script src="studio-preview.js?v=20261223-a7"></script>
-  <script src="experience.js?v=20261223-a7"></script>
+  <script src="studio-preview.js?v=20261223-a10"></script>
+  <script src="experience.js?v=20261223-a10"></script>
 </body>
 </html>

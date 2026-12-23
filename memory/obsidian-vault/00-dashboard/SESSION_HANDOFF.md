@@ -93,3 +93,12 @@
   - Added `smartWordCase()` acronym preservation (`B2B`, `SaaS`, `AI`, `UI`, `API`, etc.), replaced oversized 4 KPI cards with compact `.sp-kpi-strip`, removed redundant 2nd flowchart edge row from non-edit preview, made all 5 pipeline stages clickable navigation buttons, and upgraded Requirements & Source Evidence with `Approved`/`Rejected`/`Modified`/`Pending review` status pills, `Approve` + `Reject` + `Ask AI` actions, compact `.sp-quote` bar, and clean completed states.
   - Fixed mobile `<= 960px` grid track alignment so both AI chat (`34dvh`) and Preview workspace (`1fr`) render cleanly without overlap.
 - Verified with `npm run check` (`0` lint errors, `0` TS errors, `26/26` Vitest / `146/146` tests), live `firebase deploy` (`127` files), `npm run test:e2e`, and visual QA (`a7-studio-obsidian-1440.png`, `a7-studio-atelier-1440.png`, `a7-studio-mobile-390.png`).
+
+## Local continuation — 2026-12-23
+
+- Preserve the uncommitted redesign changes. The local browser smoke check covered home, palette, showcase, docs and saved briefs. TypeScript and 146 tests passed. ESLint reported 37 warnings.
+- Next milestone is desktop and mobile visual review. No deployment was performed in this session.
+
+## Voice input stabilization
+
+- Voice input now reconciles cumulative results and resumes when the browser ends a session. Browser simulation passed. Physical microphone testing remains pending.

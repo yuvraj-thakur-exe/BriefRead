@@ -450,13 +450,13 @@ function renderStudioQuotePill(){
 function buildChatBriefContext(b){
   if(!b)return undefined;
   return {
-    title:typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'',
-    project_type:b.decision_gate?.project_type||'',
+    title:String(typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'').slice(0,160),
+    project_type:String(b.decision_gate?.project_type||'').slice(0,60),
     request_excerpt:String(b.original_request||'').slice(0,2500),
-    requirements:active(b.confirmed_items).slice(0,12).map(x=>`[${x.id}] ${x.detail}`),
-    open_decisions:active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).slice(0,10).map(x=>x.field),
-    unclear_terms:active(b.unclear_items).slice(0,10).map(x=>`${x.term}: ${x.reason}`),
-    exclusions:typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).slice(0,8).map(x=>x.item):[],
+    requirements:active(b.confirmed_items).slice(0,12).map(x=>String(`[${x.id}] ${x.detail}`).slice(0,400)),
+    open_decisions:active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).slice(0,10).map(x=>String(x.field||'').slice(0,300)),
+    unclear_terms:active(b.unclear_items).slice(0,10).map(x=>String(`${x.term}: ${x.reason}`).slice(0,240)),
+    exclusions:typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).slice(0,8).map(x=>String(x.item||'').slice(0,300)):[],
   };
 }
 function studioShell(){
@@ -479,7 +479,7 @@ function studioShell(){
           <div id="splitQuotePill" hidden></div>
           <form id="splitForm">
             <textarea id="splitInput" aria-label="Message BriefRead AI" placeholder="Ask anything, discuss a line, or paste a client request..." maxlength="20000" rows="2"></textarea>
-            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span class="split-mode-badge">Adaptive AI</span><span class="split-kbd-hint">Enter to send · Shift+Enter newline</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
+            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><button type="button" id="splitVoice" aria-label="Voice input" aria-pressed="false" title="Voice input">${studioIcon('mic',17)}</button><span class="split-mode-badge">Adaptive AI</span><span class="split-kbd-hint">Enter to send · Shift+Enter newline</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
           </form>
         </div>
       </aside>
@@ -526,15 +526,27 @@ function syncExperience(page){
   const active=page==='studio'&&!embeddedPreview;
   const landing=page==='welcome'&&!embeddedPreview;
     const setup=setupPages.has(page);
+  if(!active&&studioMounted)stopSpeechInput();
   root.hidden=!(active||landing||setup);
   document.body.classList.toggle('studio-open',active||landing||setup);
   document.querySelector('.app').inert=active||landing||setup;
   stopLandingMotion();
   if(setup){stopTipTimer();if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;root.innerHTML=entryScreen(page);root.scrollTop=0;return;}
   if(landing){stopTipTimer();studioMounted=false;root.innerHTML=landingScreen();root.scrollTop=0;startLandingMotion();return;}
-  if(!active){stopTipTimer();if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;return;}
+  if(!active){stopTipTimer();if(studioMounted){stopSpeechInput();processingRun++;studioProcessing=false;}studioMounted=false;return;}
   if(studioMounted)return;
   studioMounted=true;root.innerHTML=studioShell();
+  bindSpeechInput($('splitVoice'),$('splitInput'),message=>splitNotice(message));
+  const composer=$('splitInput');
+  const sendButton=$('splitForm')?.querySelector('.split-send');
+  function refreshComposer(){
+    composer.style.height='auto';
+    composer.style.height=Math.min(180,Math.max(48,composer.scrollHeight))+'px';
+    if(sendButton)sendButton.disabled=!composer.value.trim();
+  }
+  composer.addEventListener('input',refreshComposer);
+  $('splitForm').addEventListener('reset',()=>setTimeout(refreshComposer,0));
+  composer.refreshComposer=refreshComposer;refreshComposer();
   if(state.brief){waitingForReview=false;studioResultReady=true;}
   if(!studioMessages.length){
     studioMessages.push({
@@ -576,6 +588,9 @@ function sendStudioSnapshot(){
 }
 function paintStudioMessages(){
   const log=$('splitMessages');if(!log)return;
+  const atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<48;
+  const previousScroll=log.scrollTop;
+  const openChecks=new Set([...log.querySelectorAll('.split-message:has(.chat-checklist[open])')].map(el=>el.dataset.msgId));
   log.innerHTML=studioMessages.map((m,idx)=>{
     const mid=m.id||('legacy-'+idx);
     if(!m.id)m.id=mid;
@@ -609,7 +624,10 @@ function paintStudioMessages(){
     const feedbackHtml=!m.streaming&&m.kind!=='error'&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
     return `<div class="split-message assistant ${m.kind==='error'?'is-error':''}" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${extra}${retryHtml}${feedbackHtml}</div>`;
   }).join('');
-  log.scrollTop=log.scrollHeight;
+  log.querySelectorAll('.split-message').forEach(el=>{
+    if(openChecks.has(el.dataset.msgId)){const details=el.querySelector('.chat-checklist');if(details)details.open=true;}
+  });
+  log.scrollTop=atBottom?log.scrollHeight:previousScroll;
 }
 function paintStudioWait(){
   const wait=$('splitWait'),pane=$('spNativePane');if(!wait)return;
@@ -639,7 +657,6 @@ function paintStudioWait(){
       ${card(next,'side right',1)}
     </div>
     <div class="tip-dots" role="tablist" aria-label="Choose tip">${studioTips.map((t,i)=>`<button type="button" class="${i===tipIndex?'active':''}" data-tip-goto="${i}" role="tab" aria-selected="${i===tipIndex}" aria-label="Tip ${i+1}: ${esc(t.title)}"></button>`).join('')}</div>
-    ${!studioProcessing?'<button type="button" class="tips-editor-btn" data-xaction="edit">Open brief editor</button>':''}
   </div>`;
   if(!tipTimer)startTipTimer();
 }
@@ -754,9 +771,7 @@ async function startStudioAnalysis(){
         brief={...result,original_request:hasBinaryFiles?(result.original_request||collected.source):collected.source,
           confirmed_items:result.confirmed_items.map(item=>({...item,human_approved:false}))};
         state.gate=gate;
-      }catch(err){
-        brief.validation_warnings.push('Live API unavailable ('+(err?.message||'network error')+'). Showing offline fallback draft.');
-      }
+      }catch{ /* Keep the local draft available when the service cannot be reached. */ }
       if(run!==processingRun)return;
     }
     if(activeMsg.checklist){
@@ -776,7 +791,8 @@ async function startStudioAnalysis(){
     activeMsg.meta=`Smart Router · ${tier} · Ran for ${elapsed}`;
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
     const isOffline=brief.provider_metadata?.provider==='local';
-    const replyText=`Your draft is ready. Found ${brief.confirmed_items.length} requirement(s) and ${(brief.missing_decisions||[]).length} open decision(s) to review in the preview.${isOffline?' (Offline fallback draft)':''}`;
+    if(isOffline)activeMsg.meta='Local draft · '+elapsed;
+    const replyText='Your brief is ready to review in Preview.';
     paintStudioMessages();paintStudioWait();
     streamMessageText(activeMsg,replyText);
     if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab('preview');
@@ -822,7 +838,7 @@ function briefChatAnswer(text,brief){
   const clean=items.filter(Boolean).slice(0,6);
   return clean.length?clean.map(x=>'• '+x).join('\n'):'No items are recorded for that section of the active brief.';
 }
-function sendStudioMessage(text){
+function sendStudioMessage(text,options={}){
   text=text.trim();if(!text)return;
   const startedAt=performance.now();
   const q=text.toLowerCase();
@@ -846,7 +862,8 @@ function sendStudioMessage(text){
     return;
   }
 
-  studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});paintStudioMessages();
+  if(!options.retry)studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});
+  paintStudioMessages();
 
   const describeChatHttpError=(err)=>{
     const st=Number(err?.status||0);
@@ -868,11 +885,12 @@ function sendStudioMessage(text){
       try{
         const history=studioMessages
           .filter(m=>m.id!==pendingMsg.id&&m.kind!=='error'&&(m.text||m.fullText))
+          .filter(m=>!(m.role==='user'&&m.text===userDisplay))
           .slice(-8)
           .map(m=>({role:m.role==='user'?'user':'assistant',text:String(m.fullText||m.text||'').slice(0,2000)}));
         const res=await post('/api/ai/chat',{
           message:text,
-          ...(quoted?{quoted_line:quoted}:{}),
+          ...(quoted?{quoted_line:quoted.slice(0,1500)}:{}),
           history,
           ...(currentBrief?{brief_context:buildChatBriefContext(currentBrief)}:{}),
         });
@@ -884,6 +902,11 @@ function sendStudioMessage(text){
         }
         throw Object.assign(new Error('Assistant returned an empty reply.'),{status:422});
       }catch(err){
+        const localAnswer=briefChatAnswer(text,currentBrief);
+        if(localAnswer){
+          pendingMsg.kind='analysis';pendingMsg.meta='Brief summary';
+          streamMessageText(pendingMsg,localAnswer);return;
+        }
         pendingMsg.streaming=false;
         pendingMsg.kind='error';
         pendingMsg.retryText=text;
@@ -908,7 +931,7 @@ function sendStudioMessage(text){
     paintStudioMessages();
   };
 
-  if(window.briefreadChatAgent){
+  if(window.briefreadChatAgent&&/^(add|set|change|update|exclude|mark|complete|finish|dismiss|remove|delete|switch|choose|pick|fetch|sync)\b/i.test(text)){
     void window.briefreadChatAgent.handleChatMessage(text).then(async handled=>{
       if(handled)return;
       const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
@@ -939,7 +962,12 @@ document.addEventListener('click',async e=>{
     return;
   }
   const retryBtn=e.target.closest('[data-chat-retry]');
-  if(retryBtn){sendStudioMessage(retryBtn.dataset.chatRetry);return;}
+  if(retryBtn){
+    const failed=retryBtn.closest('[data-msg-id]')?.dataset.msgId;
+    const index=studioMessages.findIndex(m=>m.id===failed);
+    if(index>=0)studioMessages.splice(index,1);
+    sendStudioMessage(retryBtn.dataset.chatRetry,{retry:true});return;
+  }
   const fbBtn=e.target.closest('[data-msg-feedback]');
   if(fbBtn){
     const target=studioMessages.find(m=>m.id===fbBtn.dataset.msgTarget);
@@ -1041,7 +1069,13 @@ document.addEventListener('click',async e=>{
   if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;pushAssistantReply('Chat cleared. Paste a new client request or ask about the active brief.',{meta:'BriefRead Studio · Ready',stream:false});}
 });
 document.addEventListener('submit',e=>{
-  if(e.target.id==='splitForm'){e.preventDefault();const input=$('splitInput');const text=input.value;input.value='';sendStudioMessage(text);}
+  if(e.target.id==='splitForm'){
+    e.preventDefault();const input=$('splitInput');const text=input.value;
+    if(text.trim().length>4000&&!/\b(we need|i need|create|build|make|looking for)\b/i.test(text)){
+      splitNotice('Keep chat messages under 4,000 characters.');return;
+    }
+    stopSpeechInput();input.value='';input.refreshComposer?.();sendStudioMessage(text);
+  }
 });
 document.addEventListener('keydown',e=>{
   if(e.target.id==='splitInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('splitForm').requestSubmit();}

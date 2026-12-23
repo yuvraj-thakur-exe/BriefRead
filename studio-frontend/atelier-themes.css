@@ -2998,3 +2998,14 @@ button.sp-flow-node.is-interactive:hover {
   border-radius: 9px !important;
   padding: 8px 10px !important;
 }
+.chat-md { display: grid; gap: 7px; font-size: 13.5px; line-height: 1.55; }
+.chat-md p { margin: 0; }
+.chat-md .chat-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.chat-md .chat-subhead { display: block; margin-top: 2px; font-size: 13px; color: var(--br-text); }
+.chat-md code { font-family: var(--br-font-mono); font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--br-inset); border: 1px solid var(--br-border); }
+.chat-md pre.chat-code { margin: 0; padding: 10px; border-radius: 9px; background: var(--br-inset); border: 1px solid var(--br-border); overflow-x: auto; font-size: 12px; }
+.chat-md pre.chat-code code { border: 0; padding: 0; background: transparent; }
+.chat-md blockquote.chat-quote { margin: 0; padding: 6px 10px; border-left: 2px solid var(--br-accent); background: var(--br-inset); border-radius: 0 8px 8px 0; color: var(--br-body); }
+.chat-followups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-followup-btn { padding: 5px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--br-border-strong); background: var(--br-inset); color: var(--br-text); transition: border-color 150ms ease, background 150ms ease; }
+.chat-followup-btn:hover { border-color: var(--br-accent); background: var(--br-accent-soft); }

@@ -133,20 +133,25 @@ function bindVoice(){
   bindSpeechInput($('voice'),$('request'),message=>toast(message));
 }
 let activeSpeechSession=null;
+function isSpeechInputActive(){
+  return Boolean(activeSpeechSession);
+}
 function stopSpeechInput(){
   if(activeSpeechSession){activeSpeechSession.stop();activeSpeechSession=null;}
 }
 function bindSpeechInput(button,input,notify){
   if(!button||!input)return;
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  let session=null, running=false, restartTimer=null, writing=false, failures=0;
-  const status=document.createElement('span');
+  let session=null, running=false, restartTimer=null, writing=false, startRetries=0, netFailures=0, hadTransientError=false;
+  const nextSibling=button.nextElementSibling;
+  const status=(nextSibling&&nextSibling.classList?.contains('voice-status'))?nextSibling:document.createElement('span');
   status.className='voice-status';status.hidden=true;status.setAttribute('role','status');
   status.innerHTML='<i aria-hidden="true"></i><span>Listening</span>';
-  button.insertAdjacentElement('afterend',status);
-  const micMarkup=button.innerHTML;
+  if(!status.isConnected)button.insertAdjacentElement('afterend',status);
+  const micMarkup=button.dataset.micMarkup||button.innerHTML;
+  button.dataset.micMarkup=micMarkup;
   const controller={stop(){
-    running=false;clearTimeout(restartTimer);
+    running=false;clearTimeout(restartTimer);restartTimer=null;
     const old=session;session=null;
     if(old){old.onend=null;old.onresult=null;old.onerror=null;try{old.stop();}catch{}}
     if(activeSpeechSession===controller)activeSpeechSession=null;
@@ -155,12 +160,12 @@ function bindSpeechInput(button,input,notify){
     button.setAttribute('aria-label','Voice input');status.hidden=true;
     input.removeEventListener('input',onManualInput);
   }};
-  function onManualInput(){if(!writing)controller.stop();}
+  function onManualInput(e){if(!writing&&e&&e.isTrusted)controller.stop();}
   button.onclick=()=>{
     if(running){controller.stop();return;}
     if(!Recognition||!window.isSecureContext){notify('Voice input requires a supported browser on HTTPS or localhost.');return;}
     stopSpeechInput();
-    running=true;failures=0;activeSpeechSession=controller;
+    running=true;startRetries=0;netFailures=0;hadTransientError=false;activeSpeechSession=controller;
     button.classList.add('listening');button.setAttribute('aria-pressed','true');
     button.title='Stop voice input';button.setAttribute('aria-label','Stop voice input');
     button.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
@@ -170,28 +175,32 @@ function bindSpeechInput(button,input,notify){
     let before=input.value.slice(0,start),after=input.value.slice(end);
     function listen(){
       if(!running||!input.isConnected){controller.stop();return;}
-      const recognition=new Recognition();session=recognition;
-      recognition.lang=(navigator.language&&navigator.language.trim())||document.documentElement.lang||'en-IN';
+      const recognition=new Recognition();session=recognition;hadTransientError=false;
+      recognition.lang=(input.dataset.speechLang||(typeof navigator!=='undefined'&&navigator.language)||document.documentElement.lang||'en-IN');
       recognition.continuous=true;recognition.interimResults=true;
       let finalText='',currentText='';
-      function writeTranscript(spoken){
+      function writeTranscript(spoken,commitAnchor){
         const prefix=before&&!/\s$/.test(before)&&spoken?' ':'';
         const suffix=after&&!/^\s/.test(after)&&spoken?' ':'';
-        const value=before+prefix+spoken+suffix+after;
+        const committedPart=before+prefix+spoken;
+        const value=committedPart+suffix+after;
         const max=input.maxLength>0?input.maxLength:Infinity;
         if(value.length>max){controller.stop();notify('Text limit reached.');return false;}
         writing=true;
-        input.value=value;
-        const cursor=(before+prefix+spoken).length;
-        input.setSelectionRange(cursor,cursor);
-        input.dispatchEvent(new Event('input',{bubbles:true}));
-        writing=false;
+        try{
+          input.value=value;
+          const cursor=committedPart.length;
+          if(document.activeElement===input&&typeof input.setSelectionRange==='function'){
+            input.setSelectionRange(cursor,cursor);
+          }
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        }finally{writing=false;}
+        if(commitAnchor&&spoken){before=committedPart;}
         return true;
       }
       recognition.onresult=e=>{
         if(!running||session!==recognition)return;
-        failures=0;
-        // Results are cumulative within each recognition session.
+        startRetries=0;netFailures=0;hadTransientError=false;
         finalText='';currentText='';
         for(let i=0;i<e.results.length;i++){
           const part=e.results[i][0]?.transcript?.trim()||'';
@@ -200,29 +209,45 @@ function bindSpeechInput(button,input,notify){
           else currentText+=(currentText?' ':'')+part;
         }
         const spoken=[finalText,currentText].filter(Boolean).join(' ');
-        writeTranscript(spoken);
+        writeTranscript(spoken,false);
       };
       recognition.onerror=e=>{
-        if(!running)return;
-        if(e.error==='no-speech'){failures++;return;}
-        controller.stop();
-        if(e.error!=='aborted')notify(e.error==='not-allowed'||e.error==='service-not-allowed'?'Allow microphone access in your browser to use voice input.':'Voice input stopped. Please try again.');
+        if(!running||session!==recognition)return;
+        if(e.error==='not-allowed'||e.error==='service-not-allowed'){
+          controller.stop();
+          notify('Allow microphone access in your browser to use voice input.');
+          return;
+        }
+        if(e.error==='network'||e.error==='audio-capture'){
+          netFailures++;hadTransientError=true;
+          if(netFailures>=6){
+            controller.stop();
+            notify(e.error==='audio-capture'?'Microphone was disconnected. Check mic settings and try again.':'Voice input network unavailable. Check connection and try again.');
+          }
+          return;
+        }
+        // Keep listening across no-speech pauses and browser session aborts
+        if(e.error==='no-speech'||e.error==='aborted'){hadTransientError=true;return;}
+        hadTransientError=true;
       };
       recognition.onend=()=>{
         if(!running||session!==recognition)return;
         session=null;
-        // Only carry finalized speech into the next browser session.
-        // Interim hypotheses can be repeated by the recognizer on restart.
-        if(!writeTranscript(finalText))return;
-        if(!finalText)failures++;
-        if(failures>=5){controller.stop();notify('No speech detected. Tap the microphone to try again.');return;}
-        // Browsers may end a continuous session after silence. Keep the
-        // completed text and resume until the user explicitly stops.
-        before=input.value.slice(0,input.selectionStart??input.value.length);
-        after=input.value.slice(input.selectionStart??input.value.length);
-        restartTimer=setTimeout(listen,300);
+        if(!writeTranscript(finalText,true))return;
+        // Chrome ends Web Speech sessions after silence (~8-15s) even when continuous=true.
+        // Auto-restart cleanly until the user clicks Stop or edits manually.
+        clearTimeout(restartTimer);
+        restartTimer=setTimeout(listen,hadTransientError?600:220);
       };
-      try{recognition.start();}catch{controller.stop();notify('Voice input is unavailable.');}
+      try{
+        recognition.start();
+        startRetries=0;
+      }catch{
+        session=null;startRetries++;
+        if(startRetries>=5){controller.stop();notify('Voice input is unavailable.');return;}
+        clearTimeout(restartTimer);
+        restartTimer=setTimeout(listen,450);
+      }
     }
     listen();
   };

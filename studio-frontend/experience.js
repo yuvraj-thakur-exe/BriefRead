@@ -289,16 +289,64 @@ function renderStudioQuotePill(){
 }
 function buildChatBriefContext(b){
   if(!b)return undefined;
+  const artComments=window.briefreadArtifacts?.getRecord?.(b)?.pinnedComments?.slice(0,8).map(c=>`[${c.elementId}] (${c.status}) ${c.comment}`)||[];
   return {
     title:String(typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'').slice(0,160),
     project_type:String(b.decision_gate?.project_type||'').slice(0,60),
+    active_tab:String(window.briefreadStudioPreview?.state?.tab||'preview').slice(0,60),
     request_excerpt:String(b.original_request||'').slice(0,2500),
-    requirements:active(b.confirmed_items).slice(0,12).map(x=>String(`[${x.id}] ${x.detail}`).slice(0,400)),
-    open_decisions:active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).slice(0,10).map(x=>String(x.field||'').slice(0,300)),
+    requirements:active(b.confirmed_items).slice(0,12).map(x=>String(`[${x.id}${x.human_approved?' approved':''}] ${x.detail}`).slice(0,400)),
+    open_decisions:active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).slice(0,10).map(x=>String(`[${x.id}] ${x.field||'Open decision'}`).slice(0,300)),
+    resolved_decisions:active(b.missing_decisions).filter(x=>(x.resolved_value||'').trim()).slice(0,10).map(x=>String(`[${x.id}] ${x.field}: ${x.resolved_value}`).slice(0,300)),
     unclear_terms:active(b.unclear_items).slice(0,10).map(x=>String(`${x.term}: ${x.reason}`).slice(0,240)),
     exclusions:typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).slice(0,8).map(x=>String(x.item||'').slice(0,300)):[],
+    dod_summary:active(b.definition_of_done).slice(0,10).map(d=>String(`[${d.id} ${d.checked?'done':'open'}] ${d.text}`).slice(0,300)),
+    ...(artComments.length?{pinned_comments:artComments}:{}),
   };
 }
+function renderChatMarkdown(raw){
+  const text=String(raw||'');
+  if(!text.trim())return '';
+  const blocks=[];
+  const withCodePlaceholders=text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g,(_,lang,code)=>{
+    const idx=blocks.length;
+    blocks.push(`<pre class="chat-code"><code>${esc(code.replace(/\n$/,''))}</code></pre>`);
+    return `@@CHATCODE_${idx}@@`;
+  });
+  const formatInline=s=>esc(s)
+    .replace(/`([^`\n]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
+  const lines=withCodePlaceholders.split('\n');
+  const out=[];
+  let inList=false;
+  for(const line of lines){
+    const trimmed=line.trim();
+    const codeMatch=trimmed.match(/^@@CHATCODE_(\d+)@@$/);
+    if(codeMatch){
+      if(inList){out.push('</ul>');inList=false;}
+      out.push(blocks[Number(codeMatch[1])]||'');
+      continue;
+    }
+    const bulletMatch=trimmed.match(/^(?:[-*•]|\d+\.)\s+(.+)$/);
+    if(bulletMatch){
+      if(!inList){out.push('<ul class="chat-list">');inList=true;}
+      out.push(`<li>${formatInline(bulletMatch[1])}</li>`);
+      continue;
+    }
+    if(inList){out.push('</ul>');inList=false;}
+    if(!trimmed)continue;
+    if(trimmed.startsWith('### ')||trimmed.startsWith('## ')){
+      out.push(`<strong class="chat-subhead">${formatInline(trimmed.replace(/^#{2,3}\s+/,''))}</strong>`);
+    }else if(trimmed.startsWith('> ')){
+      out.push(`<blockquote class="chat-quote">${formatInline(trimmed.slice(2))}</blockquote>`);
+    }else{
+      out.push(`<p>${formatInline(trimmed)}</p>`);
+    }
+  }
+  if(inList)out.push('</ul>');
+  return out.join('');
+}
+window.briefreadRenderChatMarkdown=renderChatMarkdown;
 function studioShell(){
   const initialTitle=state.brief&&typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(state.brief):'New Session';
   let savedWidth=356;
@@ -455,10 +503,17 @@ function paintStudioMessages(){
     }
     const kindLabel=m.kind==='error'?'Could not finish':m.kind==='applied'?'Applied change':m.kind==='proposal'?'Suggested change':m.kind==='note'?'Note':m.actionId?'Suggested change':m.permPrompt?'Permission needed':'Brief update';
     const metaHtml=`<div class="chat-meta-row"><span class="chat-kind-badge kind-${esc(m.actionId?'proposal':m.kind||'analysis')}">${esc(kindLabel)}</span>${m.meta?`<span class="chat-meta">${esc(m.meta)}</span>`:''}</div>`;
-    const bodyHtml=m.text||m.streaming?`<p class="chat-body">${esc(m.text)}${m.streaming?'<span class="chat-caret" aria-hidden="true"></span>':''}</p>`:'';
+    const bodyHtml=m.text||m.streaming
+      ?(m.streaming
+        ?`<p class="chat-body">${esc(m.text)}<span class="chat-caret" aria-hidden="true"></span></p>`
+        :`<div class="chat-body chat-md">${renderChatMarkdown(m.text)}</div>`)
+      :'';
+    const followUpsHtml=!m.streaming&&Array.isArray(m.followUps)&&m.followUps.length
+      ?`<div class="chat-followups">${m.followUps.slice(0,3).map(q=>`<button type="button" class="chat-followup-btn" data-chat-followup="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
+      :'';
     const retryHtml=m.retryText?`<div class="chat-perm-card"><button type="button" class="secondary" data-chat-retry="${esc(m.retryText)}">Retry</button></div>`:'';
-    const feedbackHtml=!m.streaming&&m.kind!=='error'&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
-    return `<div class="split-message assistant ${m.kind==='error'?'is-error':''}" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${extra}${retryHtml}${feedbackHtml}</div>`;
+    const feedbackHtml=!m.streaming&&m.kind!=='error'&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" data-msg-copy="${esc(mid)}" aria-label="Copy response" title="Copy response">${icon('copy',13)}</button><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
+    return `<div class="split-message assistant ${m.kind==='error'?'is-error':''}" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${followUpsHtml}${extra}${retryHtml}${feedbackHtml}</div>`;
   }).join('');
   log.querySelectorAll('.split-message').forEach(el=>{
     if(openChecks.has(el.dataset.msgId)){const details=el.querySelector('.chat-checklist');if(details)details.open=true;}
@@ -641,29 +696,29 @@ function showStudioPage(page){
 }
 function briefChatAnswer(text,brief){
   const q=text.toLowerCase().trim();
-  if(/^(help|what can you do)[?.!]*$/.test(q))return 'I can summarize your real analyzed brief, list missing decisions, questions, risks, exclusions, Option A vs B release trade-offs, and open Delivery or Client Plugin tools.';
-  const kind=/^(summarize|summary|brief summary)/.test(q)?'summary':
-    /^(what is missing|what's missing|missing items|open decisions)/.test(q)?'missing':
-    /^(what questions|client questions|suggest questions)/.test(q)?'questions':
-    /^(what risks|show risks|list risks)/.test(q)?'risks':
-    /^(what is excluded|exclusions|not included)/.test(q)?'exclusions':
-    /^(option a|options|option a vs b|lean)/.test(q)?'options':null;
+  if(/^(help|what can you do|कैसे काम|मदद|क्या कर सकते)/iu.test(q))return 'I can summarize your analyzed brief, inspect `[E1]` requirements and `[M1]` open decisions, suggest client questions, compare Option A vs Option B release trade-offs, draft client replies, and propose edits you can review before applying.';
+  const kind=/(?:summarize|summary|brief summary|सारांश|resumen)/iu.test(q)?'summary':
+    /(?:what is missing|what's missing|missing items|open decisions|कमी|अधूरा|पेंडिंग|faltante)/iu.test(q)?'missing':
+    /(?:what questions|client questions|suggest questions|सवाल|प्रश्न|preguntas)/iu.test(q)?'questions':
+    /(?:what risks|show risks|list risks|जोखिम|खतरा|riesgos)/iu.test(q)?'risks':
+    /(?:what is excluded|exclusions|not included|बाहर|शामिल नहीं|exclusiones)/iu.test(q)?'exclusions':
+    /(?:option a|options|option a vs b|lean|विकल्प)/iu.test(q)?'options':null;
   if(!kind)return null;
-  if(!brief)return 'There is no analyzed brief yet. Paste a client request to analyze it with the live API.';
+  if(!brief)return 'There is no active brief yet. Paste any client request, note, or message (in any language) to inspect it.';
   if(kind==='exclusions'){
     const list=typeof getEffectiveExclusions==='function'?getEffectiveExclusions(brief).filter(x=>!x.dismissed):[];
-    return list.length?list.map(x=>'• NOT INCLUDED: '+x.item).join('\n'):'No exclusions recorded.';
+    return list.length?list.map(x=>'- **NOT INCLUDED:** '+x.item).join('\n'):'No exclusions recorded.';
   }
   if(kind==='options'){
     const opts=typeof buildLocalSolutionOptions==='function'?buildLocalSolutionOptions(brief):[];
-    return opts.length?opts.map(o=>'• '+o.label+': '+o.summary).join('\n'):'Run Task Plan to compare Option A vs Option B.';
+    return opts.length?opts.map(o=>`- **${o.label}:** ${o.summary}`).join('\n'):'Open Task Plan to compare Option A vs Option B.';
   }
-  const items=kind==='summary'?(brief.confirmed_items||[]).map(x=>x.detail):
-    kind==='missing'?(brief.missing_decisions||[]).map(x=>x.field+': '+(x.resolved_value||x.why_it_matters||'To be confirmed')):
+  const items=kind==='summary'?(brief.confirmed_items||[]).map(x=>`\`${x.id}\` ${x.detail}`):
+    kind==='missing'?(brief.missing_decisions||[]).map(x=>`**${x.field}:** `+(x.resolved_value||x.why_it_matters||'To be confirmed')):
     kind==='questions'?(brief.client_questions||[]).map(x=>x.question):
-    (brief.risk_alerts||[]).map(x=>x.title+': '+x.reason);
+    (brief.risk_alerts||[]).map(x=>`**${x.title}:** ${x.reason}`);
   const clean=items.filter(Boolean).slice(0,6);
-  return clean.length?clean.map(x=>'• '+x).join('\n'):'No items are recorded for that section of the active brief.';
+  return clean.length?clean.map(x=>'- '+x).join('\n'):'No items are recorded for that section of the active brief.';
 }
 function sendStudioMessage(text,options={}){
   text=text.trim();if(!text)return;
@@ -727,8 +782,19 @@ function sendStudioMessage(text,options={}){
         });
         if(res?.reply){
           pendingMsg.kind='analysis';
-          pendingMsg.meta=`${res.model||res.provider||'Gemini'} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          pendingMsg.meta=`${res.model||res.provider||'BriefReady AI'} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          pendingMsg.followUps=Array.isArray(res.follow_ups)?res.follow_ups.slice(0,3):[];
+          if(res.suggested_title&&currentBrief&&!currentBrief.custom_title){
+            const cleanTitle=String(res.suggested_title).trim().slice(0,80);
+            if(cleanTitle&&!/^project\s*\d+$/i.test(cleanTitle)){
+              currentBrief.custom_title=cleanTitle;
+              if($('spHeaderTitle'))$('spHeaderTitle').textContent=cleanTitle;
+            }
+          }
           streamMessageText(pendingMsg,res.reply);
+          if(res.proposed_action&&window.briefreadChatAgent?.stageProposedAction){
+            window.briefreadChatAgent.stageProposedAction(res.proposed_action);
+          }
           return;
         }
         throw Object.assign(new Error('Assistant returned an empty reply.'),{status:422});
@@ -806,6 +872,21 @@ document.addEventListener('click',async e=>{
       target.feedback=target.feedback===fbBtn.dataset.msgFeedback?null:fbBtn.dataset.msgFeedback;
       paintStudioMessages();
     }
+    return;
+  }
+  const copyMsgBtn=e.target.closest('[data-msg-copy]');
+  if(copyMsgBtn){
+    const target=studioMessages.find(m=>m.id===copyMsgBtn.dataset.msgCopy);
+    if(target&&(target.fullText||target.text)){
+      await copy(target.fullText||target.text);
+      splitNotice('Reply copied.');
+    }
+    return;
+  }
+  const followBtn=e.target.closest('[data-chat-followup]');
+  if(followBtn){
+    const prompt=followBtn.dataset.chatFollowup;
+    if(prompt)sendStudioMessage(prompt);
     return;
   }
   const demoVidBtn=e.target.closest('[data-demo-vid]');
@@ -901,8 +982,8 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',e=>{
   if(e.target.id==='splitForm'){
     e.preventDefault();const input=$('splitInput');const text=input.value;
-    if(text.trim().length>4000&&!/\b(we need|i need|create|build|make|looking for)\b/i.test(text)){
-      splitNotice('Keep chat messages under 4,000 characters.');return;
+    if(text.trim().length>20000){
+      splitNotice('Keep messages under 20,000 characters.');return;
     }
     stopSpeechInput();input.value='';input.refreshComposer?.();sendStudioMessage(text);
   }

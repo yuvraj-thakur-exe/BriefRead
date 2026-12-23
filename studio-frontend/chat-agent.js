@@ -169,6 +169,36 @@
       savePerms(perms);
     },
     getPendingAction: (id) => pendingActions.get(id),
+    stageProposedAction(raw) {
+      if (!raw || !raw.action || !raw.value) return false;
+      const act = {
+        id: makeId('ai_act'),
+        action: raw.action,
+        label: String(raw.label || 'Suggested update').slice(0, 120),
+        summary: String(raw.summary || raw.value).slice(0, 300),
+        ...(raw.target_id ? { target_id: String(raw.target_id).slice(0, 40) } : {}),
+        value: String(raw.value).slice(0, 600),
+        requires_permission: true,
+      };
+      if (!perms.allow_plan_edit) {
+        studioMessages.push({
+          role: 'assistant',
+          kind: 'note',
+          text: `Proposed change (${act.label}: ${act.summary}), but AI plan edits are disabled in Permissions.`,
+        });
+        paintStudioMessages();
+        return false;
+      }
+      pendingActions.set(act.id, act);
+      studioMessages.push({
+        role: 'assistant',
+        kind: 'proposal',
+        text: `${act.label}: ${act.summary}`,
+        actionId: act.id,
+      });
+      paintStudioMessages();
+      return true;
+    },
     async approveAction(id) {
       const act = pendingActions.get(id);
       if (!act) return;

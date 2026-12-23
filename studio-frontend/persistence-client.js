@@ -126,6 +126,9 @@
   window.addEventListener('briefread:auth-change', () => {
     void window.briefreadPersistence.probeAndSyncCloud().then(() => {
       if (typeof state !== 'undefined' && (state.page === 'saved' || state.page === 'dashboard' || state.page === 'activity')) {
+        if (state.page === 'dashboard' && typeof isSpeechInputActive === 'function' && isSpeechInputActive()) {
+          return;
+        }
         render();
       }
     });

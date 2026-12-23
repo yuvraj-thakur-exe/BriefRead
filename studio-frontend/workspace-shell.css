@@ -148,10 +148,13 @@ body.studio-open #workspaceAssistant { display:none; }
 #workspaceAssistantLaunch { display:flex; align-items:center; gap:8px; background:var(--br-raised); box-shadow:0 4px 16px #0003; }
 .ws-assistant-panel { width:min(350px,calc(100vw - 30px)); background:var(--br-surface); color:var(--br-text); border:1px solid var(--br-border-strong); border-radius:16px; box-shadow:0 14px 45px #0005; overflow:hidden; }
 .ws-assistant-panel header { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--br-border); padding:10px 14px; }
-.ws-assistant-panel header button { padding:3px 9px; }
+.ws-assistant-actions { display:flex; align-items:center; gap:6px; }
+.ws-assistant-panel header button { padding:3px 9px; font-size:12px; }
 .ws-assistant-messages { display:flex; flex-direction:column; gap:8px; max-height:300px; min-height:125px; overflow:auto; padding:14px; }
 .ws-assistant-messages p { font-size:14px; overflow-wrap:anywhere; }
 .ws-assistant-messages .ws-message { padding:9px; border-radius:10px; background:var(--br-inset); white-space:pre-wrap; }
+.ws-assistant-messages .ws-message.assistant { white-space:normal; }
+.ws-assistant-followups { display:flex; flex-wrap:wrap; gap:6px; }
 .ws-assistant-messages .user { background:var(--br-accent-soft); }
 .ws-assistant-messages .error { color:var(--br-rose); }
 .ws-assistant-panel form { display:flex; align-items:end; gap:6px; padding:10px; border-top:1px solid var(--br-border); }

@@ -116,7 +116,27 @@ function paintWorkspaceAssistant(){
     });
   }
   wsAssistantMessages.forEach(m=>{
-    const p=document.createElement('p');p.className='ws-message '+m.role;p.textContent=m.text;list.append(p);
+    const wrap=document.createElement('div');
+    wrap.className='ws-message '+m.role;
+    if(m.role==='assistant'&&typeof window.briefreadRenderChatMarkdown==='function'){
+      wrap.innerHTML=window.briefreadRenderChatMarkdown(m.text);
+    }else{
+      wrap.textContent=m.text;
+    }
+    list.append(wrap);
+    if(m.role==='assistant'&&Array.isArray(m.followUps)&&m.followUps.length){
+      const row=document.createElement('div');
+      row.className='ws-assistant-followups';
+      m.followUps.slice(0,3).forEach(q=>{
+        const b=document.createElement('button');b.type='button';b.className='ws-suggestion';b.textContent=q;
+        b.addEventListener('click',()=>{
+          const ta=panel.querySelector('textarea');
+          if(ta){ta.value=q;panel.querySelector('form')?.requestSubmit();}
+        });
+        row.append(b);
+      });
+      list.append(row);
+    }
   });
   if(wsAssistantBusy){const p=document.createElement('p');p.textContent='Thinking…';list.append(p);}
   list.scrollTop=list.scrollHeight;
@@ -134,13 +154,18 @@ function mountWorkspaceShell(){
     const host=document.createElement('div');host.id='workspaceAssistant';
     host.innerHTML=`<button type="button" id="workspaceAssistantLaunch" aria-expanded="false" aria-controls="workspaceAssistantPanel">${icon('chat',19)} Ask BriefReady</button>
       <section id="workspaceAssistantPanel" class="ws-assistant-panel" aria-label="BriefReady assistant" hidden>
-        <header><strong>BriefReady AI</strong><button type="button" data-ws-close aria-label="Close assistant">×</button></header>
+        <header><strong>BriefReady AI</strong><div class="ws-assistant-actions"><button type="button" data-ws-clear aria-label="Clear chat">Clear</button><button type="button" data-ws-close aria-label="Close assistant">×</button></div></header>
         <div class="ws-assistant-messages" role="log" aria-live="polite"></div>
-        <form id="workspaceAssistantForm"><textarea aria-label="Message BriefReady" placeholder="Ask about your brief…" rows="2" maxlength="20000" required></textarea><button type="submit">Send</button></form>
+        <form id="workspaceAssistantForm"><textarea aria-label="Message BriefReady" placeholder="Ask anything in any language…" rows="2" maxlength="20000" required></textarea><button type="submit">Send</button></form>
       </section>`;
     document.body.append(host);
     host.querySelector('#workspaceAssistantLaunch').onclick=()=>{wsAssistantOpen=!wsAssistantOpen;paintWorkspaceAssistant();if(wsAssistantOpen)host.querySelector('textarea').focus();};
     host.querySelector('[data-ws-close]').onclick=()=>{wsAssistantOpen=false;paintWorkspaceAssistant();host.querySelector('#workspaceAssistantLaunch').focus();};
+    host.querySelector('[data-ws-clear]').onclick=()=>{wsAssistantMessages.length=0;paintWorkspaceAssistant();};
+    const dockTa=host.querySelector('textarea');
+    dockTa?.addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();host.querySelector('form')?.requestSubmit();}
+    });
     host.querySelector('form').onsubmit=async event=>{
       event.preventDefault();
       const input=host.querySelector('textarea'),text=input.value.trim();
@@ -150,10 +175,15 @@ function mountWorkspaceShell(){
       try{
         const result=await post('/api/ai/chat',{message:text,history,...(state.brief?{brief_context:buildChatBriefContext(state.brief)}:{})});
         if(!result?.reply)throw Error('The assistant returned no reply.');
-        wsAssistantMessages.push({role:'assistant',text:result.reply});
+        wsAssistantMessages.push({role:'assistant',text:result.reply,followUps:Array.isArray(result.follow_ups)?result.follow_ups:[]});
       }catch(err){
-        wsAssistantMessages.push({role:'error',text:'Could not get a reply. Your message is still here. '+(err?.message||'Please try again.')});
-        input.value=text;
+        const local=typeof briefChatAnswer==='function'?briefChatAnswer(text,state.brief):null;
+        if(local){
+          wsAssistantMessages.push({role:'assistant',text:local});
+        }else{
+          wsAssistantMessages.push({role:'error',text:'Could not get a reply. Your message is still here. '+(err?.message||'Please try again.')});
+          input.value=text;
+        }
       }finally{wsAssistantBusy=false;paintWorkspaceAssistant();}
     };
     paintWorkspaceAssistant();

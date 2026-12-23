@@ -31,6 +31,8 @@ function icon(name,size=18){return `<svg width="${size}" height="${size}" viewBo
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const title=value=>String(value||'other').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+const ACRONYM_MAP={b2b:'B2B',b2c:'B2C',saas:'SaaS',ai:'AI',ui:'UI',ux:'UX',api:'API',mvp:'MVP',crm:'CRM',erp:'ERP',seo:'SEO',pdf:'PDF',ios:'iOS',ecommerce:'E-Commerce',cms:'CMS',qa:'QA',sdk:'SDK',sql:'SQL',ci:'CI',cd:'CD'};
+function smartWordCase(w){const low=String(w||'').toLowerCase();return ACRONYM_MAP[low]||(w?w[0].toUpperCase()+w.slice(1).toLowerCase():'');}
 function generateSmartBriefTitle(brief){
   if(!brief)return 'New Session';
   if(brief.custom_title&&String(brief.custom_title).trim())return String(brief.custom_title).trim();
@@ -49,7 +51,7 @@ function generateSmartBriefTitle(brief){
       if(m){
         const raw=(m[1]||'').trim();
         const cleaned=raw.split(/\s+/).filter(w=>w.length>1&&!stop.has(w.toLowerCase())).slice(0,3);
-        if(cleaned.length)return cleaned.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join(' ');
+        if(cleaned.length)return cleaned.map(smartWordCase).join(' ');
       }
     }
     return '';
@@ -74,7 +76,7 @@ function generateSmartBriefTitle(brief){
     return `${subject} ${core}`.replace(/\s+/g,' ').trim().slice(0,54);
   }
   const tokens=req.replace(/[^a-zA-Z0-9\s-]/g,' ').split(/\s+/).filter(w=>w.length>2&&!stop.has(w.toLowerCase()));
-  const unique=[...new Set(tokens.map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()))].slice(0,4);
+  const unique=[...new Set(tokens.map(smartWordCase))].slice(0,4);
   return unique.length?unique.join(' ').slice(0,54):core;
 }
 const samples=[

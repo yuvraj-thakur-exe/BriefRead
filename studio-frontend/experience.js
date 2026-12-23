@@ -461,26 +461,32 @@ function buildChatBriefContext(b){
 }
 function studioShell(){
   const initialTitle=state.brief&&typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(state.brief):'New Session';
+  let savedWidth=356;
+  try{const w=Number(localStorage.getItem('briefread.ai_panel_width'));if(w>=300&&w<=480)savedWidth=w;}catch{}
   return `<div class="split-studio">
     <header class="split-header">
-      <button class="split-back" data-xaction="back">${STUDIO_SVGS.arrowLeft} Back</button>
-      <button type="button" class="split-title-btn" data-xaction="renameTitle" title="Click to rename brief"><strong id="spHeaderTitle">${esc(initialTitle)}</strong></button>
+      <div class="split-header-left">
+        <button class="split-back" data-xaction="back">${STUDIO_SVGS.arrowLeft} Back</button>
+        <nav class="split-crumb" aria-label="Workspace breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><button type="button" class="split-title-btn" data-xaction="renameTitle" title="Click to rename brief"><strong id="spHeaderTitle">${esc(initialTitle)}</strong></button></nav>
+      </div>
       <div class="split-header-actions"><button type="button" data-xaction="report">Report</button><button type="button" data-xaction="share">Share</button><button type="button" data-xaction="export">Export</button><button type="button" data-xaction="settings" aria-label="Settings">${icon('settings',16)}</button></div>
     </header>
-    <div class="split-layout">
-      <aside class="split-chat" aria-label="Brief chat">
-        <div class="split-chat-head">${STUDIO_SVGS.spark}<strong>BriefRead AI</strong><button data-xaction="clear" aria-label="New chat" title="New chat">${icon('plus',16)}</button></div>
+    <div class="split-layout" id="splitLayout" style="--ai-panel-width:${savedWidth}px">
+      <aside class="split-chat" id="splitChat" aria-label="Brief chat">
+        <div class="split-chat-head">${STUDIO_SVGS.spark}<strong>BriefRead AI</strong><div class="split-chat-head-actions"><button type="button" data-xaction="clear" aria-label="New chat" title="New chat">${icon('plus',16)}</button><button type="button" data-xaction="toggleAiPanel" aria-label="Collapse AI panel" title="Collapse AI panel">${STUDIO_SVGS.arrowLeft}</button></div></div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
           <div id="splitQuotePill" hidden></div>
           <form id="splitForm">
             <textarea id="splitInput" aria-label="Message BriefRead AI" placeholder="Ask anything, discuss a line, or paste a client request..." maxlength="20000" rows="2"></textarea>
-            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span>Adaptive AI</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
+            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><span class="split-mode-badge">Adaptive AI</span><span class="split-kbd-hint">Enter to send · Shift+Enter newline</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
           </form>
         </div>
       </aside>
+      <div class="split-resizer" id="splitResizer" role="separator" aria-orientation="vertical" aria-label="Resize AI panel" tabindex="0"></div>
       <section class="split-preview" aria-label="Workspace preview">
         <div class="split-toolbar">
+          <button type="button" class="split-ai-reopen" id="splitAiReopen" data-xaction="toggleAiPanel" aria-label="Show AI Assistant">${STUDIO_SVGS.spark}<span>AI</span></button>
           <div class="split-tabs" role="tablist" aria-label="Preview views">
             <button type="button" class="selected" data-sp-tab="preview">${STUDIO_SVGS.eye} Preview</button>
             <button type="button" class="split-quick-btn" data-sp-tab="prompt">Prompt</button>
@@ -580,13 +586,15 @@ function paintStudioMessages(){
     if(Array.isArray(m.checklist)&&m.checklist.length){
       const doneCount=m.checklist.filter(s=>s.status==='done').length;
       const allDone=doneCount===m.checklist.length;
-      checklistHtml=`<div class="chat-checklist" aria-label="Task checklist">
-        <div class="chat-checklist-head"><span>${allDone?'Completed checklist':'Working checklist'}</span><small>${doneCount}/${m.checklist.length}</small></div>
+      checklistHtml=`<details class="chat-checklist" ${allDone?'':'open'} aria-label="Task checklist">
+        <summary class="chat-checklist-head"><span>${allDone?'Completed checklist':'Working checklist'}</span><small>${doneCount}/${m.checklist.length}</small></summary>
+        <div class="chat-checklist-steps">
         ${m.checklist.map((step,si)=>{
           const mark=step.status==='done'?STUDIO_SVGS.check:step.status==='running'?'<span class="chat-spinner" aria-hidden="true"></span>':`<span>${si+1}</span>`;
           return `<div class="chat-step ${esc(step.status||'pending')}"><span class="chat-step-mark">${mark}</span><div class="chat-step-copy"><strong>${esc(step.label)}</strong>${step.detail?`<small>${esc(step.detail)}</small>`:''}</div></div>`;
         }).join('')}
-      </div>`;
+        </div>
+      </details>`;
     }
     let extra='';
     if(m.actionId){
@@ -1007,6 +1015,15 @@ document.addEventListener('click',async e=>{
   if(a==='downloadZip'){if(!state.brief){splitNotice('Analyze a brief first.');return;}download('briefread-project-handoff.zip',zip(window.briefreadStudioPreview?window.briefreadStudioPreview.getAllZipFiles(state.brief):handoffFiles(state.brief,false)));splitNotice('Project handoff ZIP downloaded.');}
   if(a==='plugins'){window.briefreadStudioPreview?.openTab('plugins');}
   if(a==='preview'){window.briefreadStudioPreview?.openTab('preview');}
+  if(a==='toggleAiPanel'){
+    const layout=$('splitLayout');
+    if(layout){
+      const collapsed=layout.classList.toggle('ai-collapsed');
+      const reopen=$('splitAiReopen');
+      if(reopen)reopen.setAttribute('aria-expanded',String(!collapsed));
+    }
+    return;
+  }
   if(a==='edit'){window.briefreadStudioPreview?.toggleEdit();return;}
   if(a==='report'){window.briefreadStudioPreview?.openReport();return;}
   if(a==='closeReport'){$('spReportDialog')?.close();return;}
@@ -1085,6 +1102,24 @@ if(embeddedPreview){
   });
   document.addEventListener('mouseover',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=true;});
   document.addEventListener('mouseout',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=false;});
+  let resizingAi=false;
+  document.addEventListener('pointerdown',e=>{
+    if(!e.target.closest?.('#splitResizer'))return;
+    resizingAi=true;document.body.classList.add('resizing-ai');e.preventDefault();
+  });
+  document.addEventListener('pointermove',e=>{
+    if(!resizingAi)return;
+    const layout=$('splitLayout');if(!layout)return;
+    const w=Math.max(300,Math.min(480,Math.round(e.clientX)));
+    layout.style.setProperty('--ai-panel-width',w+'px');
+  });
+  document.addEventListener('pointerup',()=>{
+    if(!resizingAi)return;
+    resizingAi=false;document.body.classList.remove('resizing-ai');
+    const layout=$('splitLayout');
+    const w=layout?.style.getPropertyValue('--ai-panel-width');
+    if(w)try{localStorage.setItem('briefread.ai_panel_width',String(parseInt(w,10)));}catch{}
+  });
 }
 if(!embeddedPreview&&!location.hash){
   state.page='welcome';history.replaceState({page:'welcome'},'', '#welcome');

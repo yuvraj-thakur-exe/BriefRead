@@ -100,31 +100,39 @@
     const counts = flowchartCounts(b);
     const nodes = rec.flowchart;
     const edges = rec.flowchartEdges || [];
+    const stageTargets = [
+      { type: 'page', target: 'overview' },
+      { type: 'page', target: 'evidence' },
+      { type: 'page', target: 'decision' },
+      { type: 'page', target: 'tasks' },
+      { type: 'tab', target: 'code' },
+    ];
     return `<div class="sp-flow-wrap">
-      <div class="sp-flow" role="region" aria-label="Project workflow flowchart">
-        ${nodes.map((node, i) => `
-          <div class="sp-flow-node ${spState.selectedElementId === 'node:' + node.id ? 'selected' : ''}" data-sp-select="node:${esc(node.id)}">
+      <div class="sp-flow" role="region" aria-label="Project workflow pipeline">
+        ${nodes.map((node, i) => {
+          const dest = stageTargets[i] || { type: 'tab', target: 'preview' };
+          const inner = `
             <div class="sp-flow-top"><span class="sp-flow-idx">0${i + 1}</span><span class="sp-flow-stat">${esc(counts[i] || '')}</span></div>
             ${editing
               ? `<input type="text" class="sp-inline-input" data-sp-flow-title="${i}" value="${esc(node.title)}" aria-label="Stage ${i + 1} title">
                  <input type="text" class="sp-inline-input small" data-sp-flow-sub="${i}" value="${esc(node.sub)}" aria-label="Stage ${i + 1} subtitle">`
-              : `<strong>${esc(node.title)}</strong><small>${esc(node.sub)}</small>`}
-          </div>
-          ${i < nodes.length - 1 ? `<span class="sp-flow-arrow" aria-hidden="true">${STUDIO_SVGS.arrowRight}</span>` : ''}
-        `).join('')}
+              : `<strong>${esc(node.title)}</strong><small>${esc(node.sub)}</small>`}`;
+          return `${editing
+            ? `<div class="sp-flow-node ${spState.selectedElementId === 'node:' + node.id ? 'selected' : ''}" data-sp-select="node:${esc(node.id)}">${inner}</div>`
+            : `<button type="button" class="sp-flow-node is-interactive ${spState.selectedElementId === 'node:' + node.id ? 'selected' : ''}" data-sp-flow-dest-type="${dest.type}" data-sp-flow-dest="${dest.target}" title="Open ${esc(node.title)}">${inner}</button>`}
+          ${i < nodes.length - 1 ? `<span class="sp-flow-arrow" aria-hidden="true">${STUDIO_SVGS.arrowRight}</span>` : ''}`;
+        }).join('')}
       </div>
-      ${edges.length ? `<div class="sp-edge-list" aria-label="Diagram connections">
-        ${edges.map((ed, i) => editing
-          ? `<div class="sp-edge-row">
+      ${editing ? `<div class="sp-edge-list" aria-label="Diagram connections">
+        ${edges.map((ed, i) => `<div class="sp-edge-row">
               <select class="sp-inline-select" data-sp-edge-from="${i}" aria-label="Connection ${i + 1} source">${nodes.map((n) => `<option value="${esc(n.id)}" ${ed.from === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
               <span>→</span>
               <select class="sp-inline-select" data-sp-edge-to="${i}" aria-label="Connection ${i + 1} target">${nodes.map((n) => `<option value="${esc(n.id)}" ${ed.to === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
               <input type="text" class="sp-inline-input small" data-sp-edge-label="${i}" value="${esc(ed.label || '')}" placeholder="Edge label" aria-label="Connection ${i + 1} label">
               <button type="button" class="sp-icon-mini" data-sp-del-edge="${i}" aria-label="Remove connection">×</button>
-            </div>`
-          : `<span class="sp-edge-chip">${esc(nodes.find((n) => n.id === ed.from)?.title || ed.from)} <b>${esc(ed.label || '→')}</b> ${esc(nodes.find((n) => n.id === ed.to)?.title || ed.to)}</span>`).join('')}
-        ${editing ? '<button type="button" class="sp-link-btn" data-sp-action="addEdge">+ Add connection</button>' : ''}
-      </div>` : (editing ? '<button type="button" class="sp-link-btn" data-sp-action="addEdge">+ Add connection</button>' : '')}
+            </div>`).join('')}
+        <button type="button" class="sp-link-btn" data-sp-action="addEdge">+ Add connection</button>
+      </div>` : ''}
     </div>`;
   }
 
@@ -196,11 +204,12 @@
 
       <div class="sp-doc-head">
         <div class="grow stack" style="gap:6px">
-          <div class="row" style="gap:8px;flex-wrap:wrap">
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
             <span class="sp-eyebrow">${esc(b.request_id || 'DRAFT')} · v${rec.artifact_version}</span>
             ${rec.baseline_locked ? tag('Baseline locked', true) : ''}
             ${state.routeDecision?.route && typeof friendlyRouteLabel === 'function' ? tag(friendlyRouteLabel(state.routeDecision.route), false) : ''}
             ${tag(isOffline ? 'Offline fallback' : 'Source-linked', isOffline)}
+            ${rec.updatedAt ? `<span class="sp-muted" style="font-size:12px">Updated ${esc(new Date(rec.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
             ${!editing ? '<button type="button" class="sp-link-btn" data-sp-action="openScopeReport">Export scope report</button>' : ''}
           </div>
           ${editing
@@ -210,49 +219,67 @@
         </div>
       </div>
 
-      <div class="sp-kpi-row">
-        <div class="sp-kpi"><b>${confirmed.length}</b><small>Requirements</small></div>
-        <div class="sp-kpi"><b>${approved}</b><small>Approved</small></div>
-        <div class="sp-kpi"><b>${openMissing}</b><small>Open decisions</small></div>
-        <div class="sp-kpi"><b>${excl.length}</b><small>Exclusions</small></div>
+      <div class="sp-kpi-strip" role="region" aria-label="Brief summary counts">
+        <div class="sp-kpi-cell"><span>Requirements</span><strong>${confirmed.length}</strong></div>
+        <div class="sp-kpi-cell"><span>Approved</span><strong>${approved}</strong></div>
+        <div class="sp-kpi-cell"><span>Open decisions</span><strong>${openMissing}</strong></div>
+        <div class="sp-kpi-cell"><span>Exclusions</span><strong>${excl.length}</strong></div>
       </div>
 
       ${(rec.layout.showFlowchart || editing) ? `<section class="sp-section">
-        <div class="sp-sec-head"><h3>Project Flowchart</h3><small>${editing ? 'Edit nodes and connections' : 'Live stage counts from active brief'}</small></div>
+        <div class="sp-sec-head"><h3>Project Pipeline</h3><small>${editing ? 'Edit stages and connections' : 'Click any stage to jump directly'}</small></div>
         ${renderFlowchart(b, editing)}
       </section>` : ''}
 
       <section class="sp-section">
-        <div class="sp-sec-head"><h3>Requirements & Source Evidence (${confirmed.length})</h3><small>${approved} human-approved</small></div>
+        <div class="sp-sec-head"><h3>Requirements & Source Evidence (${confirmed.length})</h3><small>${approved} approved · ${confirmed.filter((x) => x.human_rejected).length} rejected</small></div>
         <div class="sp-list">
-          ${confirmed.length ? confirmed.map((item) => `
-            <article class="sp-item ${spState.selectedElementId === 'req:' + item.id ? 'selected' : ''}" data-sp-select="req:${esc(item.id)}">
-              <div class="row" style="gap:6px;margin-bottom:4px;flex-wrap:wrap">
-                ${tag(item.category || 'Requirement')}
-                <span class="sp-id">${esc(item.id)}</span>
-                ${item.human_edited ? tag('Human edited', false) : ''}
-                <button type="button" class="sp-ask-btn" data-sp-ask-line="${esc(item.source_quote || item.detail)}" data-sp-ask-id="${esc(item.id)}" title="Ask AI about this line">Ask AI</button>
-                <button type="button" class="sp-chip-btn ${item.human_approved ? 'on' : ''}" data-sp-toggle-approve="${esc(item.id)}">${item.human_approved ? 'Approved' : 'Approve'}</button>
+          ${confirmed.length ? confirmed.map((item) => {
+            const stLabel = item.human_approved ? 'Approved' : item.human_rejected ? 'Rejected' : item.human_edited ? 'Modified' : !item.source_quote ? 'Source missing' : 'Pending review';
+            const stCls = item.human_approved ? 'approved' : item.human_rejected ? 'rejected' : item.human_edited ? 'modified' : !item.source_quote ? 'missing' : 'pending';
+            const qText = String(item.source_quote || '');
+            const longQ = qText.length > 140;
+            return `<article class="sp-item sp-req-row ${spState.selectedElementId === 'req:' + item.id ? 'selected' : ''}" data-sp-select="req:${esc(item.id)}">
+              <div class="sp-req-head">
+                <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+                  ${tag(item.category || 'Requirement')}
+                  <span class="sp-id">${esc(item.id)}</span>
+                  <span class="sp-status-pill is-${stCls}">${stLabel}</span>
+                </div>
+                <div class="sp-req-actions">
+                  <button type="button" class="sp-ask-btn" data-sp-ask-line="${esc(qText || item.detail)}" data-sp-ask-id="${esc(item.id)}" title="Ask AI about this line">Ask AI</button>
+                  <button type="button" class="sp-chip-btn ${item.human_approved ? 'on' : ''}" data-sp-toggle-approve="${esc(item.id)}">${item.human_approved ? 'Approved' : 'Approve'}</button>
+                  <button type="button" class="sp-chip-btn reject ${item.human_rejected ? 'on' : ''}" data-sp-toggle-reject="${esc(item.id)}">${item.human_rejected ? 'Rejected' : 'Reject'}</button>
+                </div>
               </div>
               ${editing
                 ? `<input type="text" class="sp-inline-input" data-sp-req-detail="${esc(item.id)}" value="${esc(item.detail)}" aria-label="Requirement ${esc(item.id)}">`
                 : `<p class="sp-item-main">${esc(item.detail)}</p>`}
-              ${item.source_quote ? `<blockquote class="sp-quote">“${esc(item.source_quote)}”</blockquote>` : ''}
-            </article>`).join('') : '<p class="sp-muted">No confirmed requirements extracted yet.</p>'}
+              ${qText ? (longQ
+                ? `<details class="sp-quote-wrap"><summary class="sp-quote"><strong>Source quote:</strong> “${esc(qText.slice(0, 120))}…” <small>Expand</small></summary><blockquote class="sp-quote is-full">“${esc(qText)}”</blockquote></details>`
+                : `<blockquote class="sp-quote"><strong>Source quote:</strong> “${esc(qText)}”</blockquote>`) : `<p class="sp-muted" style="font-size:12px">No verbatim quote attached — review before approving.</p>`}
+            </article>`;
+          }).join('') : '<p class="sp-muted">No confirmed requirements extracted yet.</p>'}
         </div>
       </section>
 
       <div class="sp-two-col">
         <section class="sp-section">
-          <div class="sp-sec-head"><h3>Open Decisions (${missing.length})</h3></div>
+          <div class="sp-sec-head"><h3>Pending Decisions (${openMissing}/${missing.length})</h3><button type="button" class="sp-link-btn" data-nav="decision">Open Decision Gate</button></div>
           <div class="sp-list">
-            ${missing.length ? missing.map((m) => `
-              <div class="sp-item compact">
-                <strong>${esc(m.field)}</strong>
+            ${missing.length ? missing.map((m) => {
+              const resolved = Boolean((m.resolved_value || '').trim());
+              return `<div class="sp-item compact">
+                <div class="row" style="justify-content:space-between;gap:8px">
+                  <strong>${esc(m.field)}</strong>
+                  <span class="sp-status-pill ${resolved ? 'is-approved' : 'is-pending'}">${resolved ? 'Resolved' : 'To be confirmed'}</span>
+                </div>
+                ${m.why_it_matters ? `<small class="sp-muted">${esc(m.why_it_matters)}</small>` : ''}
                 ${editing
                   ? `<input type="text" class="sp-inline-input small" data-sp-dec-val="${esc(m.id)}" value="${esc(m.resolved_value || '')}" placeholder="To be confirmed" aria-label="Decision ${esc(m.field)}">`
-                  : `<span class="sp-dec-val ${m.resolved_value ? 'ok' : ''}">${esc(m.resolved_value || 'To be confirmed')}</span>`}
-              </div>`).join('') : '<p class="muted">No missing decisions.</p>'}
+                  : (resolved ? `<span class="sp-dec-val ok">${esc(m.resolved_value)}</span>` : '')}
+              </div>`;
+            }).join('') : '<div class="sp-completed-note">All project decisions are resolved.</div>'}
           </div>
         </section>
 
@@ -265,7 +292,7 @@
                   ? `<input type="text" class="sp-inline-input small" data-sp-q-text="${esc(q.id)}" value="${esc(q.question)}" aria-label="Question ${esc(q.id)}">`
                   : `<p class="sp-item-main">${esc(q.question)}</p>`}
                 <small class="sp-muted">${esc(title(q.priority || 'medium'))} priority</small>
-              </div>`).join('') : '<p class="sp-muted">No open questions.</p>'}
+              </div>`).join('') : '<div class="sp-completed-note">No open client questions remaining.</div>'}
           </div>
         </section>
       </div>
@@ -901,13 +928,32 @@
       if (typeof window.setStudioQuotedLine === 'function') window.setStudioQuotedLine(btn.dataset.spAskLine, btn.dataset.spAskId || '');
       return;
     }
+    if (btn.dataset.spFlowDest) {
+      if (btn.dataset.spFlowDestType === 'tab') {
+        window.briefreadStudioPreview.openTab(btn.dataset.spFlowDest);
+      } else if (typeof go === 'function') {
+        go(btn.dataset.spFlowDest);
+      }
+      return;
+    }
     if (btn.dataset.spToggleApprove && state.brief) {
       const item = (state.brief.confirmed_items || []).find((x) => x.id === btn.dataset.spToggleApprove);
       if (item && sourceMatches(state.brief, item)) {
         item.human_approved = !item.human_approved;
+        if (item.human_approved) item.human_rejected = false;
         window.briefreadArtifacts.recordEdit(state.brief, { elementId: item.id, elementType: 'text', detail: `${item.human_approved ? 'Approved' : 'Unapproved'} ${item.id}`, dependents: ['prompt', 'readme', 'files'] });
         paintStudioPane();
       } else splitNotice('Source quote must match original text before approval.');
+      return;
+    }
+    if (btn.dataset.spToggleReject && state.brief) {
+      const item = (state.brief.confirmed_items || []).find((x) => x.id === btn.dataset.spToggleReject);
+      if (item) {
+        item.human_rejected = !item.human_rejected;
+        if (item.human_rejected) item.human_approved = false;
+        window.briefreadArtifacts.recordEdit(state.brief, { elementId: item.id, elementType: 'text', detail: `${item.human_rejected ? 'Rejected' : 'Cleared rejection on'} ${item.id}`, dependents: ['prompt', 'readme', 'files'] });
+        paintStudioPane();
+      }
       return;
     }
     if (btn.dataset.spDelEdge !== undefined && state.brief) {

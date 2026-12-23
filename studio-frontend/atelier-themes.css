@@ -1041,3 +1041,482 @@ dialog[open] {
 .split-tabs button.selected {
   color: var(--br-accent) !important;
 }
+
+/* ===== Signature BriefReady Palette Polish & Universal Hover Contrast Lock (a3) ===== */
+:root,
+html[data-theme="atelier"] {
+  --br-bg: #F6F3EC;
+  --br-sidebar: #ECE8DD;
+  --br-surface: #FCFAF6;
+  --br-raised: #FFFFFF;
+  --br-inset: #EAE5D9;
+  --br-border: #DDD7C9;
+  --br-border-strong: #C6BFAE;
+  --br-text: #1B221E;
+  --br-body: #2F3833;
+  --br-muted: #5C6159;
+  --br-accent: #1E4D3E;
+  --br-accent-hover: #153A2E;
+  --br-accent-ink: #FAF9F5;
+  --br-accent-soft: rgba(30, 77, 62, 0.10);
+  --br-brass: #967642;
+  --br-brass-soft: rgba(150, 118, 66, 0.13);
+}
+
+/* Lock ALL button hover states so legacy dark-mode CSS can NEVER hide text */
+.app button.primary:hover,
+.sp-dialog button.primary:hover,
+.sp-bottom-bar button.primary:hover,
+.landing-primary:hover,
+.entry-card .landing-primary:hover,
+.onb-card button.primary:hover,
+.split-studio button.primary:hover,
+.split-compose-actions button.split-send:hover,
+.tips-editor-btn:hover {
+  background: var(--br-accent-hover) !important;
+  color: var(--br-accent-ink) !important;
+  border-color: transparent !important;
+}
+.app button.primary:disabled,
+.landing-primary:disabled,
+.google-entry-button:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+}
+
+.app button.secondary:hover,
+.sp-dialog button.secondary:hover,
+.split-studio button.secondary:hover,
+.split-header-actions button:hover,
+.split-header button.split-back:hover,
+.split-edit:hover,
+.landing-secondary:hover,
+.entry-back:hover,
+.onb-card button.secondary:hover,
+.app .icon-btn:hover,
+.app .example:hover,
+.app .gallery-card:hover,
+.app .workspace-shortcuts button:hover,
+.app .channel-card:hover,
+.app .policy-nav button:hover,
+.app .policy-nav button.selected,
+.app .review-flow-card:hover,
+.app .fl-service-pill:hover,
+.app .filter-pill:hover,
+.app .suggestion:hover,
+.app .gallery-tabs button:hover,
+.app .browse-all:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+  border-color: var(--br-accent) !important;
+}
+
+.app .filter-pill.active:hover,
+.app .fl-service-pill.active:hover,
+.app .onb-chip.active:hover,
+.app .split-edit.active:hover,
+.app .brief-tab.active:hover {
+  background: var(--br-accent-hover) !important;
+  color: var(--br-accent-ink) !important;
+  border-color: var(--br-accent-hover) !important;
+}
+
+.app .policy-nav button,
+.app .policy-nav button:hover,
+.app .policy-nav button.selected {
+  background: var(--br-surface) !important;
+  color: var(--br-text) !important;
+  border: 1px solid var(--br-border) !important;
+}
+.app .policy-nav button.selected {
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+  border-color: var(--br-accent) !important;
+  font-weight: 600 !important;
+}
+
+.landing-nav button:hover,
+.landing-footer button:hover,
+.policy-footer-links button:hover,
+.entry-text-action:hover {
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+}
+.entry-text-action {
+  color: var(--br-body) !important;
+  background: transparent !important;
+  border-radius: 8px !important;
+  padding: 8px 10px !important;
+}
+.google-entry-button,
+.google-entry-button:hover {
+  color: var(--br-text) !important;
+}
+.google-entry-button:hover:not(:disabled) {
+  background: var(--br-inset) !important;
+  border-color: var(--br-accent) !important;
+}
+.split-studio button:hover {
+  color: var(--br-text) !important;
+}
+.split-tabs button:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+}
+.split-tabs button.selected:hover {
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+}
+.app .nav-item:hover {
+  background: var(--br-sidebar-hover) !important;
+  color: var(--br-sidebar-text) !important;
+}
+.app .prompt-circle:hover:not(:disabled),
+.app .surprise:hover,
+.app .attach-menu button:hover,
+.app .strip-next:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+}
+.app .prompt-circle.send:hover:not(:disabled) {
+  background: var(--br-accent-hover) !important;
+  color: var(--br-accent-ink) !important;
+}
+.app .topbar-theme-chip:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+  border-color: var(--br-accent) !important;
+}
+.sp-tree-file:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+}
+.sp-tree-file.active:hover {
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+}
+.settings-nav button:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+}
+.settings-nav button.active:hover {
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+}
+
+/* Consent Checkbox on Google-Only Sign-In */
+.consent-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 14px 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--br-border-strong);
+  background: var(--br-surface);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--br-body);
+  cursor: pointer;
+}
+.consent-box input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--br-accent);
+  flex: 0 0 16px;
+  cursor: pointer;
+}
+.consent-box button.inline-link {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: var(--br-accent) !important;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+/* Sample Gallery Upgrade */
+.sample-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+.sample-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--br-surface);
+  border: 1px solid var(--br-border);
+  box-shadow: var(--br-shadow-sm);
+  transition: border-color 160ms var(--br-ease), transform 160ms var(--br-ease);
+}
+.sample-card:hover {
+  border-color: var(--br-accent);
+  transform: translateY(-2px);
+}
+.sample-card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--br-brass);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.sample-card h3 {
+  margin: 0;
+  font-family: var(--br-font-display);
+  font-weight: 400;
+  font-size: 21px;
+  color: var(--br-text);
+}
+.sample-excerpt {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--br-brass);
+  background: var(--br-inset);
+  border-radius: 0 8px 8px 0;
+  color: var(--br-body);
+  font-size: 13px;
+  line-height: 1.5;
+  flex: 1;
+}
+.sample-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sample-tags span {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--br-accent-soft);
+  color: var(--br-accent);
+  font-weight: 500;
+}
+
+/* Landing Animated Walkthrough Demo & Real Video Tour */
+.live-demo-stage {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 24px;
+  max-width: 1120px;
+  margin: 24px auto 0;
+  align-items: stretch;
+}
+.live-video-frame {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--br-border-strong);
+  background: var(--br-raised);
+  box-shadow: var(--br-shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+.live-video-frame video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;
+  object-fit: cover;
+  background: #141916;
+}
+.live-video-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--br-inset);
+  border-bottom: 1px solid var(--br-border);
+}
+.live-video-tabs button {
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
+  color: var(--br-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.live-video-tabs button.active {
+  background: var(--br-accent);
+  color: var(--br-accent-ink);
+  border-color: var(--br-accent);
+}
+.live-sim-card {
+  border-radius: 14px;
+  border: 1px solid var(--br-border-strong);
+  background: var(--br-raised);
+  padding: 20px;
+  box-shadow: var(--br-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sim-steps {
+  display: grid;
+  gap: 8px;
+}
+.sim-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
+  opacity: 0.55;
+  transition: opacity 280ms var(--br-ease), border-color 280ms var(--br-ease), transform 280ms var(--br-ease);
+}
+.sim-step.active {
+  opacity: 1;
+  border-color: var(--br-accent);
+  background: var(--br-accent-soft);
+  transform: translateX(3px);
+}
+.sim-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: var(--br-inset);
+  color: var(--br-text);
+  font-size: 11px;
+  font-weight: 700;
+  flex: 0 0 24px;
+}
+.sim-step.active .sim-num {
+  background: var(--br-accent);
+  color: var(--br-accent-ink);
+}
+.sim-step strong { display: block; font-size: 13px; color: var(--br-text); }
+.sim-step small { display: block; font-size: 12px; color: var(--br-muted); }
+
+/* Help & My Briefs Upgrades */
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.help-card {
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.help-card h3 { margin: 0; font-size: 15px; color: var(--br-text); }
+.help-card p { margin: 0; font-size: 13px; color: var(--br-muted); line-height: 1.55; }
+.saved-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+  align-items: center;
+}
+.saved-toolbar input { flex: 1; min-width: 180px; }
+.dash-progress {
+  height: 7px;
+  border-radius: 99px;
+  background: var(--br-inset);
+  overflow: hidden;
+  border: 1px solid var(--br-border);
+}
+.dash-progress i {
+  display: block;
+  height: 100%;
+  background: var(--br-accent);
+  transition: width 260ms var(--br-ease);
+}
+.snippet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+@media (max-width: 960px) {
+  .live-demo-stage { grid-template-columns: 1fr; }
+}
+
+/* Surgical a4 polish: crisp unchecked checkbox + #experienceRoot secondary/primary buttons */
+#experienceRoot button.secondary {
+  background: var(--br-raised) !important;
+  color: var(--br-text) !important;
+  border: 1px solid var(--br-border-strong) !important;
+  border-radius: 8px !important;
+  padding: 9px 15px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+#experienceRoot button.secondary:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+  border-color: var(--br-accent) !important;
+}
+#experienceRoot button.primary {
+  background: var(--br-accent) !important;
+  color: var(--br-accent-ink) !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  padding: 9px 16px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+#experienceRoot button.primary:hover {
+  background: var(--br-accent-hover) !important;
+  color: var(--br-accent-ink) !important;
+}
+.consent-box input[type="checkbox"],
+#signinTermsCheck {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 17px !important;
+  height: 17px !important;
+  min-width: 17px !important;
+  margin-top: 2px !important;
+  border-radius: 4px !important;
+  border: 1.5px solid var(--br-border-strong) !important;
+  background: #FFFFFF !important;
+  position: relative !important;
+  cursor: pointer !important;
+  display: inline-block !important;
+  transition: background-color 140ms var(--br-ease), border-color 140ms var(--br-ease) !important;
+}
+.consent-box input[type="checkbox"]:checked,
+#signinTermsCheck:checked {
+  background: var(--br-accent) !important;
+  border-color: var(--br-accent) !important;
+}
+.consent-box input[type="checkbox"]:checked::after,
+#signinTermsCheck:checked::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border: solid #FAF9F5;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}

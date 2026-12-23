@@ -236,6 +236,39 @@ async function runInteractiveWorkflows(cdp) {
     detail: themeSwitchCheck,
   });
 
+  // 9. Google-only Sign-In with unchecked Privacy & Terms consent gate
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#signin` });
+  await new Promise((r) => setTimeout(r, 900));
+  const signinCheck = await evalJs(cdp, `(() => {
+    const cb = document.getElementById('signinTermsCheck');
+    const gBtn = document.querySelector('[data-setup-action="google-signin"]');
+    const before = { unchecked: cb ? !cb.checked : false, disabledBefore: gBtn ? gBtn.disabled : false, hasEmailTab: Boolean(document.querySelector('[data-auth-tab="email"]')), hasGuest: (document.body?.innerText || '').includes('Continue as guest') };
+    if (cb) cb.click();
+    return { ...before, enabledAfter: Boolean(document.querySelector('[data-setup-action="google-signin"]')?.disabled === false) };
+  })()`);
+  workflows.push({
+    name: 'google_only_signin_consent_gate',
+    ok: signinCheck.unchecked && signinCheck.disabledBefore && !signinCheck.hasEmailTab && !signinCheck.hasGuest && signinCheck.enabledAfter,
+    detail: signinCheck,
+  });
+
+  // 10. Activity & Search completely removed + 8-card Sample Gallery + Landing video tour
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#samples` });
+  await new Promise((r) => setTimeout(r, 700));
+  const shellAndGallery = await evalJs(cdp, `(() => ({
+    hasActivityBtn: Boolean(document.querySelector('#sidebar [data-nav="activity"]')),
+    hasSearchBtn: Boolean(document.getElementById('searchTrigger')),
+    sampleCards: document.querySelectorAll('.sample-card').length,
+  }))()`);
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/` });
+  await new Promise((r) => setTimeout(r, 800));
+  const landingVideoOk = await evalJs(cdp, `Boolean(document.getElementById('landingHeroVideo') && document.querySelectorAll('#simSteps .sim-step').length === 4)`);
+  workflows.push({
+    name: 'cleaned_sidebar_gallery_and_video',
+    ok: !shellAndGallery.hasActivityBtn && !shellAndGallery.hasSearchBtn && shellAndGallery.sampleCards === 8 && Boolean(landingVideoOk),
+    detail: { ...shellAndGallery, landingVideoOk },
+  });
+
   return workflows;
 }
 
@@ -286,7 +319,7 @@ async function main() {
       { width: 360, height: 800 },
     ];
     routeChecks.push(...(await checkRoute(cdp, '/', 'Turn client conversations into', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#signin', 'Sign in to your workspace', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#signin', 'Continue with Google', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#onboarding', 'Welcome to BriefRead.', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#dashboard', 'Recent projects', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#new', 'Build your briefs with BriefRead', all7Viewports)));

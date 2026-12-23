@@ -1,7 +1,9 @@
-/* Split Auth (#signin), First-Time 3-Step Workspace Onboarding (#onboarding), and Profile (#account). */
+/* Google-Only Sign-In (with required unchecked Privacy & Terms consent),
+ * First-Time 3-Step Workspace Onboarding (#onboarding), and Profile (#account). */
 const setupPages = new Set(['onboarding', 'signin', 'signup', 'account']);
 const ONB_DONE_KEY = 'briefread.onboarding.completed.v1';
 const WS_KEY = 'briefread.workspace.profile.v1';
+const CONSENT_KEY = 'briefread.legal.consent.v1';
 
 const setupRoles = [
   'Freelancer', 'Software developer', 'Designer', 'Agency owner',
@@ -14,12 +16,28 @@ const setupCategories = [
 const setupServices = [['website', 'Websites'], ['video', 'Video'], ['software', 'Software'], ['design', 'Design'], ['other', 'Other projects']];
 
 let setupDraft = null;
-let setupStep = 1; // 1 profile | 2 roles | 3 workspace | 4 ready
-let authTab = 'google'; // google | email | magic
+let setupStep = 1;
 let authBusy = false;
 let authErrorMessage = '';
-let authStatusNote = '';
-let showPassword = false;
+let authConsentChecked = false; // ALWAYS starts unchecked
+
+function getLegalConsent() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CONSENT_KEY) || 'null');
+    return raw && raw.accepted ? raw : null;
+  } catch { return null; }
+}
+
+function recordLegalConsent() {
+  const payload = { accepted: true, version: '2026-12', acceptedAt: new Date().toISOString() };
+  try { localStorage.setItem(CONSENT_KEY, JSON.stringify(payload)); } catch {}
+  return payload;
+}
+
+function revokeLegalConsent() {
+  try { localStorage.removeItem(CONSENT_KEY); } catch {}
+  authConsentChecked = false;
+}
 
 function isOnboardingComplete() {
   try { return localStorage.getItem(ONB_DONE_KEY) === '1'; } catch { return false; }
@@ -95,10 +113,7 @@ function setupExit() {
 function saveSetup(markComplete = false) {
   const d = setupDraft || localSetup();
   const displayName = String(d.name || d.fullName || '').trim();
-  if (!displayName) {
-    toast('Enter your display name to continue.');
-    return false;
-  }
+  if (!displayName) { toast('Enter your display name to continue.'); return false; }
   const finalCats = [...new Set([...(d.categories || []), ...(d.customCategory?.trim() ? [d.customCategory.trim()] : [])])];
   const wsName = String(d.workspaceName || `${displayName}'s Studio`).trim();
   try {
@@ -120,7 +135,6 @@ function saveSetup(markComplete = false) {
       destination: d.destination || 'dashboard',
       reduceMotion: Boolean(d.reduceMotion),
     });
-    // Idempotent personal workspace record (avoids duplicate creation on retries)
     const existingWs = readLocal(WS_KEY, null);
     if (!existingWs || existingWs.name !== wsName || existingWs.kind !== d.workspaceKind) {
       writeLocal(WS_KEY, {
@@ -172,13 +186,13 @@ function onboardingScreen() {
         <label class="field">Profile photo URL (optional)<input data-setup-field="photoURL" type="url" value="${esc(d.photoURL || '')}" placeholder="https://..."></label>
       </div>
       <div class="row" style="justify-content:space-between;margin-top:22px">
-        <button type="button" class="secondary" data-setup-action="guest">Skip as guest</button>
+        <button type="button" class="secondary" data-setup-action="exit">Cancel</button>
         <button type="button" class="primary" data-setup-action="onb-next">Continue ${icon('arrow', 15)}</button>
       </div>`;
   } else if (setupStep === 2) {
     body = `<span class="entry-eyebrow">Step 2 of 3 · What You Do</span>
       <h1>Tailor your scoping focus.</h1>
-      <p class="muted">Choose your primary roles and project categories. You can select more than one.</p>
+      <p class="muted">Choose your roles and project categories.</p>
       <div class="stack" style="margin-top:16px">
         <div>
           <strong style="font-size:13px">Your role(s)</strong>
@@ -188,7 +202,7 @@ function onboardingScreen() {
           <strong style="font-size:13px">Work categories</strong>
           <div class="onb-chip-grid">${setupCategories.map((c) => `<button type="button" class="onb-chip ${(d.categories || []).includes(c) ? 'active' : ''}" data-onb-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
         </div>
-        <label class="field">Custom specialty (optional)<input data-setup-field="customCategory" maxlength="60" value="${esc(d.customCategory || '')}" placeholder="e.g. Shopify migrations, SaaS pitch decks"></label>
+        <label class="field">Custom specialty (optional)<input data-setup-field="customCategory" maxlength="60" value="${esc(d.customCategory || '')}" placeholder="e.g. Shopify migrations"></label>
       </div>
       <div class="row" style="justify-content:space-between;margin-top:22px">
         <button type="button" class="secondary" data-setup-action="onb-prev">Back</button>
@@ -197,7 +211,7 @@ function onboardingScreen() {
   } else if (setupStep === 3) {
     body = `<span class="entry-eyebrow">Step 3 of 3 · Workspace Setup</span>
       <h1>Set up your studio.</h1>
-      <p class="muted">Name your workspace and choose a theme. Switching themes previews live.</p>
+      <p class="muted">Name your workspace and pick a theme.</p>
       <div class="entry-form">
         <label class="field">Workspace name *<input data-setup-field="workspaceName" maxlength="60" value="${esc(d.workspaceName || '')}" placeholder="e.g. Northstar Studio"></label>
         <div class="row" style="gap:10px">
@@ -205,9 +219,7 @@ function onboardingScreen() {
             <option value="personal" ${d.workspaceKind !== 'team' ? 'selected' : ''}>Personal workspace</option>
             <option value="team" ${d.workspaceKind === 'team' ? 'selected' : ''}>Team workspace</option>
           </select></label>
-          <label class="field grow">Language<select data-setup-field="language">
-            <option value="English" selected>English</option>
-          </select></label>
+          <label class="field grow">Language<select data-setup-field="language"><option value="English" selected>English</option></select></label>
         </div>
         <div>
           <strong style="font-size:13px">Appearance theme</strong>
@@ -222,9 +234,9 @@ function onboardingScreen() {
     const tName = window.briefreadTheme?.list?.find((t) => t.id === (d.theme || window.briefreadTheme.get()))?.name || 'Atelier';
     body = `<span class="entry-eyebrow">Complete</span>
       <h1>Your workspace is ready.</h1>
-      <p class="muted">Everything is prepared to turn informal client messages into crisp, evidence-linked briefs.</p>
+      <p class="muted">Everything is prepared to scope client projects clearly.</p>
       <div class="onb-summary-box">
-        <div><small>Name</small><strong>${esc(d.name || d.fullName || 'Guest')}</strong></div>
+        <div><small>Name</small><strong>${esc(d.name || d.fullName || 'Member')}</strong></div>
         <div><small>Workspace</small><strong>${esc(d.workspaceName || 'My Studio')}</strong></div>
         <div><small>Role</small><strong>${esc((d.roles || ['Freelancer']).join(', '))}</strong></div>
         <div><small>Theme</small><strong>${esc(tName)}</strong></div>
@@ -257,38 +269,24 @@ function entryScreen(page) {
       body = `<span class="entry-eyebrow">Account</span><h1>Welcome back</h1>
         <div class="entry-profile-bar"><span class="account-avatar">${esc(initial)}</span><div><strong>${esc(gUser.displayName)}</strong><small>${esc(gUser.email)}</small></div></div>
         <button class="landing-primary entry-wide" data-setup-action="enter">${isOnboardingComplete() ? 'Open Dashboard' : 'Continue Onboarding'} ${icon('arrow', 17)}</button>
-        <div class="row" style="margin-top:10px;gap:8px">
-          <button class="entry-text-action grow" style="margin:0" data-setup-action="account">Profile & preferences</button>
-          <button class="entry-text-action grow" style="margin:0" data-setup-action="signout">Sign out</button>
+        <div class="row" style="margin-top:12px;gap:8px">
+          <button type="button" class="secondary grow" style="justify-content:center" data-setup-action="account">Profile & preferences</button>
+          <button type="button" class="secondary grow" style="justify-content:center" data-setup-action="signout">Sign out</button>
         </div>`;
     } else {
-      body = `<span class="entry-eyebrow">BriefRead Studio</span><h1>Sign in to your workspace</h1>
-        <p class="muted">Keep briefs, approvals, and theme preferences organized in one place.</p>
-        <div class="auth-tabs" role="tablist" aria-label="Sign-in method">
-          <button type="button" class="${authTab === 'google' ? 'active' : ''}" data-auth-tab="google">Google</button>
-          <button type="button" class="${authTab === 'email' ? 'active' : ''}" data-auth-tab="email">Email</button>
-          <button type="button" class="${authTab === 'magic' ? 'active' : ''}" data-auth-tab="magic">Magic link</button>
-        </div>
-        ${authTab === 'google' ? `
-          <button class="google-entry-button" data-setup-action="google-signin" ${authBusy ? 'disabled' : ''}>
-            <span class="google-letter" aria-hidden="true">G</span> ${authBusy ? 'Connecting…' : 'Continue with Google'}
-          </button>
-          ${!authReady ? '<p class="entry-note">Google Sign-In is unavailable in this environment.</p>' : ''}
-        ` : authTab === 'email' ? `
-          <form id="emailAuthForm" class="entry-form">
-            <label class="field">Email address<input name="email" type="email" required autocomplete="email" placeholder="you@studio.com"></label>
-            <label class="field">Password<div class="pw-wrap"><input name="password" type="${showPassword ? 'text' : 'password'}" required minlength="8" autocomplete="current-password" placeholder="••••••••"><button type="button" class="pw-toggle" data-setup-action="toggle-pw">${showPassword ? 'Hide' : 'Show'}</button></div></label>
-            <button type="submit" class="landing-primary entry-wide">Sign in / Create account</button>
-          </form>
-        ` : `
-          <form id="magicAuthForm" class="entry-form">
-            <label class="field">Work email<input name="email" type="email" required autocomplete="email" placeholder="you@studio.com"></label>
-            <button type="submit" class="landing-primary entry-wide">Send magic link</button>
-          </form>
-        `}
-        ${authErrorMessage ? `<p class="notice error" role="alert" style="margin-top:12px">${esc(authErrorMessage)}</p>` : ''}
-        ${authStatusNote ? `<p class="notice" role="status" style="margin-top:12px">${esc(authStatusNote)}</p>` : ''}
-        <button class="entry-text-action" data-setup-action="guest">Continue as guest (no account needed)</button>`;
+      body = `<span class="entry-eyebrow">BriefRead Studio</span>
+        <h1>Sign in</h1>
+        <p class="muted">Use your Google account to access your BriefReady scoping studio.</p>
+        <label class="consent-box" for="signinTermsCheck">
+          <input type="checkbox" id="signinTermsCheck" ${authConsentChecked ? 'checked' : ''}>
+          <span>I agree to the <button type="button" class="inline-link" data-policy-open="privacy">Privacy Policy</button> and <button type="button" class="inline-link" data-policy-open="terms">Terms &amp; Conditions</button>.</span>
+        </label>
+        <button type="button" class="google-entry-button" data-setup-action="google-signin" ${authBusy || !authConsentChecked ? 'disabled' : ''} aria-describedby="consentHint">
+          <span class="google-letter" aria-hidden="true">G</span> ${authBusy ? 'Connecting to Google…' : 'Continue with Google'}
+        </button>
+        <p id="consentHint" class="muted" style="font-size:12px;margin:10px 0 0">${authConsentChecked ? 'Ready to sign in with Google.' : 'Check the Privacy & Terms box above to enable Google Sign-In.'}</p>
+        ${!authReady ? '<p class="notice" style="margin-top:12px">Google Sign-In is unavailable in this environment.</p>' : ''}
+        ${authErrorMessage ? `<p class="notice error" role="alert" style="margin-top:12px">${esc(authErrorMessage)}</p>` : ''}`;
     }
   } else {
     const d = setupDraft;
@@ -306,8 +304,8 @@ function entryScreen(page) {
         <button class="landing-primary entry-wide" type="submit">Save preferences</button>
       </form>
       <div class="row" style="margin-top:12px;gap:8px">
-        <button type="button" class="entry-text-action grow" style="margin:0" data-setup-action="reset-onb">Re-run onboarding</button>
-        ${gUser ? '<button type="button" class="entry-text-action grow" style="margin:0" data-setup-action="signout">Sign out</button>' : ''}
+        <button type="button" class="secondary grow" data-setup-action="reset-onb">Re-run onboarding</button>
+        ${gUser ? '<button type="button" class="secondary grow" data-setup-action="signout">Sign out</button>' : ''}
       </div>`;
   }
 
@@ -318,25 +316,32 @@ function entryScreen(page) {
     </header>
     <main class="entry-main br-view-enter">
       <aside class="entry-story">
-        <div class="landing-badge"><i></i> Atelier Scoping Studio</div>
+        <div class="landing-badge"><i></i> BriefReady Studio</div>
         <h2>Turn client conversations into <span>clear, buildable scope.</span></h2>
-        <p>Every confirmed requirement stays linked to an exact client quote. Missing details remain open until agreed.</p>
+        <p>Every confirmed requirement stays linked to an exact client quote. Missing details stay open until confirmed.</p>
         <div class="entry-story-art" aria-hidden="true">
           <span>${icon('file', 18)} Request</span>
           <span>${icon('scan', 18)} Evidence</span>
           <span>${icon('layers', 18)} Handoff</span>
         </div>
       </aside>
-      <section class="entry-card">${body}
-        <div class="entry-disclosure"><span>Private by default</span><button type="button" data-nav="policies">Privacy & terms</button></div>
-      </section>
+      <section class="entry-card">${body}</section>
     </main>
   </div>`;
 }
 
+window.briefreadConsent = { get: getLegalConsent, record: recordLegalConsent, revoke: revokeLegalConsent };
 window.addEventListener('briefread:auth-change', () => {
   if (typeof renderNav === 'function') renderNav();
   if (setupPages.has(state.page)) render();
+});
+
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'signinTermsCheck') {
+    authConsentChecked = Boolean(event.target.checked);
+    authErrorMessage = '';
+    render();
+  }
 });
 
 document.addEventListener('input', (event) => {
@@ -349,20 +354,10 @@ document.addEventListener('submit', (event) => {
   if (event.target.id === 'setupForm') {
     event.preventDefault();
     if (saveSetup(false)) { toast('Preferences saved.'); render(); }
-    return;
-  }
-  if (event.target.id === 'emailAuthForm' || event.target.id === 'magicAuthForm') {
-    event.preventDefault();
-    authErrorMessage = '';
-    authStatusNote = 'Email/password and magic-link auth require Supabase Auth environment configuration on the backend. Use Google Sign-In or continue as a guest.';
-    render();
   }
 });
 
 document.addEventListener('click', async (event) => {
-  const tBtn = event.target.closest('[data-auth-tab]');
-  if (tBtn) { authTab = tBtn.dataset.authTab; authErrorMessage = ''; authStatusNote = ''; render(); return; }
-
   const roleBtn = event.target.closest('[data-onb-role]');
   if (roleBtn && setupDraft) {
     const r = roleBtn.dataset.onbRole;
@@ -383,23 +378,15 @@ document.addEventListener('click', async (event) => {
 
   const action = event.target.closest('[data-setup-action]')?.dataset.setupAction;
   if (!action) return;
-  if (action === 'toggle-pw') { showPassword = !showPassword; render(); return; }
   if (action === 'onb-next') {
-    if (setupStep === 1 && !(setupDraft?.name || setupDraft?.fullName || '').trim()) {
-      toast('Enter your display name to continue.'); return;
-    }
-    if (setupStep === 3 && !(setupDraft?.workspaceName || '').trim()) {
-      toast('Enter a workspace name.'); return;
-    }
+    if (setupStep === 1 && !(setupDraft?.name || setupDraft?.fullName || '').trim()) { toast('Enter your display name to continue.'); return; }
+    if (setupStep === 3 && !(setupDraft?.workspaceName || '').trim()) { toast('Enter a workspace name.'); return; }
     setupStep = Math.min(4, setupStep + 1);
     render(); return;
   }
   if (action === 'onb-prev') { setupStep = Math.max(1, setupStep - 1); render(); return; }
   if (action === 'onb-complete') {
-    if (saveSetup(true)) {
-      toast('Workspace ready.');
-      go('dashboard');
-    }
+    if (saveSetup(true)) { toast('Workspace ready.'); go('dashboard'); }
     return;
   }
   if (action === 'reset-onb') {
@@ -410,8 +397,13 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'google-signin') {
+    if (!authConsentChecked) {
+      authErrorMessage = 'Please check the Privacy Policy & Terms box before signing in.';
+      render(); return;
+    }
     if (authBusy) return;
-    authBusy = true; authErrorMessage = ''; authStatusNote = ''; render();
+    authBusy = true; authErrorMessage = ''; render();
+    recordLegalConsent();
     try {
       const user = await window.briefreadAuth.signInWithGoogle();
       if (user) {
@@ -427,14 +419,15 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'enter') { enterWorkspace(false); return; }
-  if (action === 'start' || action === 'signin-page' || action === 'signup') { setupDraft = null; authErrorMessage = ''; authStatusNote = ''; go('signin'); return; }
+  if (action === 'start' || action === 'signin-page' || action === 'signup') {
+    setupDraft = null; authErrorMessage = ''; authConsentChecked = false; go('signin'); return;
+  }
   if (action === 'account') { setupDraft = localSetup(); go('account'); return; }
   if (action === 'exit') { setupDraft = null; authErrorMessage = ''; setupExit(); return; }
-  if (action === 'guest') { setupDraft = null; authErrorMessage = ''; go('dashboard'); return; }
   if (action === 'signout') {
     await window.briefreadAuth?.signOut?.();
     try { writeLocal('briefread.studio.profile.active', false); } catch {}
-    setupDraft = null;
+    setupDraft = null; authConsentChecked = false;
     setupExit();
     toast('Signed out.');
   }

@@ -244,20 +244,31 @@
     },
     permissionsView() {
       const p = perms;
-      const toggleRow = (key, title, desc) => `<label class="card panel row" style="cursor:pointer;align-items:flex-start">
-        <input type="checkbox" data-perm-key="${key}" ${p[key] ? 'checked' : ''} style="margin-top:4px">
+      const consent = window.briefreadConsent?.get?.();
+      const toggleRow = (key, title, desc) => `<label class="card panel row" style="cursor:pointer;align-items:flex-start;gap:12px">
+        <input type="checkbox" data-perm-key="${key}" ${p[key] ? 'checked' : ''} style="margin-top:4px;accent-color:var(--br-accent)">
         <div class="grow"><strong>${title}</strong><p class="muted" style="margin-top:2px">${desc}</p></div>
         ${tag(p[key] ? 'Allowed' : 'Blocked', !p[key])}
       </label>`;
-      return heading('Permissions & Consent', 'Control exactly what the AI chat assistant is allowed to edit, read, or fetch.') + `
+      return heading('Permissions & Consent', 'Control AI edits, privacy consent, client inbox access, and browser data retention.') + `
         <div class="view-stack">
-          ${toggleRow('require_approval', 'Require confirmation before AI edits Brief or Plan', 'When enabled, every AI chat command shows an Approve & Apply / Reject card before changing any scope item.')}
+          ${toggleRow('require_approval', 'Require confirmation before AI edits Brief or Plan', 'Shows an Approve & Apply / Reject diff card before any scope item changes.')}
           ${toggleRow('allow_plan_edit', 'Allow AI chat to propose Plan, Budget, Deadline & Exclusion edits', 'Disable to keep AI chat strictly read-only.')}
-          ${toggleRow('allow_client_fetch', 'Allow AI chat to fetch imported Client Inbox messages', 'Covers messages you explicitly queue/import in Client Plugins — BriefReady never scrapes private WhatsApp, Instagram, or Gmail inboxes.')}
-          ${toggleRow('allow_research', 'Allow external Web Research queries', 'Sends sanitized search queries only — never raw client messages or contact details.')}
-          <section class="card panel row" style="align-items:flex-start">
-            <div class="grow"><strong>Never send messages to clients automatically</strong><p class="muted">Hard platform safety invariant. External messaging channels only open a pre-filled draft for manual human review.</p></div>
-            ${tag('Locked ON', false)}
+          ${toggleRow('allow_client_fetch', 'Allow AI chat to read imported Client Inbox messages', 'Only covers messages you explicitly paste/import in Client Plugins — never scrapes private accounts.')}
+          ${toggleRow('allow_research', 'Allow external Web Research queries', 'Sends sanitized search queries only — never raw client text or contact info.')}
+          <section class="card panel row" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+            <div class="grow"><strong>Terms & Privacy Consent</strong><p class="muted" style="margin-top:2px">${consent ? `Accepted ${esc(new Date(consent.acceptedAt).toLocaleString())} (v${esc(consent.version)})` : 'Not yet accepted on this browser. Required before Google Sign-In.'}</p></div>
+            <div class="row" style="gap:8px"><button type="button" class="secondary" data-nav="policies">Read Policies</button>${consent ? '<button type="button" class="secondary" data-action="revokeConsent">Withdraw</button>' : ''}</div>
+          </section>
+          <section class="card panel row" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+            <div class="grow"><strong>Browser Local Storage</strong><p class="muted" style="margin-top:2px">Delete saved briefs, contacts, plugin templates, and theme preferences from this browser.</p></div>
+            <button type="button" class="secondary" data-action="clearAllLocalData">Clear local data</button>
+          </section>
+          <section class="card panel stack">
+            <h2 style="margin:0">Hard Platform Safety Invariants</h2>
+            <div class="row" style="justify-content:space-between"><span>Never auto-send emails or messages to clients</span>${tag('Locked ON', false)}</div>
+            <div class="row" style="justify-content:space-between"><span>Zero provider API keys shipped to browser or ZIP</span>${tag('Locked ON', false)}</div>
+            <div class="row" style="justify-content:space-between"><span>Verbatim quote check required for confirmed claims</span>${tag('Locked ON', false)}</div>
           </section>
         </div>`;
     },

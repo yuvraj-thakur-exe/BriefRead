@@ -29,15 +29,12 @@ function renderStudioNav(){
     <div class="nav-group"><div class="nav-label">Tools</div>${['freelance','plugins','permissions'].map(item).join('')}</div>
   </nav>
   <div class="studio-sidebar-foot"><div class="utility-row">
-    <button data-nav="activity" title="Activity" aria-label="Activity">${icon('activity',17)}</button>
     <button data-nav="settings" title="Settings" aria-label="Settings">${icon('settings',17)}</button>
-    <button id="searchTrigger" title="Search workspace (Ctrl K)" aria-label="Search workspace">${icon('search',17)}</button>
     <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
     <button data-nav="policies" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</button>
     ${isOwner?`<button data-nav="cms" title="Owner Vault" aria-label="Owner Vault">${icon('shield',17)}</button>`:''}
   </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span></button></div>`;
   $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
-  $('searchTrigger').onclick=openCommand;
 }
 const suggestions=[
   ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],

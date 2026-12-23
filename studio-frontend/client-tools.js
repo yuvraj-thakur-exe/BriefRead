@@ -222,8 +222,14 @@ function clientPluginsView() {
             <option value="detailed_intake" ${c.format === 'detailed_intake' ? 'selected' : ''}>Detailed intake form (MD)</option>
           </select></label>
         </div>
-        ${state.brief ? `<div class="row"><button type="button" class="primary" data-client-action="build">${icon('code', 15)} Generate from Brief API</button><button type="button" class="secondary" data-client-action="buildPrompt">Insert Project Prompt</button></div>` : '<p class="notice">Analyze a brief first to generate tailored questions and prompts automatically.</p>'}
-        <label class="field">Message draft (editable)<textarea id="clientDraft" rows="7" maxlength="4000" placeholder="Generate a questionnaire from your brief or write your message here…">${esc(c.draft)}</textarea></label>
+        ${state.brief ? `<div class="row"><button type="button" class="primary" data-client-action="build">${icon('code', 15)} Generate from Brief</button><button type="button" class="secondary" data-client-action="buildPrompt">Insert Project Prompt</button></div>` : '<p class="notice">Analyze a brief first to auto-fill questions, or pick a quick snippet below.</p>'}
+        <div class="snippet-bar" aria-label="Quick client message snippets">
+          <button type="button" class="filter-pill" data-snippet="kickoff">Scope kickoff</button>
+          <button type="button" class="filter-pill" data-snippet="budget">Budget & date</button>
+          <button type="button" class="filter-pill" data-snippet="revision">Revision check</button>
+          <button type="button" class="filter-pill" data-snippet="baseline">Approve baseline</button>
+        </div>
+        <label class="field">Message draft (editable)<textarea id="clientDraft" rows="7" maxlength="4000" placeholder="Generate a questionnaire from your brief, pick a snippet, or write your message here…">${esc(c.draft)}</textarea></label>
         <div class="row"><button class="secondary" data-client-action="copy">${icon('copy', 15)} Copy draft</button><button class="primary" data-client-action="open" ${!current || !c.draft.trim() ? 'disabled' : ''}>${current ? 'Open ' + channelTypes[type].name : 'Select recipient'} ${icon('up', 15)}</button></div>
         <p class="muted" id="channelNote">${channelNote(type)}</p>
       </section>
@@ -289,6 +295,22 @@ document.addEventListener('click', async (event) => {
   const el = event.target.closest('button');
   if (!el) return;
   const d = el.dataset;
+  if (d.snippet) {
+    const c = clientTools();
+    const proj = state.brief && typeof generateSmartBriefTitle === 'function' ? generateSmartBriefTitle(state.brief) : 'your project';
+    const recipientName = c.contacts.find((x) => x.id === c.contactId)?.name || 'there';
+    const snippets = {
+      kickoff: `Hi ${recipientName},\n\nThanks for sharing details on ${proj}. I reviewed the request and put together our confirmed scope plus a few open questions before we lock timeline and cost.\n\nCould you review and reply when convenient?`,
+      budget: `Hi ${recipientName},\n\nTo scope ${proj} accurately without assumptions, could you confirm:\n1. Target launch date / milestone\n2. Comfortable budget range\n3. Who will supply copy/media assets\n\nShort bullet replies are completely fine.`,
+      revision: `Hi ${recipientName},\n\nBefore starting ${proj}, let's confirm how many revision rounds you would like included so expectations stay clear for both of us.`,
+      baseline: `Hi ${recipientName},\n\nPlease confirm if the reviewed deliverables for ${proj} look complete. Once approved, we will lock this baseline and handle any later additions via a written Change Order.`,
+    };
+    c.draft = snippets[d.snippet] || '';
+    if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+    else render();
+    toast('Snippet loaded into composer.');
+    return;
+  }
   if (d.pluginSelect) {
     const c = clientTools();
     if (c.pluginDirty && !confirm('Discard unsaved edits on the current plugin template?')) return;

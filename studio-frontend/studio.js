@@ -78,10 +78,19 @@ function generateSmartBriefTitle(brief){
   return unique.length?unique.join(' ').slice(0,54):core;
 }
 const samples=[
-  {name:'E-commerce website',sub:'Online store · Website',icon:'globe',text:'We need a modern e-commerce website for our clothing brand. It should look premium, load quickly, and work well on mobile. Customers should be able to browse products and contact us. We want it launched soon. We will provide product photos and the logo.'},
-  {name:'Promotional video',sub:'Campaign · Video',icon:'layers',text:'Create an engaging promotional video for our new cafe. Make it cinematic and professional. We need a few versions for social media and want it urgently. We can share some phone footage and the cafe logo.'},
-  {name:'Mobile application',sub:'Product · Mobile',icon:'phone',text:'Build an app where students can discover nearby hostels, compare them, and contact hostel owners. It should be simple to use. We need an admin panel too. Payment can be considered later. We have some sample hostel data in a spreadsheet.'}
+  {name:'E-commerce website',sub:'Online store · Website',cat:'Websites',level:'Standard',tags:['Catalog','Mobile','Contact'],icon:'globe',text:'We need a modern e-commerce website for our clothing brand. It should look premium, load quickly, and work well on mobile. Customers should be able to browse products and contact us. We want it launched soon. We will provide product photos and the logo.'},
+  {name:'Promotional video',sub:'Campaign · Video',cat:'Video',level:'Fast track',tags:['Social cuts','Logo','Footage'],icon:'layers',text:'Create an engaging promotional video for our new cafe. Make it cinematic and professional. We need a few versions for social media and want it urgently. We can share some phone footage and the cafe logo.'},
+  {name:'Student hostel app',sub:'Product · Mobile',cat:'Mobile',level:'Complex',tags:['Discovery','Compare','Admin'],icon:'phone',text:'Build an app where students can discover nearby hostels, compare them, and contact hostel owners. It should be simple to use. We need an admin panel too. Payment can be considered later. We have some sample hostel data in a spreadsheet.'},
+  {name:'SaaS brand identity',sub:'Visual system · Design',cat:'Design',level:'Standard',tags:['Logo','Typography','Palette'],icon:'layers',text:'We are launching a B2B invoicing SaaS and need a clean, trustworthy visual identity. Include logo variations, color palette, typography guidelines, and social media banner templates. Launch is next quarter.'},
+  {name:'YouTube documentary edit',sub:'Long-form · Video',cat:'Video',level:'Standard',tags:['15 min cut','Captions','Thumbnail'],icon:'play',text:'Edit a 15-minute documentary video from 3 hours of raw interview and B-roll footage. Add subtle motion graphics, clean audio mixing, burned-in captions for shorts, and one thumbnail concept.'},
+  {name:'B2B analytics dashboard',sub:'Web app · SaaS',cat:'Websites',level:'Complex',tags:['Roles','CSV export','Charts'],icon:'grid',text:'Build an internal web dashboard where our sales team can view regional pipeline CSV imports, filter by quarter, assign lead owners, and export clean PDF summaries. Authentication is required.'},
+  {name:'Restaurant landing page',sub:'Hospitality · Website',cat:'Websites',level:'Lean MVP',tags:['Menu','Hours','Booking link'],icon:'globe',text:'Design a warm one-page website for our neighborhood bakery featuring our daily menu, opening hours, photo gallery, map directions, and a WhatsApp pre-order button.'},
+  {name:'AI support triage flow',sub:'Automation · AI',cat:'AI & Automation',level:'Standard',tags:['Routing','Draft replies','Privacy'],icon:'code',text:'Set up an automated support triage workflow that classifies incoming email tickets into billing, bug, or general questions and drafts replies for human agents to review before sending.'}
 ];
+let sampleCategoryFilter='All';
+let savedSearchQuery='';
+let savedTypeFilter='all';
+let savedSortOrder='newest';
 const reviewNavItems=[
   ['overview','Brief overview','grid'],
   ['evidence','Evidence','scan'],
@@ -93,7 +102,7 @@ const groups=[
   ['Workspace',[['new','New brief','plus'],['saved','My briefs','folder'],['samples','Sample gallery','layers'],['dashboard','Dashboard','grid']]],
   ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file']]],
   ['Delivery',[['tasks','Task plan','list'],['dod','Definition of Done','check'],['changes','Change orders','compare'],['blueprint','IDE Blueprint','code'],['exports','Export center','download']]],
-  ['General',[['activity','Activity','activity'],['settings','Settings','settings'],['permissions','Permissions','shield'],['policies','Policies & terms','file'],['help','Documentation','help']]]
+  ['General',[['settings','Settings','settings'],['permissions','Permissions','shield'],['policies','Policies & terms','file'],['help','Help & guide','help']]]
 ];
 const pages=Object.fromEntries([...groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])),...reviewNavItems.map(([id,name])=>[id,name])]);
 pages.studio='Brief studio';
@@ -102,10 +111,10 @@ pages.cms='Owner Vault';
 pages.share='Shared brief';
 let evidenceFilter='all';
 Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
-const legacyComposerPages=new Set(['playground','images','video','audio','teacher']);
-function resolvePage(page){return legacyComposerPages.has(page)?'new':pages[page]?page:'new';}
+const legacyComposerPages=new Set(['playground','images','video','audio','teacher','activity']);
+function resolvePage(page){if(page==='activity')return 'dashboard';return legacyComposerPages.has(page)?'new':pages[page]?page:'new';}
 const studioComposerPages=new Set(['new']);
-const independent=new Set([...studioComposerPages,'samples','saved','activity','settings','permissions','cms','help','dashboard','plugins']);
+const independent=new Set([...studioComposerPages,'samples','saved','settings','permissions','cms','help','dashboard','plugins']);
 const storageKey='briefread.studio.projects.v1';
 function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
 function writeLocal(key,value){localStorage.setItem(key,JSON.stringify(value));}
@@ -168,7 +177,6 @@ function go(page,opts={}){
   state.page=page;
   syncDocumentTitle(page);
   closeMenu();
-  if($('commandDialog')?.open)$('commandDialog').close();
   render();
   window.scrollTo(0,0);
   $('content')?.scrollTo(0,0);
@@ -401,15 +409,19 @@ function view(){
     const greeting=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
     const dateLabel=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
     const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-    const hist=(window.briefreadPersistence?window.briefreadPersistence.loadLocalHistory():state.events).slice(0,6);
     const activeCount=state.saved.length+(b&&!state.saved.some(s=>s.brief?.request_id===b.request_id)?1:0);
     const draftCount=state.saved.filter(s=>s.brief?.provider_metadata?.provider==='local').length+(b?.provider_metadata?.provider==='local'?1:0);
     const pendingDec=b?active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).length:0;
-    const approvedReq=b?active(b.confirmed_items).filter(x=>x.human_approved).length:0;
+    const confItems=b?active(b.confirmed_items):[];
+    const approvedReq=confItems.filter(x=>x.human_approved).length;
+    const openQs=b?active(b.client_questions).length:0;
+    const progressPct=confItems.length?Math.round((approvedReq/confItems.length)*100):0;
+    const typeCounts={};
+    state.saved.forEach(s=>{const t=title(s.brief?.decision_gate?.project_type||'other');typeCounts[t]=(typeCounts[t]||0)+1;});
     const recentRows=state.saved.slice(0,6).map((s,i)=>{
       const pType=title(s.brief?.decision_gate?.project_type||'project');
       const status=s.brief?.provider_metadata?.provider==='local'?'Draft':'Reviewed';
-      return `<tr><td><strong>${esc(s.title)}</strong></td><td>${esc(pType)}</td><td>${tag(status,status==='Draft')}</td><td class="muted">${esc(new Date(s.savedAt).toLocaleDateString())}</td><td style="text-align:right"><button type="button" class="secondary sp-sm-btn" data-open="${i}">Open</button></td></tr>`;
+      return `<tr><td><strong>${esc(s.title)}</strong></td><td>${esc(pType)}</td><td>${tag(status,status==='Draft')}</td><td class="muted">${esc(new Date(s.savedAt).toLocaleDateString())}</td><td style="text-align:right"><div class="row" style="justify-content:flex-end;gap:6px"><button type="button" class="secondary sp-sm-btn" data-open="${i}">Open</button><button type="button" class="secondary sp-sm-btn" data-dup="${i}">Copy</button></div></td></tr>`;
     }).join('');
     return `<div class="dash-greet">
         <div>
@@ -419,7 +431,7 @@ function view(){
         </div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button type="button" class="primary" data-nav="new">${icon('plus',15)} New brief</button>
-          ${b?'<button type="button" class="secondary" data-nav="overview">Continue active brief</button>':'<button type="button" class="secondary" data-nav="samples">Explore samples</button>'}
+          ${b?'<button type="button" class="secondary" data-nav="overview">Continue active brief</button>':'<button type="button" class="secondary" data-nav="samples">Sample gallery</button>'}
           <button type="button" class="secondary" data-nav="freelance">Freelance studio</button>
         </div>
       </div>
@@ -431,33 +443,82 @@ function view(){
       </div>
       <div class="dash-grid">
         <section class="card panel stack" style="padding:18px">
-          <div class="row" style="justify-content:space-between"><div><h2>Recent projects</h2><p class="muted" style="margin:0">Real briefs saved in this workspace.</p></div><button type="button" class="secondary sp-sm-btn" data-nav="saved">View all</button></div>
+          <div class="row" style="justify-content:space-between"><div><h2>Recent projects</h2><p class="muted" style="margin:0">Real briefs saved in this browser workspace.</p></div><button type="button" class="secondary sp-sm-btn" data-nav="saved">Manage all</button></div>
           ${recentRows
             ? `<div style="overflow-x:auto"><table class="dash-table"><thead><tr><th>Project</th><th>Type</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${recentRows}</tbody></table></div>`
-            : `<div class="empty" style="padding:36px 20px;text-align:center"><h3 style="font-family:var(--br-font-display);font-weight:400;margin:0 0 6px">No briefs saved yet</h3><p class="muted" style="margin:0 0 14px">Start a new brief or load a sample template to populate your project ledger.</p><div class="row" style="justify-content:center;gap:8px"><button type="button" class="primary" data-nav="new">Start first brief</button><button type="button" class="secondary" data-nav="samples">Load sample</button></div></div>`}
+            : `<div class="empty" style="padding:34px 20px;text-align:center"><h3 style="font-family:var(--br-font-display);font-weight:400;margin:0 0 6px">Your project ledger is ready</h3><p class="muted" style="margin:0 0 14px">Start from a client message or load one of 8 sample templates.</p><div class="row" style="justify-content:center;gap:8px"><button type="button" class="primary" data-nav="new">Start first brief</button><button type="button" class="secondary" data-nav="samples">Browse gallery</button></div></div>`}
         </section>
         <aside class="card panel stack" style="padding:18px">
-          <div class="row" style="justify-content:space-between"><h2>Recent activity</h2><button type="button" class="secondary sp-sm-btn" data-nav="activity">History</button></div>
-          <div class="dash-timeline">
-            ${hist.length ? hist.map(e=>`<div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><div>${esc(e.message)}</div><small class="muted">${esc(e.time||'')}</small></div></div>`).join('') : '<p class="muted" style="margin:12px 0">Your edits, approvals, and exports will appear here chronologically.</p>'}
-          </div>
-          ${isOwner?'<button type="button" class="secondary" style="margin-top:8px" data-nav="cms">Open Owner Vault</button>':''}
+          <h2>Workspace snapshot</h2>
+          ${b ? `<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between"><strong style="font-size:13px">${esc(generateSmartBriefTitle(b))}</strong><small class="muted">${progressPct}% approved</small></div><div class="dash-progress"><i style="width:${progressPct}%"></i></div><small class="muted">${openQs} open client question(s) ready in Client plugins.</small><div class="row" style="gap:6px;margin-top:4px"><button type="button" class="secondary sp-sm-btn" data-nav="evidence">Review evidence</button><button type="button" class="secondary sp-sm-btn" data-nav="plugins">Message client</button></div></div>` : '<p class="muted" style="margin:0">No brief active right now. Start a brief to track approvals and open questions.</p>'}
+          ${Object.keys(typeCounts).length ? `<div class="stack" style="gap:6px;padding-top:10px;border-top:1px solid var(--br-border)"><strong style="font-size:12px;color:var(--br-brass);text-transform:uppercase;letter-spacing:.08em">By Discipline</strong>${Object.entries(typeCounts).map(([k,v])=>`<div class="row" style="justify-content:space-between;font-size:13px"><span>${esc(k)}</span><strong>${v}</strong></div>`).join('')}</div>` : ''}
+          <div class="stack" style="gap:6px;padding-top:10px;border-top:1px solid var(--br-border)"><strong style="font-size:12px;color:var(--br-brass);text-transform:uppercase;letter-spacing:.08em">Quick templates</strong>${samples.slice(0,3).map((s,i)=>`<button type="button" class="secondary sp-sm-btn" style="justify-content:space-between" data-sample="${i}"><span>${esc(s.name)}</span><small class="muted">${esc(s.cat)}</small></button>`).join('')}</div>
+          ${isOwner?'<button type="button" class="secondary" style="margin-top:6px" data-nav="cms">Open Owner Vault</button>':''}
         </aside>
       </div>`;
   }
-  if(state.page==='samples')return heading('Sample gallery','Load a ready-made client request template to explore the workflow.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel stack"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div><button class="primary" data-sample="${i}">Use template ${icon('arrow',15)}</button></div><blockquote class="quote" style="margin:0">${esc(s.text)}</blockquote></article>`).join('')}</div>`;
+  if(state.page==='samples'){
+    const cats=['All',...new Set(samples.map(s=>s.cat))];
+    const filtered=samples.map((s,i)=>({s,i})).filter(({s})=>sampleCategoryFilter==='All'||s.cat===sampleCategoryFilter);
+    return heading('Sample gallery','Explore 8 real-world project templates across websites, video, mobile, design, and AI automation.')+`
+      <div class="sample-filter-row" role="group" aria-label="Filter templates by discipline">
+        ${cats.map(c=>`<button type="button" class="filter-pill ${sampleCategoryFilter===c?'active':''}" data-sample-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+      </div>
+      <div class="sample-grid">
+        ${filtered.map(({s,i})=>`<article class="sample-card">
+          <div class="sample-card-meta"><span>${esc(s.cat)}</span><span>${esc(s.level||'Standard')}</span></div>
+          <h3>${esc(s.name)}</h3>
+          <blockquote class="sample-excerpt">${esc(s.text)}</blockquote>
+          <div class="sample-tags">${(s.tags||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
+          <div class="row" style="gap:8px;margin-top:4px">
+            <button type="button" class="primary grow" data-sample="${i}">Use template ${icon('arrow',14)}</button>
+            <button type="button" class="secondary" data-sample-studio="${i}">Preview</button>
+          </div>
+        </article>`).join('')}
+      </div>`;
+  }
   if(state.page==='saved'){
     const bp=window.briefreadPersistence;
     if(bp && bp.cloudStatus==='unknown'){void bp.probeAndSyncCloud().then(()=>{if(state.page==='saved')render();});}
     const cloudList=bp?.cloudBriefs||[];
     const resumeBtn=state.brief?'<button type="button" class="primary" data-nav="overview">Resume active brief</button>':'';
+    const filteredLocal=state.saved
+      .map((s,i)=>({s,i}))
+      .filter(({s})=>{
+        const q=savedSearchQuery.trim().toLowerCase();
+        const type=String(s.brief?.decision_gate?.project_type||'other');
+        return (!q||s.title.toLowerCase().includes(q)||type.includes(q)) && (savedTypeFilter==='all'||type===savedTypeFilter);
+      })
+      .sort((a,bItem)=>{
+        if(savedSortOrder==='oldest')return new Date(a.s.savedAt)-new Date(bItem.s.savedAt);
+        if(savedSortOrder==='title')return a.s.title.localeCompare(bItem.s.title);
+        return new Date(bItem.s.savedAt)-new Date(a.s.savedAt);
+      });
+    const localCards=filteredLocal.length?`<div class="stack">${filteredLocal.map(({s,i})=>{
+      const reqCount=active(s.brief?.confirmed_items).length;
+      const pType=title(s.brief?.decision_gate?.project_type||'other');
+      const isDraft=s.brief?.provider_metadata?.provider==='local';
+      return `<article class="card panel row" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <div class="grow">
+          <div class="row" style="gap:8px;margin-bottom:3px"><h2 style="margin:0;font-size:16px">${esc(s.title)}</h2>${tag(isDraft?'Draft':'Reviewed',isDraft)}<span class="tag">${esc(pType)}</span></div>
+          <p class="muted" style="margin:0;font-size:12.5px">${reqCount} requirement(s) · Updated ${esc(new Date(s.savedAt).toLocaleString())}</p>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="primary sp-sm-btn" data-open="${i}">Open</button>
+          <button type="button" class="secondary sp-sm-btn" data-rename-saved="${i}">Rename</button>
+          <button type="button" class="secondary sp-sm-btn" data-dup="${i}">Duplicate</button>
+          <button type="button" class="secondary sp-sm-btn" data-export-saved="${i}">JSON</button>
+          <button type="button" class="secondary sp-sm-btn" data-delete="${i}" aria-label="Delete saved project">Delete</button>
+        </div>
+      </article>`;
+    }).join('')}</div>`:`<div class="card panel empty">${state.saved.length?'No saved briefs match your current filter.':'No saved briefs yet. Analyzed briefs appear here automatically.'}</div>`;
     const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Synced briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
-    const localCards=state.saved.length?`<div class="stack">${state.saved.map((s,i)=>`<article class="card panel row"><div class="grow"><h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.savedAt).toLocaleString())}</p></div><button class="secondary" data-open="${i}">Open</button><button class="icon-btn" data-delete="${i}" aria-label="Delete saved project">${icon('close',16)}</button></article>`).join('')}</div>`:'<div class="card panel empty">No saved briefs yet. Analyzed briefs appear here automatically.</div>';
-    return heading('My briefs','Open, resume, or organize your saved project briefs.',`<div class="row">${resumeBtn}${state.saved.length||cloudList.length?tag(bp?.cloudStatus==='connected'?'Synced':'Saved locally',false):''}</div>`)+cloudCards+localCards;
-  }
-  if(state.page==='activity'){
-    const hist=window.briefreadPersistence?window.briefreadPersistence.loadLocalHistory():state.events;
-    return heading('Activity','Recent briefs, edits, approvals, and exports.',btn('Clear','clearHistory','close'))+(hist.length?`<div class="card panel stack">${hist.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card panel empty">No activity yet.</div>');
+    return heading('My briefs','Open, rename, duplicate, filter, or export your saved project briefs.',`<div class="row">${resumeBtn}<button type="button" class="secondary" data-nav="new">${icon('plus',15)} New brief</button></div>`)+
+      `<div class="saved-toolbar">
+        <input type="text" id="savedFilterInput" value="${esc(savedSearchQuery)}" placeholder="Filter saved briefs by title…" aria-label="Filter saved briefs">
+        <select id="savedTypeSelect" aria-label="Filter by project type"><option value="all" ${savedTypeFilter==='all'?'selected':''}>All types</option><option value="website" ${savedTypeFilter==='website'?'selected':''}>Websites</option><option value="video_production" ${savedTypeFilter==='video_production'?'selected':''}>Video</option><option value="mobile_app" ${savedTypeFilter==='mobile_app'?'selected':''}>Mobile apps</option><option value="branding_design" ${savedTypeFilter==='branding_design'?'selected':''}>Design</option></select>
+        <select id="savedSortSelect" aria-label="Sort saved briefs"><option value="newest" ${savedSortOrder==='newest'?'selected':''}>Newest first</option><option value="oldest" ${savedSortOrder==='oldest'?'selected':''}>Oldest first</option><option value="title" ${savedSortOrder==='title'?'selected':''}>Title A–Z</option></select>
+      </div>`+cloudCards+localCards;
   }
   if(state.page==='settings'){
     const tab=window.__brSettingsTab||'appearance';
@@ -465,7 +526,8 @@ function view(){
     const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
     const prefs=typeof localSetup==='function'?localSetup():{reduceMotion:false,destination:'dashboard',workspaceName:'My Studio'};
     const statusOk=!state.health||state.health.status==='ok';
-    const navItems=[['appearance','Appearance'],['profile','Profile'],['workspace','Workspace'],['ai','AI & Services'],['privacy','Privacy'],['security','Security'],['team','Team & Permissions']];
+    const navItems=[['appearance','Appearance'],['profile','Profile'],['workspace','Workspace'],['ai','AI Services'],['privacy','Privacy'],['security','Security'],['terms','Terms & Conditions'],['team','Permissions']];
+    const consent=window.briefreadConsent?.get?.();
     let panel='';
     if(tab==='appearance'){
       panel=`<section class="card panel stack"><h2>Appearance & Themes</h2><p class="muted">Switch between four complete design themes without losing your current work.</p>${window.briefreadTheme?window.briefreadTheme.renderSwatches():''}<div class="settings-row"><div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard refined transitions'}</small></div><button type="button" class="secondary" data-setup-action="account">Edit motion</button></div></section>`;
@@ -479,12 +541,35 @@ function view(){
       panel=`<section class="card panel stack"><h2>Privacy</h2><div class="settings-row"><div><strong>Policies & terms</strong><small>Data handling, acceptable use, and AI guidelines</small></div><button type="button" class="secondary" data-nav="policies">View documents</button></div><div class="settings-row"><div><strong>Transient drafts</strong><small>Raw client requests remain in browser memory unless saved or exported explicitly.</small></div>${tag('Active',false)}</div></section>`;
     }else if(tab==='security'){
       panel=`<section class="card panel stack"><h2>Security</h2><div class="settings-row"><div><strong>Server-only API keys</strong><small>Zero provider credentials ship to the browser or exported ZIP packs.</small></div>${tag('Enforced',false)}</div>${isOwner?'<div class="settings-row"><div><strong>Owner Vault</strong><small>Manage encrypted rotation key pools separately from user settings.</small></div><button type="button" class="primary" data-nav="cms">Open Vault</button></div>':''}</section>`;
+    }else if(tab==='terms'){
+      panel=`<section class="card panel stack"><h2>Terms & Conditions</h2><div class="settings-row"><div><strong>Consent status</strong><small>${consent?`Accepted on ${esc(new Date(consent.acceptedAt).toLocaleString())} (v${esc(consent.version)})`:'Not yet accepted on this browser'}</small></div>${tag(consent?'Accepted':'Pending',!consent)}</div><div class="settings-row"><div><strong>Full legal documents</strong><small>Terms of use, Privacy Policy, Data Storage, AI Output Policy, and Acceptable Use</small></div><button type="button" class="secondary" data-nav="policies">Read Policies</button></div>${consent?'<div class="settings-row"><div><strong>Withdraw acceptance</strong><small>Require re-checking Terms & Privacy on next sign-in</small></div><button type="button" class="secondary" data-action="revokeConsent">Withdraw</button></div>':''}</section>`;
     }else{
-      panel=`<section class="card panel stack"><h2>Team & Assistant Permissions</h2><div class="settings-row"><div><strong>Assistant permissions</strong><small>Control edits, approvals, and imported client inbox access</small></div><button type="button" class="secondary" data-nav="permissions">Manage permissions</button></div></section>`;
+      panel=`<section class="card panel stack"><h2>Permissions & Consent</h2><div class="settings-row"><div><strong>Assistant permissions</strong><small>Control edits, approvals, research, retention, and imported client inbox access</small></div><button type="button" class="secondary" data-nav="permissions">Manage permissions</button></div></section>`;
     }
-    return heading('Settings','Organize your appearance, profile, workspace, and privacy.')+`<div class="settings-shell"><nav class="settings-nav" aria-label="Settings sections">${navItems.map(([id,lbl])=>`<button type="button" class="${tab===id?'active':''}" data-settings-tab="${id}">${lbl}</button>`).join('')}</nav><div>${panel}</div></div>`;
+    return heading('Settings','Organize your appearance, profile, workspace, AI services, privacy, security, and terms.')+`<div class="settings-shell"><nav class="settings-nav" aria-label="Settings sections">${navItems.map(([id,lbl])=>`<button type="button" class="${tab===id?'active':''}" data-settings-tab="${id}">${lbl}</button>`).join('')}</nav><div>${panel}</div></div>`;
   }
-  if(state.page==='help')return heading('Help','How to turn a client message into a clear, reviewed brief.')+`<div class="stack">${[['1. Capture','Paste a client request, attach files, or dictate by voice from New brief.'],['2. Review','Check verbatim source quotes, resolve open decisions, and flag unclear wording.'],['3. Clarify','Send concise follow-up questions through Client plugins and review client replies before applying.'],['4. Deliver','Compare Option A vs Option B, check acceptance criteria, copy your prompt, or download the handoff ZIP.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
+  if(state.page==='help')return heading('Help & Guide','Practical walkthroughs for turning client messages into clear, verified project briefs.')+`
+    <div class="view-stack">
+      <div class="card panel stack">
+        <h2>Quick-Start Workflow (4 Steps)</h2>
+        <div class="help-grid">
+          <div class="help-card"><span class="tag">Step 1</span><h3>Paste or upload a request</h3><p>Open <strong>New brief</strong> or pick one of 8 templates from the <strong>Sample gallery</strong>. Attach PDF, DOCX, TXT, images, or audio if needed.</p></div>
+          <div class="help-card"><span class="tag">Step 2</span><h3>Verify verbatim evidence</h3><p>Every confirmed item displays its exact source quote. Approve valid items and edit anything overly broad before planning.</p></div>
+          <div class="help-card"><span class="tag">Step 3</span><h3>Clarify open decisions</h3><p>Missing budgets, dates, and revision caps stay marked <em>To be confirmed</em>. Prepare drafts in <strong>Client plugins</strong> — nothing sends automatically.</p></div>
+          <div class="help-card"><span class="tag">Step 4</span><h3>Export unified handoff</h3><p>Preview, edit, sync changes, copy Prompt / Questionnaire / AI README, or download the 24-file nested ZIP manifest.</p></div>
+        </div>
+      </div>
+      <div class="card panel stack">
+        <h2>Feature Guides</h2>
+        <div class="help-grid">
+          <div class="help-card"><h3>Decision Gate & Change Orders</h3><p>Flag vague wording early and compare follow-up client requests against your locked baseline with 3-tone draft pushback scripts.</p></div>
+          <div class="help-card"><h3>Freelance Studio</h3><p>Switch across Website, Video, Software, Design, or Custom workflows with tailored prompt specs, proposals, and delivery note checks.</p></div>
+          <div class="help-card"><h3>Appearance & Themes</h3><p>Toggle instantaneously between <strong>Atelier</strong>, <strong>Obsidian</strong>, <strong>Midnight</strong>, and <strong>Forest</strong> from the top bar or Settings → Appearance.</p></div>
+          <div class="help-card"><h3>Honest Limits</h3><p>Quote matching proves a phrase exists verbatim — not full semantic entailment. Always review outputs with your client before signing.</p></div>
+        </div>
+      </div>
+      <div class="card panel row" style="justify-content:space-between;flex-wrap:wrap;gap:12px"><div><h3 style="margin:0">Need legal or privacy details?</h3><p class="muted" style="margin:2px 0 0">Review Terms & Conditions, Privacy Policy, and AI Output Policy anytime.</p></div><div class="row"><button type="button" class="secondary" data-nav="policies">Open Policies</button><button type="button" class="primary" data-nav="new">Start New Brief</button></div></div>
+    </div>`;
   if(!b)return heading(esc(pages[state.page]),'Open or analyze a brief to unlock this review page.')+'<div class="card panel stack"><h2>No active brief</h2><p class="muted">Paste a client message in New brief, load a sample template, or open a saved project.</p><div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div></div>';
   const banner=b.provider_metadata?.provider==='local'?'<div class="notice error" style="margin-bottom:16px"><strong>Offline fallback draft</strong> · Live backend could not be reached. '+esc((b.validation_warnings||[]).join(' '))+'</div>':'';
   return briefSubnav(b)+banner+briefView(b);
@@ -653,22 +738,29 @@ async function serviceAction(action){
   }
 }
 function saveProjects(){try{writeLocal(storageKey,state.saved);return true;}catch{toast('Browser storage is unavailable or full.');return false;}}
-function openCommand(){
-  closeMenu();const dialog=$('commandDialog');$('commandInput').value='';commandResults();
-  if(!dialog.open)dialog.showModal();$('commandInput').focus();
-}
-function commandResults(){
-  const q=$('commandInput').value.toLowerCase();
-  const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-  const themeItems=(window.briefreadTheme?.list||[]).filter(t=>`theme ${t.name}`.toLowerCase().includes(q)).map(t=>`<button class="command-result" data-theme-pick="${t.id}">${icon('layers',17)} Theme: ${t.name}<small>Appearance</small></button>`).join('');
-  const pool=[...groups,['Active brief',reviewNavItems],...(isOwner?[['Owner',[['cms','Owner Vault','shield']]]]:[])];
-  const pageItems=pool.flatMap(([group,items])=>items.filter(([,name])=>name.toLowerCase().includes(q)).map(([id,name,ic])=>`<button class="command-result" data-nav="${id}">${icon(ic,17)} ${name}<small>${group}</small></button>`)).join('');
-  $('commandResults').innerHTML=(pageItems+themeItems)||'<div class="empty">No matching pages or commands.</div>';
-}
+function openCommand(){}
+function commandResults(){}
 document.addEventListener('click',async event=>{
   const el=event.target.closest('button');if(!el)return;
   const d=el.dataset;
   if(d.settingsTab){window.__brSettingsTab=d.settingsTab;render();return;}
+  if(d.sampleCat){sampleCategoryFilter=d.sampleCat;render();return;}
+  if(d.sampleStudio!==undefined){state.text=samples[+d.sampleStudio].text;state.files=[];if(typeof submitBriefToStudio==='function')submitBriefToStudio();return;}
+  if(d.dup!==undefined){
+    const src=state.saved[+d.dup];
+    if(src){const copyEntry={...structuredClone(src),title:src.title+' (Copy)',savedAt:new Date().toISOString()};state.saved=[copyEntry,...state.saved].slice(0,60);saveProjects();render();toast('Brief duplicated.');}
+    return;
+  }
+  if(d.renameSaved!==undefined){
+    const src=state.saved[+d.renameSaved];
+    if(src){const next=prompt('Rename saved brief:',src.title);if(next&&next.trim()){src.title=next.trim().slice(0,80);saveProjects();render();toast('Brief renamed.');}}
+    return;
+  }
+  if(d.exportSaved!==undefined){
+    const src=state.saved[+d.exportSaved];
+    if(src){download('briefread-'+src.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,30)+'.json',JSON.stringify(src.brief,null,2),'application/json');toast('JSON exported.');}
+    return;
+  }
   if(d.evFilter){evidenceFilter=d.evFilter;render();return;}
   if(d.researchChip){const inp=$('researchQueryInput');if(inp){inp.value=d.researchChip;$('researchForm')?.requestSubmit();}return;}
   if(d.nav){go(d.nav);return;}
@@ -706,7 +798,18 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'clearHistory':{
-        if(confirm('Clear saved browser activity history?')){window.briefreadPersistence?.clearLocalHistory?.();state.events=[];render();toast('History cleared.');}
+        if(confirm('Clear saved browser history?')){window.briefreadPersistence?.clearLocalHistory?.();state.events=[];render();toast('History cleared.');}
+        break;
+      }
+      case 'revokeConsent':{
+        if(confirm('Withdraw Terms & Privacy acceptance on this browser?')){window.briefreadConsent?.revoke?.();render();toast('Consent withdrawn.');}
+        break;
+      }
+      case 'clearAllLocalData':{
+        if(confirm('Delete ALL saved briefs, contacts, templates, and preferences from this browser?')){
+          try{Object.keys(localStorage).filter(k=>k.startsWith('briefread.')).forEach(k=>localStorage.removeItem(k));}catch{}
+          state.saved=[];state.brief=null;state.events=[];render();toast('Local browser data cleared.');
+        }
         break;
       }
       case 'save':{const smartName=generateSmartBriefTitle(state.brief);const name=prompt('Project name',smartName);if(name===null)return;
@@ -726,12 +829,15 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('input',event=>{
   const el=event.target;
+  if(el.id==='savedFilterInput'){savedSearchQuery=el.value;render();setTimeout(()=>{const n=$('savedFilterInput');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},0);return;}
   if(el.id==='evidenceSearch'){const q=el.value.toLowerCase();document.querySelectorAll('.evidence-entry').forEach(card=>card.hidden=!card.dataset.search.includes(q));}
-  if(el.id==='commandInput')commandResults();
   if(el.dataset.decision){const item=state.brief.missing_decisions.find(x=>x.id===el.dataset.decision);if(item){item.resolved_value=el.value;item.human_edited=true;}}
 });
 document.addEventListener('change',event=>{
-  const el=event.target;if(el.dataset.dod){const item=state.brief.definition_of_done.find(x=>x.id===el.dataset.dod);if(item)item.checked=el.checked;}
+  const el=event.target;
+  if(el.id==='savedTypeSelect'){savedTypeFilter=el.value;render();return;}
+  if(el.id==='savedSortSelect'){savedSortOrder=el.value;render();return;}
+  if(el.dataset.dod){const item=state.brief.definition_of_done.find(x=>x.id===el.dataset.dod);if(item)item.checked=el.checked;}
 });
 document.addEventListener('submit',async event=>{
   const form=event.target;
@@ -755,9 +861,7 @@ document.addEventListener('submit',async event=>{
 });
 $('menuToggle').onclick=()=>{navCollapsed=false;document.querySelector('.app').classList.remove('nav-collapsed');renderNav();$('sidebar').classList.add('open');$('scrim').hidden=false;$('scrim').classList.add('open');$('menuToggle').setAttribute('aria-expanded','true');};
 $('scrim').onclick=closeMenu;
-$('closeCommand').onclick=()=>$('commandDialog').close();
 document.addEventListener('keydown',event=>{
-  if((event.ctrlKey||event.metaKey)&&(event.key.toLowerCase()==='k'||event.key==='/')){event.preventDefault();openCommand();}
   if(event.key==='Escape')closeMenu();
 });
 window.addEventListener('popstate',()=>{
@@ -766,7 +870,7 @@ window.addEventListener('popstate',()=>{
   state.page=resolved;
   syncDocumentTitle(resolved);
   if(legacyComposerPages.has(raw))history.replaceState({page:'new'},'', '#new');
-  closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
+  closeMenu();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
 });
 const initialPage=location.hash.slice(1);
 state.page=parseHashRoute(initialPage);

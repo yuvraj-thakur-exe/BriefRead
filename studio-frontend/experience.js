@@ -271,18 +271,36 @@ function landingScreen(){
       </section>
 
       <section class="landing-band-alt br-reveal" id="landingWorkflow" style="padding:68px 24px">
-        <div class="ed-split">
-          <div>
-            <span class="ed-kicker">01 · Evidence-Based Scoping</span>
-            <h2 class="ed-h2">Every confirmed claim traces to the client’s exact words.</h2>
-            <p class="ed-p">Unstated deadlines, budgets, revisions, and integrations stay visibly open until confirmed. Substring quote validation catches invented requirements before you quote or write code.</p>
-            <div class="landing-hero-points" style="margin-top:16px"><span>${icon('scan',14)} Quote-linked requirements</span><span>${icon('shield',14)} Prompt-injection guarded</span></div>
+        <div style="max-width:1120px;margin:0 auto">
+          <div style="text-align:center;max-width:680px;margin:0 auto">
+            <span class="ed-kicker">01 · Watch BriefRead In Action</span>
+            <h2 class="ed-h2">From raw client message to verified handoff in seconds.</h2>
+            <p class="ed-p">Watch the product tour video or follow the animated 4-stage pipeline on the right.</p>
           </div>
-          <div class="card panel stack" style="padding:20px;border-radius:14px">
-            <small class="ed-kicker" style="margin:0">Client source excerpt</small>
-            <blockquote class="quote" style="margin:6px 0">“We need a modern website for our clothing brand. Customers should browse products and contact us. Launch soon.”</blockquote>
-            <div class="row" style="justify-content:space-between"><span class="tag">E2 · Verified</span><small class="muted">Product browsing</small></div>
-            <div class="row" style="justify-content:space-between"><span class="tag warn">M1 · To be confirmed</span><small class="muted">Launch date (“soon”)</small></div>
+          <div class="live-demo-stage">
+            <div class="live-video-frame">
+              <div class="live-video-tabs" role="tablist" aria-label="Choose tour video">
+                <button type="button" class="active" data-demo-vid="0">Overview tour</button>
+                <button type="button" data-demo-vid="1">Workflow tour</button>
+              </div>
+              <video id="landingHeroVideo" controls autoplay muted loop playsinline preload="metadata" poster="media/briefread-overview.png" aria-label="BriefRead Studio product walkthrough video">
+                <source src="media/briefread-overview.mp4" type="video/mp4">
+                <track kind="captions" src="media/briefread-overview.vtt" srclang="en" label="English">
+              </video>
+            </div>
+            <div class="live-sim-card" aria-label="Animated workflow walkthrough">
+              <div class="row" style="justify-content:space-between">
+                <strong style="font-size:13.5px">Live Workflow Walkthrough</strong>
+                <span class="tag">Animated demo</span>
+              </div>
+              <div class="sim-steps" id="simSteps">
+                <div class="sim-step active" data-sim="0"><span class="sim-num">1</span><div><strong>Client Request Received</strong><small>“Modern clothing store, browse products, contact us, launch soon.”</small></div></div>
+                <div class="sim-step" data-sim="1"><span class="sim-num">2</span><div><strong>Verbatim Quotes Verified</strong><small>5 confirmed items matched word-for-word against source text.</small></div></div>
+                <div class="sim-step" data-sim="2"><span class="sim-num">3</span><div><strong>Decision Gate Flags Gaps</strong><small>Budget, checkout, and launch date stay marked To be confirmed.</small></div></div>
+                <div class="sim-step" data-sim="3"><span class="sim-num">4</span><div><strong>24-File Handoff Ready</strong><small>Prompt, all-question Questionnaire, AI README, and nested ZIP.</small></div></div>
+              </div>
+              <button type="button" class="secondary" style="align-self:flex-start" data-setup-action="signin-page">Try with your own brief ${icon('arrow',14)}</button>
+            </div>
           </div>
         </div>
       </section>
@@ -381,6 +399,16 @@ function startLandingMotion(){
   root.addEventListener('scroll',landingScrollHandler,{passive:true});
   landingScrollHandler();
   window.briefreadTheme?.initReveals?.(root);
+  if(window.__brSimTimer)clearInterval(window.__brSimTimer);
+  if(!reduce){
+    let simIdx=0;
+    window.__brSimTimer=setInterval(()=>{
+      const steps=document.querySelectorAll('#simSteps .sim-step');
+      if(!steps.length)return;
+      simIdx=(simIdx+1)%steps.length;
+      steps.forEach((el,i)=>el.classList.toggle('active',i===simIdx));
+    },2600);
+  }
   if(reduce||!('IntersectionObserver' in window))return;
   const targets=page.querySelectorAll('.landing-section-title,.landing-tree,.landing-feature,.landing-benefit,.landing-use-panel,.tour-panel,.landing-footer');
   landingObserver=new IntersectionObserver(entries=>{
@@ -910,6 +938,20 @@ document.addEventListener('click',async e=>{
     if(target){
       target.feedback=target.feedback===fbBtn.dataset.msgFeedback?null:fbBtn.dataset.msgFeedback;
       paintStudioMessages();
+    }
+    return;
+  }
+  const demoVidBtn=e.target.closest('[data-demo-vid]');
+  if(demoVidBtn){
+    const idx=Number(demoVidBtn.dataset.demoVid);
+    const tour=landingTours[idx];
+    const vid=$('landingHeroVideo');
+    if(tour&&vid){
+      document.querySelectorAll('[data-demo-vid]').forEach(b=>b.classList.toggle('active',Number(b.dataset.demoVid)===idx));
+      vid.poster='media/'+tour.file+'.png';
+      vid.innerHTML=`<source src="media/${tour.file}.mp4" type="video/mp4"><track kind="captions" src="media/${tour.file}.vtt" srclang="en" label="English">`;
+      vid.load();
+      vid.play().catch(()=>{});
     }
     return;
   }

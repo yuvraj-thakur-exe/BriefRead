@@ -1,0 +1,191 @@
+/* Home composer and navigation */
+.app .ws-nav-section {padding:0;border:0;margin:0 0 9px}
+.app .ws-nav-section>summary {
+  display:flex;align-items:center;justify-content:space-between;
+  list-style:none;cursor:pointer;padding:9px 10px;
+  font-size:11px;font-weight:650;letter-spacing:.06em;
+}
+.app .ws-nav-section>summary::-webkit-details-marker {display:none}
+.app .ws-nav-section>summary::after {
+  content:"";width:6px;height:6px;border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;transform:rotate(-45deg);
+}
+.app .ws-nav-section[open]>summary::after {transform:rotate(45deg)}
+.app.workspace-home .content {padding:0 clamp(16px,4vw,64px) 48px !important}
+.app.workspace-home .studio-home {
+  max-width:1120px !important;gap:clamp(42px,9vh,110px) !important;
+}
+.app.workspace-home .studio-center {
+  width:min(100%,820px);margin:0 auto;text-align:center !important;
+  padding-top:clamp(54px,13vh,145px) !important;align-items:center !important;
+}
+.app.workspace-home .workspace-kicker {
+  justify-content:center !important;margin:0 0 20px !important;
+}
+.app .home-brand-mark {width:26px;height:42px;object-fit:contain}
+.app .emblem-button {border:0;background:transparent;padding:4px;display:grid;place-items:center}
+html:is([data-theme="obsidian"],[data-theme="midnight"]) .app .home-brand-mark {filter:invert(1)}
+.app.workspace-home .studio-center h1 {
+  text-align:center !important;font-size:clamp(30px,3.5vw,48px) !important;
+  font-weight:550 !important;line-height:1.15 !important;margin:0 0 30px !important;
+}
+.app.workspace-home .studio-prompt {
+  width:100%;padding:16px !important;border-radius:24px !important;
+  background:var(--br-raised) !important;border:1px solid var(--br-border-strong) !important;
+}
+.app.workspace-home .studio-prompt:focus-within {border-color:var(--br-accent) !important}
+.app.workspace-home .composer-label {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+.app.workspace-home #request {
+  min-height:82px !important;padding:4px 5px 10px !important;
+  text-align:left;color:var(--br-text);background:transparent !important;
+  border:0 !important;resize:none;box-shadow:none !important;
+}
+.app.workspace-home #request::placeholder {color:var(--br-muted) !important}
+.app.workspace-home .prompt-tools {
+  border:0 !important;padding:4px 0 0 !important;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.app.workspace-home .prompt-actions {display:flex;align-items:center;gap:8px}
+.app.workspace-home .prompt-circle {
+  width:38px;height:38px;border-radius:50%;background:var(--br-sidebar-hover) !important;
+  color:var(--br-text) !important;
+}
+.app.workspace-home .prompt-circle.send:not(:disabled) {
+  background:var(--br-accent) !important;color:var(--br-accent-ink) !important;
+}
+.app.workspace-home .suggestion-strip {width:100%;margin-top:20px !important}
+.app.workspace-home .suggestion-scroll {
+  flex-wrap:wrap !important;overflow:visible !important;justify-content:center;
+  scrollbar-width:none;padding:4px 2px 8px !important;
+}
+.app.workspace-home .suggestion-scroll::-webkit-scrollbar {display:none}
+.app.workspace-home .suggestion {
+  flex:0 1 auto;border-radius:999px;padding:9px 14px !important;
+  background:var(--br-surface) !important;border:1px solid var(--br-border) !important;
+  color:var(--br-text) !important;
+}
+.app.workspace-home .suggestion:hover {border-color:var(--br-accent) !important}
+.app.workspace-home .studio-gallery {
+  margin:0 !important;padding:clamp(14px,2vw,26px) !important;
+  border-radius:22px !important;background:var(--br-surface) !important;
+}
+.app.workspace-home .gallery-heading h2 {font-size:clamp(21px,2.3vw,30px)}
+.app.workspace-home .gallery-toolbar {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.app.workspace-home .gallery-tabs {display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:100%}
+.app.workspace-home .gallery-tabs button {white-space:nowrap}
+.app.workspace-home .browse-all {margin-left:auto;white-space:nowrap}
+.app.workspace-home .gallery-card {border-radius:16px !important;overflow:hidden}
+.app.workspace-home .gallery-card:focus-visible,.app.workspace-home .suggestion:focus-visible {
+  outline:2px solid var(--br-accent);outline-offset:3px;
+}
+/* Split studio header and preview hierarchy */
+.split-studio .split-header {padding:0 12px;gap:10px}
+.split-studio .split-crumb {
+  position:static !important;left:auto !important;transform:none !important;max-width:100%;min-width:0;
+}
+.split-studio .split-crumb>span {display:none}
+.split-studio .split-title-btn {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  border-radius:8px;padding:6px 10px;
+}
+.split-studio .split-header-actions {margin-left:auto}
+.split-studio .split-toolbar {height:auto;min-height:42px;flex-wrap:wrap;justify-content:flex-start;gap:6px;padding:5px 10px;overflow:visible}
+.split-studio .split-tabs {min-width:0;max-width:100%;flex:1 1 auto;flex-wrap:wrap;overflow:visible;scrollbar-width:none}
+.split-studio .split-tabs::-webkit-scrollbar {display:none}
+.split-studio .split-tabs button {white-space:nowrap;flex:none}
+.split-studio .split-address {flex:none;margin-left:auto}
+.split-studio .split-wait-heading h2 {font-size:clamp(18px,2vw,25px)}
+.workspace-home-back {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:34px;height:34px;padding:0;border:1px solid var(--br-border-strong);
+  border-radius:10px;background:transparent;color:var(--br-text);
+}
+.workspace-home-back svg {
+  width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.workspace-home-back:hover {background:var(--br-accent-soft);border-color:var(--br-accent)}
+.workspace-home-back:focus-visible {outline:2px solid var(--br-accent);outline-offset:3px}
+@media(max-width:800px) {
+  .app.workspace-home .studio-center {padding-top:48px !important}
+  .app.workspace-home .studio-home {gap:36px !important}
+  .split-studio .split-address {display:none}
+}
+@media(max-width:560px) {
+  .app.workspace-home .studio-prompt {padding:12px !important;border-radius:18px !important}
+  .app.workspace-home .prompt-actions .surprise span {display:none}
+  .split-studio .split-crumb {display:none !important}
+}
+.app .sidebar .nav-item,.app .sidebar .ws-sidebar-search,.app .sidebar .nav-label {
+  color:var(--br-sidebar-muted) !important;
+}
+.app .sidebar .nav-item:hover,.app .sidebar .nav-item.active {
+  color:var(--br-sidebar-text) !important;background:var(--br-sidebar-active) !important;
+}
+.app .sidebar .nav-item svg,.app .sidebar .ws-sidebar-search svg {color:inherit !important}
+.app .sidebar .ws-sidebar-search {border-color:var(--br-sidebar-border) !important}
+html[data-theme="forest"] .app .studio-brand .brand-home img {filter:invert(1)}
+.app.workspace-home .gallery-tabs button {color:var(--br-muted) !important}
+.app.workspace-home .gallery-tabs button.selected {
+  background:var(--br-accent) !important;color:var(--br-accent-ink) !important;
+}
+.split-studio .split-chat {container-type:inline-size}
+.split-studio .split-compose {min-width:0}
+.split-studio .split-compose form {min-width:0}
+.split-studio .split-compose-actions {display:flex;align-items:center;gap:5px;min-width:0}
+.split-studio .split-compose-actions button {flex:0 0 30px}
+.split-studio .split-compose-actions .split-mode-badge {flex:0 1 auto;white-space:nowrap}
+@container (max-width:355px) {
+  .split-studio .split-compose-actions .split-send {margin-left:auto}
+}
+.saved-list-card[data-open-brief] {cursor:pointer;transition:border-color .16s ease,background-color .16s ease,transform .16s ease}
+.saved-list-card[data-open-brief]:hover {border-color:var(--br-border-strong);background:var(--br-surface-hover,var(--br-surface));transform:translateY(-1px)}
+.saved-list-card[data-open-brief]:focus-visible {outline:2px solid var(--br-accent);outline-offset:3px}
+@media(max-width:700px) {
+  .split-studio .split-toolbar {align-items:flex-start}
+  .split-studio .split-tabs {flex:1 1 100%;order:2}
+  .split-studio .split-address {display:none}
+  .split-studio .split-edit {margin-left:auto}
+}
+
+/* Stable toolbar controls and visible selected states across workspace themes. */
+.split-studio .split-preview {min-width:0}
+.split-studio .split-chat-brand {display:grid;flex:1;min-width:0;gap:1px}
+.split-studio .split-chat-brand strong {font-size:13px;font-weight:700;line-height:1.15}
+.split-studio .split-chat-brand small {font-size:10px;line-height:1.2;color:var(--br-muted)}
+.split-studio .split-chat-head-actions {flex:0 0 auto}
+.split-studio .split-toolbar {min-width:0;flex-wrap:wrap;justify-content:flex-start;gap:7px;overflow:visible}
+.split-studio .split-tabs {min-width:0;max-width:100%;flex:1 1 360px;flex-wrap:wrap;overflow:visible;scrollbar-width:none}
+.split-studio .split-tabs::-webkit-scrollbar {display:none}
+.split-studio .split-tabs button {
+  flex:0 0 auto;min-height:34px;height:auto;max-width:100%;padding:6px 11px !important;
+  color:var(--br-muted) !important;line-height:1.2;white-space:nowrap;
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+}
+.split-studio .split-tabs button:hover {color:var(--br-text) !important;border-color:var(--br-border-strong) !important}
+.split-studio .split-tabs button.selected,
+.split-studio .split-tabs button.selected:hover {
+  background:var(--br-accent) !important;border-color:var(--br-accent) !important;
+  color:var(--br-accent-ink) !important;font-weight:700 !important;
+}
+.split-studio .split-tabs button:focus-visible,
+.split-studio .split-edit:focus-visible {outline:2px solid var(--br-accent) !important;outline-offset:2px}
+.split-studio .split-address {flex:0 0 auto;min-width:0;margin-left:auto}
+.split-studio .split-edit {flex:0 0 auto;min-height:34px;height:auto;padding:6px 11px !important}
+.split-studio .sp-comment-queue {min-width:0}
+.split-studio .sp-comment-compose {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.split-studio .sp-comment-compose .sp-inline-input {flex:1 1 190px;min-width:0}
+.split-studio .sp-comment-row {min-width:0;overflow-wrap:anywhere}
+.ws-next-actions {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.settings-row .integration-endpoint {display:block;max-width:min(64vw,720px);margin-top:7px;padding:9px 11px;border:1px solid var(--br-border);border-radius:8px;background:var(--br-inset);color:var(--br-text);font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+@media(max-width:700px) {
+  .split-studio .split-toolbar {align-items:center}
+  .split-studio .split-tabs {order:2;flex:1 1 100%;gap:6px}
+  .split-studio .split-tabs button {max-width:100%;white-space:normal;text-align:center}
+  .split-studio .split-address {display:flex}
+  .split-studio .split-edit {margin-left:auto}
+  .ws-next-actions {justify-content:flex-start}
+  .settings-row .integration-endpoint {max-width:100%}
+}

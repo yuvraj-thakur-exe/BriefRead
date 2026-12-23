@@ -4,7 +4,7 @@
 
 | Feature / Workflow | Frontend Surface | Backend API | Persistence / Durability | Status |
 |---|---|---|---|---|
-| Zero-assumption Extraction | `#new`, `#studio` | `POST /api/extract` | Browser `localStorage` + optional MongoDB | Fully functional |
+| Zero-assumption Extraction | `#dashboard`, `#studio` | `POST /api/extract` | Browser `localStorage` + optional MongoDB | Fully functional |
 | Adaptive 4-Tier AI Router | `#studio` | `POST /api/ai/route-intent` | Transient | Fully functional |
 | Decision Gate v2.0 | `#decision`, `#studio` | `POST /api/ai/decision` | Browser + optional Mongo/Supabase | Fully functional |
 | Conversational AI Chat + Line `Ask AI` | `#studio` | `POST /api/ai/chat` | In-memory thread (explicit HTTP `400/401/403/409/422/429/500`/timeout error UI + Retry; role badges) | Fully functional |

@@ -78,7 +78,7 @@ function localSetup() {
     categories: Array.isArray(stored.categories) && stored.categories.length ? stored.categories : ['Web development'],
     theme: window.briefreadTheme?.get?.() || stored.theme || 'atelier',
     services: Array.isArray(stored.services) ? stored.services.filter((x) => setupServices.some(([id]) => id === x)) : ['website'],
-    destination: stored.destination === 'freelance' ? 'freelance' : (stored.destination === 'new' ? 'new' : 'dashboard'),
+    destination: stored.destination === 'freelance' ? 'freelance' : 'dashboard',
     reduceMotion: Boolean(stored.reduceMotion),
   };
 }
@@ -107,7 +107,18 @@ function beginSetup(mode = 'onboarding') {
 }
 
 function setupExit() {
-  go(embeddedPreview ? 'new' : 'welcome');
+  if (state.page === 'signin' || state.page === 'signup') {
+    // The static workspace is hosted beside the public HTML landing page.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('index.html');
+    return;
+  }
+  if (embeddedPreview) { go('dashboard'); return; }
+  const setupRoutes = new Set(['onboarding', 'signin', 'signup', 'account']);
+  const previous = readNavStack().slice().reverse().find(entry =>
+    entry?.page && !setupRoutes.has(entry.page) && pages[entry.page]
+  );
+  go(previous?.page || 'dashboard');
 }
 
 function saveSetup(markComplete = false) {
@@ -163,6 +174,7 @@ function enterWorkspace(isNewSignIn = false) {
   }
   const prefs = localSetup();
   setupDraft = null;
+  if(sessionStorage.getItem('briefready.new-workspace')==='1'){sessionStorage.removeItem('briefready.new-workspace');location.href='/app/';return;}
   go(prefs.destination || 'dashboard');
 }
 
@@ -250,7 +262,7 @@ function onboardingScreen() {
   return `<div class="onb-shell">
     <header class="entry-header">
       <button type="button" class="entry-back" data-setup-action="exit">${STUDIO_SVGS?.arrowLeft || ''} Back</button>
-      <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefRead</span></div>
+      <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefReady</span></div>
     </header>
     <main class="onb-main"><section class="onb-card br-view-enter">${pills}${body}</section></main>
   </div>`;
@@ -274,9 +286,11 @@ function entryScreen(page) {
           <button type="button" class="secondary grow" style="justify-content:center" data-setup-action="signout">Sign out</button>
         </div>`;
     } else {
-      body = `<span class="entry-eyebrow">BriefRead Studio</span>
-        <h1>Sign in</h1>
-        <p class="muted">Use your Google account to access your BriefReady scoping studio.</p>
+      const signingUp=page==='signup';
+      body = `<div class="account-brand"><img src="mark.svg" alt=""></div>
+        <h1>${signingUp?'Welcome to BriefReady':'Log in to BriefReady'}</h1>
+        <p class="account-switch">${signingUp?'Already have an account?':'New to BriefReady?'} <button type="button" class="inline-link" data-setup-action="${signingUp?'signin-page':'signup'}">${signingUp?'Log in':'Sign up'}</button></p>
+        <div class="account-divider"><span>Continue with Google</span></div>
         <label class="consent-box" for="signinTermsCheck">
           <input type="checkbox" id="signinTermsCheck" ${authConsentChecked ? 'checked' : ''}>
           <span>I agree to the <button type="button" class="inline-link" data-policy-open="privacy">Privacy Policy</button> and <button type="button" class="inline-link" data-policy-open="terms">Terms &amp; Conditions</button>.</span>
@@ -297,7 +311,6 @@ function entryScreen(page) {
         <label class="field">Professional title<input data-setup-field="title" maxlength="80" value="${esc(d.title || '')}" placeholder="e.g. Product Designer"></label>
         <label class="field">Default start page<select data-setup-field="destination">
           <option value="dashboard" ${d.destination === 'dashboard' ? 'selected' : ''}>Dashboard</option>
-          <option value="new" ${d.destination === 'new' ? 'selected' : ''}>New brief</option>
           <option value="freelance" ${d.destination === 'freelance' ? 'selected' : ''}>Freelance studio</option>
         </select></label>
         <label class="setup-check"><input type="checkbox" data-setup-field="reduceMotion" ${d.reduceMotion ? 'checked' : ''}> Reduce interface motion</label>
@@ -309,10 +322,27 @@ function entryScreen(page) {
       </div>`;
   }
 
-  return `<div class="entry-page">
+  const accountScreen=page==='signin'||page==='signup';
+  return `<div class="entry-page ${accountScreen?'account-entry':''}">
+    ${accountScreen?`<svg class="account-pattern" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><pattern id="accountPixels" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#c3dbf9"/><path d="M0 0h4v4H0zm4 4h4v4H4z" fill="#a6c7ef"/></pattern>
+      <pattern id="accountDots" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#a7bea8"/><path d="M3 0h2v3h3v2H5v3H3V5H0V3h3z" fill="#eaeae8"/></pattern></defs>
+      <path fill="url(#accountPixels)" d="M0 0h1200v800H0z"/>
+      <defs><g id="accountSeatedFigure" shape-rendering="crispEdges">
+        <path fill="url(#accountDots)" d="M105 400h18v-26h28v-14h20v18h-16v32h-16v55h28v14h69v18h-79v-12h-34v-18h-18zM152 494h16v91h-16zm-35 91h86v12h-86z"/>
+        <path fill="url(#accountDots)" d="M160 222h16v-18h36v12h16v24h-10v28h-18v16h-36v-20h-14v-28h10zM163 280h40v18h19v42h13v51h-18v33h-67v-19h-16v-65h12v-36h17z"/>
+        <path fill="#f4a48c" d="M203 226h17v14h13v17h-15v17h-20v-13h-12v-17h17zM198 265h18v25h-23v-11h5z"/>
+        <path fill="url(#accountDots)" d="M151 405h67v13h36v17h24v19h-14v16h-51v-14h-48v-16h-14zM251 449h20v21h-10v69h-12v32h-20v-14h8v-75h10z"/>
+        <path fill="#f4a48c" d="M230 558h19v12h24v14h-47v-12h4z"/>
+        <path class="account-arm" fill="#f4a48c" d="M205 322h18v17h19v14h24v12h-37v-10h-21z"/>
+        <path fill="url(#accountDots)" d="M175 301h30v17h15v16h-20v-12h-25z"/>
+      </g></defs>
+      <g class="account-sprite"><use href="#accountSeatedFigure"/></g>
+      <g class="account-sprite second" transform="translate(1200 20) scale(-1 1)"><use href="#accountSeatedFigure"/></g>
+    </svg>`:''}
     <header class="entry-header">
       <button type="button" class="entry-back" data-setup-action="exit">${STUDIO_SVGS?.arrowLeft || ''} Back</button>
-      <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefRead</span></div>
+      <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefReady</span></div>
     </header>
     <main class="entry-main br-view-enter">
       <aside class="entry-story">
@@ -386,7 +416,7 @@ document.addEventListener('click', async (event) => {
   }
   if (action === 'onb-prev') { setupStep = Math.max(1, setupStep - 1); render(); return; }
   if (action === 'onb-complete') {
-    if (saveSetup(true)) { toast('Workspace ready.'); go('dashboard'); }
+    if (saveSetup(true)) { if(sessionStorage.getItem('briefready.new-workspace')==='1'){sessionStorage.removeItem('briefready.new-workspace');location.href='/app/';}else{toast('Workspace ready.'); go('dashboard');} }
     return;
   }
   if (action === 'reset-onb') {
@@ -420,7 +450,7 @@ document.addEventListener('click', async (event) => {
   }
   if (action === 'enter') { enterWorkspace(false); return; }
   if (action === 'start' || action === 'signin-page' || action === 'signup') {
-    setupDraft = null; authErrorMessage = ''; authConsentChecked = false; go('signin'); return;
+    setupDraft = null; authErrorMessage = ''; authConsentChecked = false; go(action==='signup'?'signup':'signin'); return;
   }
   if (action === 'account') { setupDraft = localSetup(); go('account'); return; }
   if (action === 'exit') { setupDraft = null; authErrorMessage = ''; setupExit(); return; }

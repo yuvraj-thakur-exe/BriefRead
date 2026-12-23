@@ -1,5 +1,7 @@
 'use client';
 
+import './WorkspaceVisual.css';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -191,6 +193,27 @@ export function Workspace() {
   const [studioInitialTab, setStudioInitialTab] = useState<StudioTab>('preview');
   const [clientIdLabel, setClientIdLabel] = useState('');
   const [attachments, setAttachments] = useState<File[]>([]);
+  const navigationBriefRef = useRef(brief);
+  useEffect(() => { navigationBriefRef.current = brief; }, [brief]);
+  useEffect(() => {
+    const openHashView = () => {
+      const view = window.location.hash.slice(1);
+      if (view === 'new') setActiveView('home');
+      if (view === 'samples') setActiveView('samples');
+      if (view === 'saved') setActiveView('history');
+      if (view === 'studio') {
+        if (navigationBriefRef.current) {
+          setStudioInitialTab('preview');
+          setStudioShellOpen(true);
+        } else {
+          setActiveView('home');
+        }
+      }
+    };
+    openHashView();
+    window.addEventListener('hashchange', openHashView);
+    return () => window.removeEventListener('hashchange', openHashView);
+  }, []);
   const [showAddMissing, setShowAddMissing] = useState(false);
   const [newMissingField, setNewMissingField] = useState('');
   const [newMissingWhy, setNewMissingWhy] = useState('');
@@ -540,7 +563,7 @@ export function Workspace() {
     : [];
 
   return (
-    <div className="flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
+    <div className="br-workspace flex min-h-screen" style={{ background: 'var(--color-canvas)' }}>
       {/* Full-Screen Interactive AI Studio Split Workspace */}
       {(isAnalyzing || studioShellOpen) && (
         <AnalyzingStudioView

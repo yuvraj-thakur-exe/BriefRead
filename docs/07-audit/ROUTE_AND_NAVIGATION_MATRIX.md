@@ -1,47 +1,54 @@
 # Route & Navigation Matrix — BriefReady
 
-**Last Verified:** 2026-12-23  
-**Frontend Shell:** `studio-frontend/` (`index.html`, `studio.js`, `reference-ui.js`, `experience.js`, `studio-preview.js`)  
-**Static Utility Routes:** `/cms`, `/freelancer`, `/signin`, `/policies`, `/welcome`
+**Last updated:** 2026-12-24
+**Frontend shell:** `studio-frontend/workspace.html` with `studio.js`, `reference-ui.js`, `experience.js`, and `studio-preview.js`
+**Static utility routes:** `/cms`, `/freelancer`, `/signin`, `/policies`
 
-## Hash & Sidebar Navigation Destinations
+## Workspace destinations
 
-| Label | Hash / Path | Entry Point | Active State Sync | `document.title` | Back Behavior |
-|---|---|---|---|---|---|
-| Start / Landing | `#welcome` | Brand mark (non-preview) | Landing overlay | `Start — BriefRead` | Returns to prior page |
-| New brief | `#new` | Sidebar `Workspace` | `aria-current="page"` | `New brief — BriefRead` | Fallback origin |
-| My briefs | `#saved` | Sidebar `Workspace` | `aria-current="page"` | `My briefs — BriefRead` | Preserved in nav stack |
-| Sample gallery | `#samples` | Sidebar `Workspace` | `aria-current="page"` | `Sample gallery — BriefRead` | Preserved in nav stack |
-| Dashboard | `#dashboard` | Sidebar `Workspace` | `aria-current="page"` | `Dashboard — BriefRead` | Preserved in nav stack |
-| Active brief | `#overview` | Sidebar badge row (when brief exists) | Active across review/delivery pages | `Brief overview — BriefRead` | Preserved in nav stack |
-| Client plugins | `#plugins` | Sidebar `Tools` | `aria-current="page"` | `Client plugins — BriefRead` | Preserved in nav stack |
-| Freelance workspace | `#freelance` | Sidebar `Tools` | `aria-current="page"` | `Freelance workspace — BriefRead` | Preserved in nav stack |
-| Permissions | `#permissions` | Sidebar `Tools` | `aria-current="page"` | `Permissions — BriefRead` | Preserved in nav stack |
-| Activity | `#activity` | Sidebar footer icon | Active | `Activity — BriefRead` | Preserved in nav stack |
-| Settings | `#settings` | Sidebar footer & topbar icon | Active | `Settings — BriefRead` | Preserved in nav stack |
-| Search (`Ctrl+K`) | Modal `#commandDialog` | Sidebar footer icon / keyboard | Modal focus trap | Unchanged | `Esc` closes dialog |
-| Help | `#help` | Sidebar footer icon | Active | `Documentation — BriefRead` | Preserved in nav stack |
-| Policies & terms | `#policies` | Sidebar footer icon / landing footer | Active | `Policies & terms — BriefRead` | Preserved in nav stack |
-| Owner Vault | `#cms` / `/cms` | Sidebar footer shield (owner email only) | Fail-closed auth gate | `Owner Vault — BriefRead` | Preserved in nav stack |
-| Sign in / Account | `#signin`, `#account`, `#onboarding` | Sidebar account button / Landing CTA | Entry overlay | Synced | Back exits to origin |
-| Split Studio | `#studio` | Submit brief from `#new` / `go('studio')` | Full-viewport overlay | `Brief studio — BriefRead` | `← Back` calls `goBackFromStudio()` returning to exact originating page (`#saved`, `#dashboard`, `#samples`, `#new`, etc.) via `sessionStorage` stack (`briefread.nav.history.v1`) |
-| Shared Brief Viewer | `#share/<token>` | Server-returned share link | Standalone read-only view | `Shared brief — BriefRead` | `Open workspace` → `#new` |
+| Label | Hash / path | Entry point | Behavior |
+|---|---|---|---|
+| Home | `#dashboard` | Workspace logo, sidebar, product site links | Main request composer and template library |
+| Projects | `#saved` | Sidebar and Home library | Clicking a saved brief card opens its brief overview |
+| Templates | `#samples` | Sidebar and Home library | Browse and load curated starting briefs |
+| Brief overview | `#overview` | Saved brief card or active-brief workflow | Opens the selected brief |
+| Evidence | `#evidence` | Contextual brief navigation | Review requirements beside their source quotes |
+| Decisions | `#decision` | Contextual brief navigation | Resolve open scope decisions |
+| Client questions | `#questions` | Contextual brief navigation | Review and edit questions for the client |
+| Web research | `#research` | Contextual brief navigation | Optional external research |
+| Task plan | `#tasks` | Contextual brief navigation | Review delivery tasks |
+| Definition of Done | `#dod` | Contextual brief navigation | Review completion criteria |
+| Change orders | `#changes` | Contextual brief navigation | Compare follow-up requests with the baseline |
+| Blueprint | `#blueprint` | Contextual brief navigation | Prepare the development handoff |
+| Export center | `#exports` | Contextual brief navigation | Download available brief artifacts |
+| Client tools | `#plugins` | Sidebar | Configure client communication drafts and plugins |
+| Freelance workspace | `#freelance` | Sidebar | Open the freelancer toolkit |
+| Settings | `#settings` | Sidebar utility | Profile, appearance, workspace, privacy and permissions |
+| Help | `#help` | Sidebar utility | Open product guidance |
+| Policies & terms | `policies.html` | Sidebar utility and legal links | Standalone policy pages |
+| Owner Vault | `#cms` / `/cms` | Owner-only utility | Fail-closed authenticated access |
+| Sign in / Sign up | `#signin`, `#signup` | Account entry | Back returns to the public landing page at `index.html` |
+| Split Studio | `#studio` | Submit a request or open an active brief | Full-screen workspace with six tabs; Back returns to its originating app page |
+| Shared brief | `#share/<token>` | A generated share link | Read-only brief; Open workspace returns to Home |
 
-## Contextual Brief Sub-Navigation (`.brief-subnav`)
+## Retired workspace destinations
 
-Shown inside active-brief pages (removed from global sidebar):
-- Review stages: `Overview` (`#overview`), `Evidence` (`#evidence`), `Decisions` (`#decision`), `Questions` (`#questions`), `Web research` (`#research`)
-- Delivery pages: `Tasks` (`#tasks`), `DoD` (`#dod`), `Changes` (`#changes`), `Blueprint` (`#blueprint`), `Exports` (`#exports`)
+- `workspace.html#welcome` and `workspace.html#new` are compatibility aliases that immediately resolve to `#dashboard`; neither is a separate page.
+- The Home composer remains the way to start a brief. “New brief” actions open Home.
+- Activity and the duplicate Active brief sidebar row are removed. Activity links resolve to Home.
+- Permissions is available inside Settings. Legacy `#permissions` opens Settings → Permissions.
+- Review and delivery destinations stay in contextual brief navigation and are removed from the global sidebar.
+- Start timer and New are floating workspace quick actions outside the global topbar.
 
-## Split Studio Internal Tabs
+## Studio tabs and compact layouts
 
-1. `Preview` — Overall project summary, KPIs, flowchart nodes & connections, requirements + quotes + `Ask AI`, decisions, questions, links, assets/alt text, scope matrix table, buttons, custom notes, exclusions, audit trail.
-2. `Prompt` — Complete derived prompt + stale sync indicator + Edit + bottom `Copy Prompt`.
-3. `Questionnaire` — All active questions (inline edit/add/remove), 3 preview formats (`Short (Top 5)`, `Standard`, `Detailed`), bottom `Copy All Questionnaire` (always copies ALL active questions).
-4. `AI README` — Safe escaped Markdown rendered preview + raw Markdown toggle + Edit + Download `.md` + bottom `Copy AI README`.
-5. `Code / ZIP` — Expandable nested folder tree (`Core`, `docs/`, `data/`), syntax highlighting, Markdown preview, JSON validation/formatting, inline edit + unsaved dot, Copy/Download file, bottom `Download ZIP` (single manifest parity).
-6. `Plugins` — Contact channel cards, per-plugin `Edit` / `Preview` tabs, unsaved-change warnings, version history, composer, reply matcher, inbox queue.
+Studio retains Preview, Prompt, Questionnaire, AI README, Code / ZIP, and Plugins at every viewport. The tab toolbar wraps instead of adding a horizontal scrollbar. Home suggestion chips wrap onto additional rows, and the composer no longer shows the keyboard hint.
 
-## Legacy / Removed Routes
-- `Remix` button & handler: **REMOVED** from both `studio-frontend/` and React (`AnalyzingStudioView.tsx`, `Workspace.tsx`).
-- Legacy composer aliases (`playground`, `images`, `video`, `audio`, `teacher`): redirect safely via `history.replaceState` to `#new`.
+## Contextual brief navigation
+
+Review and delivery destinations live in the brief workflow navigation: Overview, Evidence, Decisions, Questions, Web research, Tasks, Definition of Done, Change orders, Blueprint, and Export center.
+
+## Legacy aliases
+
+- `playground`, `images`, `video`, `audio`, `teacher`, and `activity` resolve to Home.
+- Signup and Sign-in Back return to `index.html`. Onboarding cancellation returns to the previous app page or Home.

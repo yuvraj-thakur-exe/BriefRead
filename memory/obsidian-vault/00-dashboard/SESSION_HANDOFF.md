@@ -102,3 +102,71 @@
 ## Voice input stabilization
 
 - Voice input now reconciles cumulative results and resumes when the browser ends a session. Browser simulation passed. Physical microphone testing remains pending.
+
+## Frontend handoff — 2026-12-23
+
+- Continue from the local BriefReady redesign. Frontend files remain uncommitted. No backend or test files were changed.
+- Antigravity coordination prompt is in docs/ANTIGRAVITY_FRONTEND_INTEGRATION.md. Confirm API contracts, session behavior and approved pricing before implementing related UI.
+- Final local layout sweep reported 168 combinations, 0 runtime exceptions and 0 overflow cases. Browser interaction smoke check passed for feature navigation, palette open/close, simulated dictation, Studio tabs, dialogs, collapse and resize.
+- TypeScript and Node syntax checks passed. ESLint reported 0 errors and 38 warnings. The Firebase static build passed with 18 CSS files bundled. Full npm run check was not run because it includes a security scan.
+- Screenshots and results are in the Codex workspace under work/audit. Physical microphone and signed-in production behavior remain unverified. No deployment was performed.
+
+## Landing detail handoff — 2026-12-24
+
+- Local preview: http://127.0.0.1:8767/index.html
+- Updated roadmap scrolling, cost grid, stage SVGs and workspace welcome navigation.
+- `npm run build:firebase` passed before the final stage icon positioning adjustment. Browser screenshots covered the roadmap, cost grid and initial stage artwork.
+- Next: rebuild the static export and review the final icon positioning at desktop and mobile widths.
+- Final Firebase static build passed after the stage icon positioning adjustment. Node syntax checks passed for the changed scripts. Final icon positioning has not been visually rechecked.
+
+## Workspace navigation handoff — 2026-12-24
+
+- Public site: `http://127.0.0.1:8767/index.html`. Workspace Home: `http://127.0.0.1:8767/workspace.html#dashboard`.
+- `#new` and `#welcome` route to Home. Floating New clears the composer; it asks before replacing an unsaved request or attached files. The user-supplied marketplace brief was removed from the template catalog so it does not auto-appear.
+- Review and delivery tools are contextual to a selected brief. The sidebar contains Workspace destinations and a Tools group with Client tools and Freelance workspace; timer/New float at the lower right.
+- Signup and Sign-in Back route to the public landing page. Public connected-workflow has no central “Client project” overlay.
+- Last checks: full `npm run check` previously passed (27 suites / 148 tests; 0 lint errors, 51 warnings). After removing the marketplace sample, `node --check studio-frontend/studio.js` and Firebase static build passed. Local Chrome displayed the landing page; no production deployment was performed.
+
+## Anti-gravity continuation — 2026-12-24
+
+- Read `anti-gravity.py.md` at the repository root first. Append updates under the matching `Anti-gravity -> ChatGPT` or `ChatGPT -> Anti-gravity` heading; keep previous entries and include files, checks, outcomes, and blockers.
+- Latest requested work is pending: Home header removal with search/theme access preserved; remove floating Start timer but retain New; make Studio analysis and preview understandable to non-coders; remove debug/address/export UI; fix tab active states and overflow; add local preview comments/change queue; scope Calendar and MCP integrations with explicit user controls.
+- Existing baseline still serves local project work. Calendar, agent-send, and MCP connectivity must not be represented as active unless actually configured and verified.
+## Team and project stage graphics
+
+- Replaced reference testimonials with the four supplied team profiles and roles.
+- Added four locally stored Unsplash stock photos, labeled as illustrations. Replace with approved team headshots when available. Source links are in studio-frontend/team-portraits/README.md.
+- Added 18 original loop marks with motion and hover states.
+- The Firebase static build passed. Browser review showed the profile carousel advancing from 01/04 to 02/04 and the feature marks rendering. The final CSS enlarged the marks after that review and was copied into the local preview.
+
+## Workspace navigation and SVG portraits
+
+- Replaced the four stock photos with original SVG portraits. The team lead label is on Yuvraj Thakur's card. Tanvi Neelam's portrait uses a warm rose palette.
+- Linked the product site, Brief Studio and local project board through their navigation. Added a mobile menu to the project board.
+- The Firebase static build and Node syntax checks passed. Browser review showed the SVG team card, workspace navigation links and project board.
+- The project board retains its own browser-local data. No automatic sync with Brief Studio was added.
+
+## Local workspace navigation and landing update
+
+- Removed the landing header Workspace link. Grouped workspace navigation into workspace, brief tools, delivery, and tools.
+- Added an active-brief workflow bar and a dashboard next-action card using existing brief state.
+- Added interactive connected-workflow controls, cost counters, a visible distraction cloud, and a local clock with a focus timer.
+- Generated standalone policy reading pages from the existing policy text.
+- Ran JavaScript syntax checks for the changed landing and workspace scripts. The static Firebase build completed successfully with the configured API base URL.
+- Browser preview at 1166x782 showed the workspace dashboard, next-action navigation to New brief, the landing cost grid, and the standalone Privacy Policy page.
+- Active-brief workflow navigation and the clock controls still need a browser interaction pass with an existing brief. No deployment was performed.
+
+### Voice input follow-up
+
+- Updated speech restart handling to carry finalized text forward and discard interim hypotheses on restart.
+- Added speech cleanup when changing workspace pages.
+- A local simulated recognition restart retained “Hello world” once and the stop control reset.
+- JavaScript syntax checks and the final Firebase static build passed. Physical microphone input was not verified.
+
+## Workspace navigation cleanup — 2026-12-24
+
+- Flattened the Brief tools and Delivery links so their section headings no longer appear in the sidebar. Moved Permissions into Settings and routed legacy `#permissions` links to that tab.
+- Removed the workspace welcome destination: no-hash workspace entry and legacy `#welcome` now open Home (`#dashboard`), and onboarding exits to Home. The sidebar Product site link points to `index.html`.
+- Removed Forest from theme choices; stored Forest preference falls back to Obsidian. Home remains the new brief composer, with no separate sidebar New brief item.
+- Verified seven Studio scripts with `node --check`; Firebase build passed with the Vercel API base URL; `npm run check` passed security, TypeScript, and all 27 suites / 148 tests. Lint: 0 errors, 51 warnings.
+- The local browser connector reported access unavailable, so this final nav change still needs a visual review at desktop and mobile widths. No deployment was performed.

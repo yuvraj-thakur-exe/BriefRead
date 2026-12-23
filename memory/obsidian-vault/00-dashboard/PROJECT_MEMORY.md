@@ -37,3 +37,11 @@ BriefReady converts unstructured client project requests into evidence-linked, e
 ## Never do
 
 Do not invent deadlines, budgets, prices, pages, integrations, assets, revisions, testimonials, or features. Do not expose API keys in `NEXT_PUBLIC_*` variables or client bundles, log raw client text, silently trigger cloud fallback without opt-in, auto-persist `/` drafts silently, or send messages to clients automatically.
+
+## Workspace navigation
+
+- `#dashboard` is the canonical Home and new-brief composer. Retired `#new` and `#welcome` hashes resolve to Home.
+- Keep review and delivery tools in the active brief workflow. Keep Client tools and Freelance workspace in the global Tools group.
+- Starting a fresh brief clears prior composer text and attachments, with confirmation if unsaved work would be replaced. Do not put user-provided requests into the curated template catalog.
+- Signup and Sign-in Back return to the public landing page at `index.html`.
+- Use root `anti-gravity.py.md` for the append-only Anti-gravity ↔ ChatGPT work log and current frontend backlog.

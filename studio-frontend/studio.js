@@ -88,7 +88,6 @@ const samples=[
   {name:'B2B analytics dashboard',sub:'Web app · SaaS',cat:'SaaS',level:'Complex',tags:['Roles','CSV export','Charts'],icon:'grid',text:'Build an internal web dashboard where our sales team can view regional pipeline CSV imports, filter by quarter, assign lead owners, and export clean PDF summaries. Authentication is required.'},
   {name:'Restaurant landing page',sub:'Hospitality · Website',cat:'Websites',level:'Lean MVP',tags:['Menu','Hours','Booking link'],icon:'globe',text:'Design a warm one-page website for our neighborhood bakery featuring our daily menu, opening hours, photo gallery, map directions, and a WhatsApp pre-order button.'},
   {name:'AI support triage flow',sub:'Automation · AI',cat:'AI & Automation',level:'Standard',tags:['Routing','Draft replies','Privacy'],icon:'code',text:'Set up an automated support triage workflow that classifies incoming email tickets into billing, bug, or general questions and drafts replies for human agents to review before sending.'},
-  {name:'Multi-vendor marketplace',sub:'Platform · SaaS',cat:'SaaS',level:'Complex',tags:['Vendors','Payouts','Search'],icon:'grid',text:'Create a multi-vendor local crafts marketplace where independent sellers list products, buyers filter by category, and admins approve new seller profiles. Stripe payouts will be scoped separately.'},
   {name:'Educational course portal',sub:'LMS · Websites',cat:'Websites',level:'Standard',tags:['Modules','Quizzes','Certificates'],icon:'globe',text:'We need a clean online learning portal for our design bootcamp with cohort lessons, downloadable worksheets, video embeds, and student progress tracking.'},
   {name:'Fitness coaching mobile app',sub:'Health · Mobile',cat:'Mobile',level:'Standard',tags:['Workouts','Progress','Reminders'],icon:'phone',text:'Design an iOS and Android workout companion app where clients view weekly training plans, log weights, and message their coach. Wearable sync is out of scope for phase one.'},
   {name:'Internal ops & inventory tool',sub:'Operations · AI & Automation',cat:'AI & Automation',level:'Standard',tags:['Barcodes','Alerts','Audit log'],icon:'code',text:'Build an internal warehouse inventory tool that tracks stock levels across two locations, flags low-stock thresholds, and generates weekly CSV replenishment sheets.'}
@@ -118,27 +117,28 @@ const reviewNavItems=[
   ['research','Web research','globe']
 ];
 const groups=[
-  ['Workspace',[['new','New brief','plus'],['saved','My briefs','folder'],['samples','Sample gallery','layers'],['dashboard','Dashboard','grid']]],
+  ['Workspace',[['saved','My briefs','file'],['samples','Sample gallery','layers'],['dashboard','Dashboard','grid']]],
   ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file']]],
   ['Delivery',[['tasks','Task plan','list'],['dod','Definition of Done','check'],['changes','Change orders','compare'],['blueprint','IDE Blueprint','code'],['exports','Export center','download']]],
-  ['General',[['settings','Settings','settings'],['permissions','Permissions','shield'],['policies','Policies & terms','file'],['help','Help & guide','help']]]
+  ['General',[['settings','Settings','settings'],['policies','Policies & terms','file'],['help','Help & guide','help']]]
 ];
 const pages=Object.fromEntries([...groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])),...reviewNavItems.map(([id,name])=>[id,name])]);
 pages.studio='Brief studio';
-pages.welcome='Start';
+pages['workspace-clients']='Clients';
+pages['workspace-documents']='Documents';
 pages.cms='Owner Vault';
 pages.share='Shared brief';
 let evidenceFilter='all';
 Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
 const legacyComposerPages=new Set(['playground','images','video','audio','teacher','activity']);
-function resolvePage(page){if(page==='activity')return 'dashboard';return legacyComposerPages.has(page)?'new':pages[page]?page:'new';}
-const studioComposerPages=new Set(['new']);
-const independent=new Set([...studioComposerPages,'samples','saved','settings','permissions','cms','help','dashboard','plugins']);
+const retiredComposerRoutes=new Set(['new','welcome',...legacyComposerPages]);
+function resolvePage(page){if(!page||retiredComposerRoutes.has(page))return 'dashboard';if(page==='permissions'){window.__brSettingsTab='permissions';return 'settings';}return pages[page]?page:'dashboard';}
+const independent=new Set(['samples','saved','settings','cms','help','dashboard','plugins']);
 const storageKey='briefread.studio.projects.v1';
 function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
 function writeLocal(key,value){localStorage.setItem(key,JSON.stringify(value));}
 const defaultApiOrigin='https://briefread-api.vercel.app';
-const state={page:'new',text:'',context:'',files:[],brief:null,demo:false,saved:readLocal(storageKey,[]),events:[],api:readLocal('briefread.studio.api',defaultApiOrigin),research:null,change:null,blueprint:null,health:null,gate:null,busy:false};
+const state={page:'dashboard',text:'',context:'',files:[],brief:null,demo:false,saved:readLocal(storageKey,[]),events:[],api:readLocal('briefread.studio.api',defaultApiOrigin),research:null,change:null,blueprint:null,health:null,gate:null,busy:false};
 let toastTimer;
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
 function log(message){
@@ -154,7 +154,7 @@ function readLastNonStudio(){
   for(let i=stack.length-1;i>=0;i--){
     if(stack[i]?.page&&stack[i].page!=='studio'&&stack[i].page!=='share'&&pages[stack[i].page])return stack[i];
   }
-  return {page:'new',filter:'all',tab:'preview'};
+  return {page:'dashboard',filter:'all',tab:'preview'};
 }
 let lastNonStudioPage=readLastNonStudio().page;
 let shareTokenRoute='';
@@ -169,16 +169,18 @@ function parseHashRoute(rawHash){
 }
 function syncDocumentTitle(page){
   const label=pages[page]||'Scoping Studio';
-  document.title=`${label} — BriefRead`;
+  document.title=`${label} — BriefReady`;
 }
 function go(page,opts={}){
   if(typeof page==='string'&&page.startsWith('share/')){
     shareTokenRoute=page.slice(6).replace(/[^a-zA-Z0-9_-]/g,'');
     page='share';
   }
-  if(legacyComposerPages.has(page))page='new';
+  if(retiredComposerRoutes.has(page))page='dashboard';
+  if(page==='permissions'){window.__brSettingsTab='permissions';page='settings';}
   if(!pages[page])return;
   const prev=state.page;
+  if(prev!==page&&typeof stopSpeechInput==='function')stopSpeechInput();
   const stack=readNavStack();
   if(prev&&prev!==page){
     if(prev!=='studio'&&prev!=='share'){
@@ -204,7 +206,7 @@ function goBackFromStudio(){
   const origin=readLastNonStudio();
   if(origin.filter)evidenceFilter=origin.filter;
   if(origin.galleryTab&&typeof galleryTab!=='undefined')galleryTab=origin.galleryTab;
-  const target=origin.page&&origin.page!=='studio'&&pages[origin.page]?origin.page:'new';
+  const target=origin.page&&origin.page!=='studio'&&pages[origin.page]?origin.page:'dashboard';
   go(target);
 }
 function closeMenu(){$('sidebar').classList.remove('open');$('scrim').classList.remove('open');$('scrim').hidden=true;$('menuToggle').setAttribute('aria-expanded','false');}
@@ -214,14 +216,23 @@ function render(){
     if(window.briefreadStudioPreview)window.briefreadStudioPreview.paint();
     return;
   }
-  if(state.page==='welcome'||setupPages.has(state.page))return;
+  if(setupPages.has(state.page))return;
   renderNav();$('crumb').textContent=pages[state.page];
-  document.querySelector('.app').classList.toggle('home-page',studioComposerPages.has(state.page));
+  const composerPage=state.page==='dashboard';
+  document.querySelector('.app').classList.toggle('home-page',composerPage);
+  document.querySelector('.app').classList.toggle('workspace-home',state.page==='dashboard');
+  const topbar=document.querySelector('.app > .main > .topbar');
+  if(topbar)topbar.hidden=composerPage;
+  const breadcrumb=document.querySelector('.breadcrumbs');
+  const backButton=breadcrumb?.querySelector('[data-home-back]');
+  if(state.page==='dashboard')backButton?.remove();
+  else if(breadcrumb&&!backButton)breadcrumb.insertAdjacentHTML('afterbegin','<button type="button" class="workspace-home-back" data-home-back data-nav="dashboard" aria-label="Back to Home" title="Back to Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h11"/></svg></button>');
   $('settingsTrigger').innerHTML=icon('settings',18);
   $('menuToggle').innerHTML=icon('menu',19);
-  $('content').innerHTML=`<div class="br-view-enter">${studioComposerPages.has(state.page)?home():view()}</div>`;
+  $('content').innerHTML=`<div class="br-view-enter">${typeof workspaceWorkflowBar==='function'?workspaceWorkflowBar():''}${composerPage?home():view()}</div>`;
   window.briefreadTheme?.initReveals?.($('content'));
-  if(studioComposerPages.has(state.page))bindComposer();
+  if(composerPage)bindComposer();
+  if(typeof mountWorkspaceShell==='function')mountWorkspaceShell();
 }
 function section(ic,name,sub){return `<div class="section-head"><span class="section-icon">${icon(ic,19)}</span><div><h2>${name}</h2><p>${sub}</p></div></div>`;}
 function sampleCards(){return samples.map((s,i)=>`<button class="example" data-sample="${i}"><span class="example-icon i${i}">${icon(s.icon,20)}</span><span class="example-text"><strong>${s.name}</strong><small>${s.sub}</small></span>${icon('up',15)}</button>`).join('');}
@@ -429,69 +440,15 @@ function suggestedResearchQueries(b){
 }
 function view(){
   const b=state.brief;
+  if(state.page==='workspace-clients')return briefWorkspaceClients();
+  if(state.page==='workspace-documents')return briefWorkspaceDocuments();
   if(state.page==='policies')return policyView();
   if(state.page==='share')return window.briefreadStudioPreview?.renderSharedView?.(shareTokenRoute)||'<div class="card panel">Loading shared snapshot…</div>';
   if(state.page==='freelance')return freelanceView();
   if(state.page==='plugins')return clientPluginsView();
   if(state.page==='permissions')return window.briefreadChatAgent?window.briefreadChatAgent.permissionsView():'';
   if(state.page==='cms')return cmsView();
-  if(state.page==='dashboard'){
-    const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
-    const prefs=typeof localSetup==='function'?localSetup():{};
-    const ws=readLocal('briefread.workspace.profile.v1',{name:'Personal Studio',kind:'personal'});
-    const userName=gUser?.displayName?.split(' ')[0]||prefs.name||'Guest';
-    const hr=new Date().getHours();
-    const greeting=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
-    const dateLabel=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-    const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-    const activeCount=state.saved.length+(b&&!state.saved.some(s=>s.brief?.request_id===b.request_id)?1:0);
-    const draftCount=state.saved.filter(s=>s.brief?.provider_metadata?.provider==='local').length+(b?.provider_metadata?.provider==='local'?1:0);
-    const pendingDec=b?active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).length:0;
-    const confItems=b?active(b.confirmed_items):[];
-    const approvedReq=confItems.filter(x=>x.human_approved).length;
-    const openQs=b?active(b.client_questions).length:0;
-    const progressPct=confItems.length?Math.round((approvedReq/confItems.length)*100):0;
-    const typeCounts={};
-    state.saved.forEach(s=>{const t=title(s.brief?.decision_gate?.project_type||'other');typeCounts[t]=(typeCounts[t]||0)+1;});
-    const recentRows=state.saved.slice(0,6).map((s,i)=>{
-      const pType=title(s.brief?.decision_gate?.project_type||'project');
-      const status=s.brief?.provider_metadata?.provider==='local'?'Draft':'Reviewed';
-      return `<tr><td><strong>${esc(s.title)}</strong></td><td>${esc(pType)}</td><td>${tag(status,status==='Draft')}</td><td class="muted">${esc(new Date(s.savedAt).toLocaleDateString())}</td><td style="text-align:right"><div class="row" style="justify-content:flex-end;gap:6px"><button type="button" class="secondary sp-sm-btn" data-open="${i}">Open</button><button type="button" class="secondary sp-sm-btn" data-dup="${i}">Copy</button></div></td></tr>`;
-    }).join('');
-    return `<div class="dash-greet">
-        <div>
-          <span class="dash-meta">${esc(dateLabel)} · ${esc(ws.name||'Personal Studio')}</span>
-          <h1>${greeting}, ${esc(userName)}.</h1>
-          <p class="muted" style="margin:0">Keep client requirements evidence-linked, resolve open decisions, and hand off clean scope.</p>
-        </div>
-        <div class="row" style="gap:8px;flex-wrap:wrap">
-          <button type="button" class="primary" data-nav="new">${icon('plus',15)} New brief</button>
-          ${b?'<button type="button" class="secondary" data-nav="overview">Continue active brief</button>':'<button type="button" class="secondary" data-nav="samples">Sample gallery</button>'}
-          <button type="button" class="secondary" data-nav="freelance">Freelance studio</button>
-        </div>
-      </div>
-      <div class="dash-stats-strip">
-        <div class="dash-stat"><b>${activeCount}</b><small>Saved & active briefs</small></div>
-        <div class="dash-stat"><b>${draftCount}</b><small>Draft projects</small></div>
-        <div class="dash-stat"><b>${pendingDec}</b><small>Pending decisions</small></div>
-        <div class="dash-stat"><b>${approvedReq}</b><small>Approved requirements</small></div>
-      </div>
-      <div class="dash-grid">
-        <section class="card panel stack" style="padding:18px">
-          <div class="row" style="justify-content:space-between"><div><h2>Recent projects</h2><p class="muted" style="margin:0">Real briefs saved in this browser workspace.</p></div><button type="button" class="secondary sp-sm-btn" data-nav="saved">Manage all</button></div>
-          ${recentRows
-            ? `<div style="overflow-x:auto"><table class="dash-table"><thead><tr><th>Project</th><th>Type</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${recentRows}</tbody></table></div>`
-            : `<div class="empty" style="padding:34px 20px;text-align:center"><h3 style="font-family:var(--br-font-display);font-weight:400;margin:0 0 6px">Your project ledger is ready</h3><p class="muted" style="margin:0 0 14px">Start from a client message or load one of 8 sample templates.</p><div class="row" style="justify-content:center;gap:8px"><button type="button" class="primary" data-nav="new">Start first brief</button><button type="button" class="secondary" data-nav="samples">Browse gallery</button></div></div>`}
-        </section>
-        <aside class="card panel stack" style="padding:18px">
-          <h2>Workspace snapshot</h2>
-          ${b ? `<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between"><strong style="font-size:13px">${esc(generateSmartBriefTitle(b))}</strong><small class="muted">${progressPct}% approved</small></div><div class="dash-progress"><i style="width:${progressPct}%"></i></div><small class="muted">${openQs} open client question(s) ready in Client plugins.</small><div class="row" style="gap:6px;margin-top:4px"><button type="button" class="secondary sp-sm-btn" data-nav="evidence">Review evidence</button><button type="button" class="secondary sp-sm-btn" data-nav="plugins">Message client</button></div></div>` : '<p class="muted" style="margin:0">No brief active right now. Start a brief to track approvals and open questions.</p>'}
-          ${Object.keys(typeCounts).length ? `<div class="stack" style="gap:6px;padding-top:10px;border-top:1px solid var(--br-border)"><strong style="font-size:12px;color:var(--br-brass);text-transform:uppercase;letter-spacing:.08em">By Discipline</strong>${Object.entries(typeCounts).map(([k,v])=>`<div class="row" style="justify-content:space-between;font-size:13px"><span>${esc(k)}</span><strong>${v}</strong></div>`).join('')}</div>` : ''}
-          <div class="stack" style="gap:6px;padding-top:10px;border-top:1px solid var(--br-border)"><strong style="font-size:12px;color:var(--br-brass);text-transform:uppercase;letter-spacing:.08em">Quick templates</strong>${samples.slice(0,3).map((s,i)=>`<button type="button" class="secondary sp-sm-btn" style="justify-content:space-between" data-sample="${i}"><span>${esc(s.name)}</span><small class="muted">${esc(s.cat)}</small></button>`).join('')}</div>
-          ${isOwner?'<button type="button" class="secondary" style="margin-top:6px" data-nav="cms">Open Owner Vault</button>':''}
-        </aside>
-      </div>`;
-  }
+  if(state.page==='dashboard')return briefWorkspaceDashboard();
   if(state.page==='samples'){
     const cats=['All',...new Set(samples.map(s=>s.cat))];
     const q=sampleSearchQuery.trim().toLowerCase();
@@ -504,7 +461,7 @@ function view(){
           <p class="muted">Explore structured project examples, reusable brief templates, and complete evidence-linked scoping workflows.</p>
         </div>
         <div class="showcase-hero-actions">
-          <button type="button" class="primary" data-nav="new">Or start from a prompt ${icon('arrow',15)}</button>
+          <button type="button" class="primary" data-action="freshBrief">Or start from a prompt ${icon('arrow',15)}</button>
         </div>
       </section>
       <div class="showcase-toolbar">
@@ -570,7 +527,7 @@ function view(){
           const reqCount=active(s.brief?.confirmed_items).length;
           const pType=title(s.brief?.decision_gate?.project_type||'other');
           const isDraft=s.brief?.provider_metadata?.provider==='local';
-          return `<article class="saved-list-card">
+          return `<article class="saved-list-card" data-open-brief="${i}" tabindex="0" aria-label="Open saved brief: ${esc(s.title)}">
             <div class="saved-list-copy">
               <div class="saved-list-title"><button type="button" class="saved-row-link" data-open="${i}"><strong>${esc(s.title)}</strong></button>${tag(isDraft?'Draft':'Reviewed',isDraft)}<span class="tag">${esc(pType)}</span></div>
               <p class="muted">${reqCount} ${reqCount===1?'requirement':'requirements'} · Updated ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
@@ -582,7 +539,7 @@ function view(){
         }).join('')}</div>`)
       : `<div class="card panel empty">${state.saved.length?'No saved briefs match your current filter.':'No saved briefs yet. Analyzed briefs appear here automatically.'}</div>`;
     const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Synced briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
-    return heading('My briefs','Your project scoping workspace.',`<div class="row">${resumeBtn}<button type="button" class="secondary" data-nav="samples">Explore showcase</button><button type="button" class="primary" data-nav="new">${icon('plus',15)} New brief</button></div>`)+
+    return heading('My briefs','Your project scoping workspace.',`<div class="row">${resumeBtn}<button type="button" class="secondary" data-nav="samples">Explore showcase</button><button type="button" class="primary" data-action="freshBrief">${icon('plus',15)} New brief</button></div>`)+
       `<div class="saved-header-bar">
         <div class="sp-seg" role="tablist" aria-label="Brief collection filter">
           ${[['all','All briefs'],['you','Created by you'],['recent','Recently viewed']].map(([id,lbl])=>`<button type="button" role="tab" aria-selected="${savedScopeTab===id}" class="${savedScopeTab===id?'active':''}" data-saved-scope="${id}">${lbl}</button>`).join('')}
@@ -604,15 +561,18 @@ function view(){
     const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
     const prefs=typeof localSetup==='function'?localSetup():{reduceMotion:false,destination:'dashboard',workspaceName:'My Studio'};
     const statusOk=!state.health||state.health.status==='ok';
-    const navItems=[['appearance','Appearance'],['profile','Profile'],['workspace','Workspace'],['ai','AI Services'],['privacy','Privacy'],['security','Security'],['terms','Terms & Conditions'],['team','Permissions']];
+    const navItems=[['appearance','Appearance'],['profile','Profile'],['workspace','Workspace'],['integrations','Integrations'],['ai','AI Services'],['privacy','Privacy'],['security','Security'],['terms','Terms & Conditions'],['permissions','Permissions']];
     const consent=window.briefreadConsent?.get?.();
     let panel='';
     if(tab==='appearance'){
-      panel=`<section class="card panel stack"><h2>Appearance & Themes</h2><p class="muted">Switch between four complete design themes without losing your current work.</p>${window.briefreadTheme?window.briefreadTheme.renderSwatches():''}<div class="settings-row"><div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard refined transitions'}</small></div><button type="button" class="secondary" data-setup-action="account">Edit motion</button></div></section>`;
+      panel=`<section class="card panel stack"><h2>Appearance & Themes</h2><p class="muted">Choose a workspace theme. Your current work stays saved.</p>${window.briefreadTheme?window.briefreadTheme.renderSwatches():''}<div class="settings-row"><div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard refined transitions'}</small></div><button type="button" class="secondary" data-setup-action="account">Edit motion</button></div></section>`;
     }else if(tab==='profile'){
       panel=`<section class="card panel stack"><h2>Personal Profile</h2><div class="settings-row"><div><strong>${gUser?esc(gUser.displayName):(prefs.name||'Guest session')}</strong><small>${gUser?esc(gUser.email):'Sign in with Google to sync profile details'}</small></div><div class="row">${gUser?'<button class="secondary" data-setup-action="account">Edit profile</button><button class="secondary" data-setup-action="signout">Sign out</button>':'<button class="primary" data-setup-action="signin-page">Sign in</button>'}</div></div><div class="settings-row"><div><strong>Workspace onboarding</strong><small>Re-run the 3-step studio setup wizard anytime</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Run onboarding</button></div></section>`;
     }else if(tab==='workspace'){
-      panel=`<section class="card panel stack"><h2>Workspace Preferences</h2><div class="settings-row"><div><strong>Workspace name</strong><small>${esc(prefs.workspaceName||'My Studio')}</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Change</button></div><div class="settings-row"><div><strong>Default start page</strong><small>Where BriefRead opens when you sign in</small></div><span class="tag">${esc(title(prefs.destination||'dashboard'))}</span></div><div class="settings-row"><div><strong>Activity history</strong><small>Clear local browser audit log entries</small></div><button type="button" class="secondary" data-action="clearHistory">Clear history</button></div></section>`;
+      panel=`<section class="card panel stack"><h2>Workspace Preferences</h2><div class="settings-row"><div><strong>Workspace name</strong><small>${esc(prefs.workspaceName||'My Studio')}</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Change</button></div><div class="settings-row"><div><strong>Default start page</strong><small>Where BriefReady opens when you sign in</small></div><span class="tag">${esc(title(prefs.destination||'dashboard'))}</span></div><div class="settings-row"><div><strong>Activity history</strong><small>Clear local browser audit log entries</small></div><button type="button" class="secondary" data-action="clearHistory">Clear history</button></div></section>`;
+    }else if(tab==='integrations'){
+      const mcpEndpoint=(state.api||location.origin).replace(/\/+$/,'')+'/api/mcp';
+      panel=`<section class="card panel stack"><h2>Connect an AI assistant</h2><p class="muted">BriefReady exposes project and task tools through MCP. Connected assistants can read project details and stage a task only when the request includes your confirmation.</p><div class="settings-row"><div><strong>Protected MCP address</strong><small>Copy this into your assistant’s connection settings.</small><code id="mcpEndpoint" class="integration-endpoint">${esc(mcpEndpoint)}</code></div><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy address</button></div><div class="notice">The endpoint requires a valid Bearer session token. Store credentials in your assistant’s secure settings. BriefReady does not show, copy, or save your sign-in token, and each assistant has its own connection setup.</div><p class="muted">External messages, Google Calendar events, and payouts are not part of this connection.</p></section>`;
     }else if(tab==='ai'){
       panel=`<section class="card panel stack"><h2>AI & Service Status</h2><div class="settings-row"><div><strong>Analysis service</strong><small>Status of the live scoping engine</small></div><div class="row"><span class="status-pill ${statusOk?'':'offline'}"><i></i>${statusOk?'Ready':'Check needed'}</span><button type="button" class="secondary" data-action="health">Test</button></div></div><div id="serviceMessage" role="status">${state.health?healthStatusCards(state.health):''}</div>${isOwner?`<details class="dev-details"><summary>Owner diagnostics</summary><form id="settingsForm" class="stack" style="margin-top:10px"><label class="field"><span>Service origin</span><input id="apiOrigin" type="url" value="${esc(state.api)}"></label><div class="row"><button class="primary" type="submit">Save</button>${btn('Deep check','deepHealth','shield')}</div></form></details>`:''}</section>`;
     }else if(tab==='privacy'){
@@ -621,8 +581,10 @@ function view(){
       panel=`<section class="card panel stack"><h2>Security</h2><div class="settings-row"><div><strong>Server-only API keys</strong><small>Zero provider credentials ship to the browser or exported ZIP packs.</small></div>${tag('Enforced',false)}</div>${isOwner?'<div class="settings-row"><div><strong>Owner Vault</strong><small>Manage encrypted rotation key pools separately from user settings.</small></div><button type="button" class="primary" data-nav="cms">Open Vault</button></div>':''}</section>`;
     }else if(tab==='terms'){
       panel=`<section class="card panel stack"><h2>Terms & Conditions</h2><div class="settings-row"><div><strong>Consent status</strong><small>${consent?`Accepted on ${esc(new Date(consent.acceptedAt).toLocaleString())} (v${esc(consent.version)})`:'Not yet accepted on this browser'}</small></div>${tag(consent?'Accepted':'Pending',!consent)}</div><div class="settings-row"><div><strong>Full legal documents</strong><small>Terms of use, Privacy Policy, Data Storage, AI Output Policy, and Acceptable Use</small></div><button type="button" class="secondary" data-nav="policies">Read Policies</button></div>${consent?'<div class="settings-row"><div><strong>Withdraw acceptance</strong><small>Require re-checking Terms & Privacy on next sign-in</small></div><button type="button" class="secondary" data-action="revokeConsent">Withdraw</button></div>':''}</section>`;
+    }else if(tab==='permissions'){
+      panel=window.briefreadChatAgent?.permissionsView?.()||'<section class="card panel"><h2>Permissions & Consent</h2><p class="muted">Permission controls are currently unavailable.</p></section>';
     }else{
-      panel=`<section class="card panel stack"><h2>Permissions & Consent</h2><div class="settings-row"><div><strong>Assistant permissions</strong><small>Control edits, approvals, research, retention, and imported client inbox access</small></div><button type="button" class="secondary" data-nav="permissions">Manage permissions</button></div></section>`;
+      panel=`<section class="card panel stack"><h2>Permissions & Consent</h2><p class="muted">Choose a settings section to manage your workspace.</p></section>`;
     }
     return heading('Settings','Organize your appearance, profile, workspace, AI services, privacy, security, and terms.')+`<div class="settings-shell"><nav class="settings-nav" aria-label="Settings sections">${navItems.map(([id,lbl])=>`<button type="button" class="${tab===id?'active':''}" data-settings-tab="${id}">${lbl}</button>`).join('')}</nav><div>${panel}</div></div>`;
   }
@@ -708,7 +670,7 @@ function view(){
         </section>
         <div class="docs-pager">
           ${prevDoc?`<button type="button" class="secondary" data-doc-id="${esc(prevDoc.id)}">← ${esc(prevDoc.title)}</button>`:'<span></span>'}
-          ${nextDoc?`<button type="button" class="primary" data-doc-id="${esc(nextDoc.id)}">${esc(nextDoc.title)} →</button>`:'<button type="button" class="primary" data-nav="new">Start New Brief →</button>'}
+          ${nextDoc?`<button type="button" class="primary" data-doc-id="${esc(nextDoc.id)}">${esc(nextDoc.title)} →</button>`:'<button type="button" class="primary" data-action="freshBrief">Start New Brief →</button>'}
         </div>
       </article>
       <aside class="docs-toc" aria-label="On this page">
@@ -728,7 +690,7 @@ function view(){
       </aside>
     </div>`;
   }
-  if(!b)return heading(esc(pages[state.page]),'Open or analyze a brief to unlock this review page.')+'<div class="card panel stack"><h2>No active brief</h2><p class="muted">Paste a client message in New brief, load a sample template, or open a saved project.</p><div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div></div>';
+  if(!b)return heading(esc(pages[state.page]),'Open or analyze a brief to unlock this review page.')+'<div class="card panel stack"><h2>No active brief</h2><p class="muted">Paste a client message in the Home workspace, load a sample template, or open a saved project.</p><div class="row"><button class="primary" data-action="freshBrief">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div></div>';
   return briefSubnav(b)+briefView(b);
 }
 function briefView(b){
@@ -912,12 +874,36 @@ function commandResults(rawQ=''){
     {kind:'Theme',label:'Switch to Obsidian (Dark)',sub:'Graphite & Emerald Mint',act:'theme',val:'obsidian'},
     {kind:'Theme',label:'Switch to Atelier (Light)',sub:'Warm Ivory & Pine',act:'theme',val:'atelier'},
     {kind:'Theme',label:'Switch to Midnight',sub:'Deep Navy & Teal',act:'theme',val:'midnight'},
-    {kind:'Theme',label:'Switch to Forest',sub:'Sage & Deep Forest',act:'theme',val:'forest'},
   ].filter(it=>!q||it.label.toLowerCase().includes(q)||it.sub.toLowerCase().includes(q)||it.kind.toLowerCase().includes(q)).slice(0,14);
   box.innerHTML=items.length?items.map(it=>`<button type="button" class="command-result" data-cmd-act="${esc(it.act)}" data-cmd-val="${esc(it.val)}"><span><strong>${esc(it.label)}</strong><small>${esc(it.sub)}</small></span><span class="tag">${esc(it.kind)}</span></button>`).join(''):'<div class="empty" style="padding:20px;text-align:center">No matching briefs, templates, or pages.</div>';
 }
+function openSavedBrief(index){
+  const saved=state.saved[+index];
+  if(!saved)return false;
+  recordBriefView(briefViewKey(saved));
+  state.demo=!!saved.demo;
+  state.brief=structuredClone(saved.brief);
+  state.text=state.brief.original_request||'';
+  resetResults();
+  go('overview');
+  return true;
+}
+function startFreshBrief(){
+  const hasComposerContent=Boolean(state.text.trim()||state.context.trim()||state.files.length);
+  const savedCurrent=state.brief&&state.saved.some(saved=>saved.brief?.request_id===state.brief.request_id);
+  const hasUnsavedBrief=Boolean(state.brief&&!state.demo&&!savedCurrent);
+  if((hasComposerContent||hasUnsavedBrief)&&!confirm('Start a new brief? This clears the current unsaved request and attachments.'))return false;
+  state.text='';state.context='';state.files=[];state.brief=null;state.demo=false;
+  resetResults();
+  go('dashboard');
+  requestAnimationFrame(()=>document.getElementById('request')?.focus());
+  toast('New brief ready. Add a client request or choose a template.');
+  return true;
+}
 document.addEventListener('click',async event=>{
   if(openSavedMenuIndex!==null&&!event.target.closest('.saved-menu-wrap')){openSavedMenuIndex=null;if(state.page==='saved')render();}
+  const card=event.target.closest('.saved-list-card[data-open-brief]');
+  if(card&&!event.target.closest('button,a,input,select,textarea,[role="menu"]')){openSavedBrief(card.dataset.openBrief);return;}
   const el=event.target.closest('button');if(!el)return;
   const d=el.dataset;
   if(d.savedMenu!==undefined){const idx=+d.savedMenu;openSavedMenuIndex=openSavedMenuIndex===idx?null:idx;render();return;}
@@ -933,7 +919,7 @@ document.addEventListener('click',async event=>{
     $('commandDialog')?.close();
     if(d.cmdAct==='nav')go(d.cmdVal);
     else if(d.cmdAct==='open'){const s=state.saved[+d.cmdVal];if(s){recordBriefView(briefViewKey(s));state.demo=!!s.demo;state.brief=structuredClone(s.brief);state.text=s.brief.original_request||'';resetResults();go('overview');}}
-    else if(d.cmdAct==='sample'){state.text=samples[+d.cmdVal].text;state.files=[];go('new');toast('Template loaded.');}
+    else if(d.cmdAct==='sample'){state.text=samples[+d.cmdVal].text;state.files=[];go('dashboard');toast('Template loaded.');}
     else if(d.cmdAct==='theme'){window.briefreadTheme?.set(d.cmdVal,true);}
     return;
   }
@@ -956,7 +942,7 @@ document.addEventListener('click',async event=>{
   if(d.evFilter){evidenceFilter=d.evFilter;render();return;}
   if(d.researchChip){const inp=$('researchQueryInput');if(inp){inp.value=d.researchChip;$('researchForm')?.requestSubmit();}return;}
   if(d.nav){go(d.nav);return;}
-  if(d.sample!==undefined){state.text=samples[+d.sample].text;state.files=[];go('new');toast('Sample request loaded.');return;}
+  if(d.sample!==undefined){state.text=samples[+d.sample].text;state.files=[];go('dashboard');toast('Sample request loaded.');return;}
   if(d.remove!==undefined){state.files.splice(+d.remove,1);renderFiles();return;}
   if(d.openCloud){
     try{
@@ -972,7 +958,7 @@ document.addEventListener('click',async event=>{
     }
     return;
   }
-  if(d.open!==undefined){const s=state.saved[+d.open];if(!s)return;recordBriefView(briefViewKey(s));state.brief=structuredClone(s.brief);state.demo=!!s.demo;state.text=state.brief.original_request||'';resetResults();go('overview');return;}
+  if(d.open!==undefined){openSavedBrief(d.open);return;}
   if(d.delete!==undefined){if(confirm('Delete this browser-local project?')){const old=state.saved;state.saved=old.filter((_,i)=>i!==+d.delete);if(!saveProjects())state.saved=old;render();}return;}
   if(d.quote!==undefined){await copy(active(state.brief.confirmed_items)[+d.quote].source_quote);return;}
   if(d.approve!==undefined){const e=active(state.brief.confirmed_items)[+d.approve];if(!sourceMatches(state.brief,e))return;e.human_approved=!e.human_approved;log(e.human_approved?'Approved a requirement':'Removed requirement approval');render();return;}
@@ -982,9 +968,67 @@ document.addEventListener('click',async event=>{
   if(d.action){
     switch(d.action){
       case 'openCommand':openCommand();break;
+      case 'freshBrief':startFreshBrief();break;
+      case 'prepareCalendar':{
+        const dialog=$('calendarPrepDialog');
+        const brief=state.brief;
+        const eventTitle=brief&&typeof generateSmartBriefTitle==='function'?`BriefReady · ${generateSmartBriefTitle(brief)}`:'BriefReady planning session';
+        const decisions=brief?active(brief.missing_decisions).filter(item=>!(item.resolved_value||'').trim()).map(item=>'- '+item.field):[];
+        const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+        if($('calTitle'))$('calTitle').value=eventTitle;
+        if($('calDate'))$('calDate').value=new Date(tomorrow.getTime()-tomorrow.getTimezoneOffset()*60000).toISOString().slice(0,10);
+        if($('calTime'))$('calTime').value='10:00';
+        if($('calAgenda'))$('calAgenda').value=decisions.length?`Open decisions to confirm:\n${decisions.join('\n')}`:'Review project requirements and next steps.';
+        dialog?.showModal();
+        break;
+      }
+      case 'openGoogleCalTemplate':{
+        const title=$('calTitle')?.value.trim();
+        const date=$('calDate')?.value;
+        const time=$('calTime')?.value;
+        if(!title||!date||!time){toast('Add an event title, date, and start time first.');break;}
+        const start=new Date(`${date}T${time}:00`);
+        if(!Number.isFinite(start.getTime())){toast('Choose a valid event date and time.');break;}
+        const end=new Date(start.getTime()+30*60*1000);
+        const stamp=value=>value.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+        const url=new URL('https://calendar.google.com/calendar/render');
+        url.searchParams.set('action','TEMPLATE');
+        url.searchParams.set('text',title);
+        url.searchParams.set('dates',`${stamp(start)}/${stamp(end)}`);
+        url.searchParams.set('details',$('calAgenda')?.value.trim()||'');
+        window.open(url.toString(),'_blank','noopener,noreferrer');
+        $('calendarPrepDialog')?.close();
+        toast('Review the event in Google Calendar, then save it there.');
+        break;
+      }
+      case 'downloadCalendarIcs':{
+        const title=$('calTitle')?.value.trim();
+        const date=$('calDate')?.value;
+        const time=$('calTime')?.value;
+        if(!title||!date||!time){toast('Add an event title, date, and start time first.');break;}
+        const start=new Date(`${date}T${time}:00`);
+        if(!Number.isFinite(start.getTime())){toast('Choose a valid event date and time.');break;}
+        const end=new Date(start.getTime()+30*60*1000);
+        const stamp=value=>value.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+        const escapeIcs=value=>String(value||'').replace(/\\/g,'\\\\').replace(/,/g,'\\,').replace(/;/g,'\\;').replace(/\r?\n/g,'\\n');
+        const content=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//BriefReady//Calendar Draft//EN','BEGIN:VEVENT','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'DTEND:'+stamp(end),'SUMMARY:'+escapeIcs(title),'DESCRIPTION:'+escapeIcs($('calAgenda')?.value.trim()||''),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+        const blob=new Blob([content],{type:'text/calendar;charset=utf-8'});
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);link.download='briefready-calendar-event.ics';link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        $('calendarPrepDialog')?.close();
+        toast('Calendar invite downloaded.');
+        break;
+      }
+      case 'copyMcpEndpoint':{
+        const endpoint=$('mcpEndpoint')?.textContent?.trim();
+        if(endpoint){await copy(endpoint);toast('MCP endpoint copied.');}
+        break;
+      }
       case 'resetShowcase':sampleCategoryFilter='All';sampleSearchQuery='';render();break;
       case 'copyDocPage':{const pre=document.querySelector('.docs-article')?.innerText||'';await copy(pre);toast('Documentation page copied.');break;}
       case 'copyDocCode':{const pre=document.querySelector('.docs-pre')?.textContent||'';await copy(pre);toast('Code snippet copied.');break;}
+      case 'openMobileMenu':$('menuToggle')?.click();break;
       case 'preview':if(state.brief&&!state.demo&&!confirm('Replace the active brief with the curated sample?'))return;preview();break;
       case 'syncCloud':{
         toast('Checking cloud database…');
@@ -1061,6 +1105,10 @@ $('menuToggle').onclick=()=>{navCollapsed=false;document.querySelector('.app').c
 $('scrim').onclick=closeMenu;
 $('commandClose')?.addEventListener('click',()=>$('commandDialog')?.close());
 document.addEventListener('keydown',event=>{
+  const savedCard=event.target.closest?.('.saved-list-card[data-open-brief]');
+  if(savedCard&&event.target===savedCard&&(event.key==='Enter'||event.key===' ')){
+    event.preventDefault();openSavedBrief(savedCard.dataset.openBrief);return;
+  }
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openCommand();return;}
   if($('commandDialog')?.open&&['ArrowDown','ArrowUp'].includes(event.key)){
     const results=[...document.querySelectorAll('.command-result')];
@@ -1078,11 +1126,11 @@ window.addEventListener('popstate',()=>{
   const resolved=parseHashRoute(raw);
   state.page=resolved;
   syncDocumentTitle(resolved);
-  if(legacyComposerPages.has(raw))history.replaceState({page:'new'},'', '#new');
+  if(retiredComposerRoutes.has(raw))history.replaceState({page:'dashboard'},'', '#dashboard');
   closeMenu();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
 });
 const initialPage=location.hash.slice(1);
 state.page=parseHashRoute(initialPage);
+if(retiredComposerRoutes.has(initialPage))history.replaceState({page:'dashboard'},'', '#dashboard');
 syncDocumentTitle(state.page);
-if(legacyComposerPages.has(initialPage))history.replaceState({page:'new'},'', '#new');
 render();

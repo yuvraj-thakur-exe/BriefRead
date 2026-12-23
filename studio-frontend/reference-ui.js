@@ -17,21 +17,26 @@ function renderStudioNav(){
   const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
   const profile=gUser?.displayName||activeLocalProfileName();
   const accountSub=gUser?esc(gUser.email):'Guest session · Sign in';
-  const startPage=new URLSearchParams(location.search).has('preview')?'new':'welcome';
-  const lookup=Object.fromEntries(groups.flatMap(([,items])=>items.map(item=>[item[0],item])));
-  const item=id=>{const [,name,ic]=lookup[id];return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
-  const reviewPages=new Set(['overview','evidence','decision','questions','research','tasks','dod','changes','blueprint','exports']);
+  const startPage='dashboard';
+  const lookup=Object.fromEntries([...groups.flatMap(([,items])=>items),...reviewNavItems,['workspace-clients','Clients','chat'],['workspace-documents','Documents','file']].map(item=>[item[0],item]));
+  const names={dashboard:'Home',saved:'Projects',samples:'Templates',plugins:'Client tools',exports:'Export center'};
+  const item=id=>{const [,label,ic]=lookup[id],name=names[id]||label;return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
   const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-  const activeBriefRow=state.brief?`<button class="nav-item nav-active-brief ${reviewPages.has(state.page)?'active':''}" data-nav="overview" title="Active brief" aria-label="Open active brief" ${reviewPages.has(state.page)?'aria-current="page"':''}>${icon('scan',17)}<span>Active brief</span><b class="nav-live-badge">${active(state.brief.confirmed_items).length}</b></button>`:'';
-  $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefRead Studio home"><img src="mark.svg" alt=""><strong>BriefRead</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
+  const themeIcon='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
+  $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefReady Studio home"><img src="mark.svg" alt=""><strong>BriefReady</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
+  <button type="button" class="ws-sidebar-search" data-action="openCommand" aria-label="Search workspace">${icon('search',17)}<span>Search</span><kbd>⌘ K</kbd></button>
   <nav class="nav-scroll" aria-label="Workspace navigation">
-    <div class="nav-group"><div class="nav-label">Workspace</div>${['dashboard','new','saved','samples'].map(item).join('')}${activeBriefRow}</div>
-    <div class="nav-group"><div class="nav-label">Tools</div>${['freelance','plugins','permissions'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">Workspace</div>${['dashboard','saved','samples','workspace-clients','workspace-documents'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">Tools</div>${['plugins','freelance'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">Explore</div>
+      <a class="nav-item" href="index.html" title="Product site">${icon('globe',17)}<span>Product site</span></a>
+    </div>
   </nav>
   <div class="studio-sidebar-foot"><div class="utility-row">
+    <button type="button" data-action="cycleTheme" title="Switch theme" aria-label="Switch theme">${themeIcon}</button>
     <button data-nav="settings" title="Settings" aria-label="Settings">${icon('settings',17)}</button>
     <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
-    <button data-nav="policies" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</button>
+    <a href="policies.html" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</a>
     ${isOwner?`<button data-nav="cms" title="Owner Vault" aria-label="Owner Vault">${icon('shield',17)}</button>`:''}
   </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span></button></div>`;
   $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
@@ -59,15 +64,21 @@ function galleryBody(){
   return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button type="button" class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i,{cat:s.cat||'Template',level:s.level||'Standard'})}<span class="gallery-card-copy"><strong>${esc(s.name)}</strong><small>${i===0?'Curated brief · Preview':esc(s.sub)}</small></span></button>`).join('')}</div>`;
 }
 function studioHome(){
-  const headingText='Turn client requests into clear project scope.';
+  const isHome=state.page==='dashboard';
+  const headingText=isHome?'Build your brief with BriefReady':'Turn client requests into clear project scope.';
+  const homeSuggestions=[
+    ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
+    ['chat','Client tools','plugins'],['folder','My briefs','saved']
+  ];
   return `<div class="studio-home">
+    <button type="button" class="ws-home-mobile-menu" data-action="openMobileMenu" aria-label="Open navigation">${icon('menu',17)}</button>
     <section class="studio-center">
-      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefReady logo"><svg class="studio-emblem br-logo-trace" width="26" height="26" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect class="br-trace-a" x="6" y="6" width="24" height="30" rx="5" stroke="currentColor" stroke-width="3.2"/><rect class="br-trace-b" x="18" y="12" width="24" height="30" rx="5" stroke="var(--br-accent)" stroke-width="3.2"/><path class="br-trace-c" d="M24 23h12M24 29h8" stroke="var(--br-accent)" stroke-width="2.8" stroke-linecap="round"/></svg></button><span class="br-track-kicker">BRIEFREADY STUDIO</span></div>
+      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefReady logo"><img class="home-brand-mark" src="mark.svg" alt=""></button>${isHome?'':'<span class="br-track-kicker">BRIEFREADY STUDIO</span>'}</div>
       <h1 data-br-text-reveal="words">${headingText}</h1>
-      <p class="composer-intro">Bring conversations, documents, and ideas together. Build evidence-backed briefs and reliable project handoffs.</p>
+      ${isHome?'':'<p class="composer-intro">Bring conversations, documents, and ideas together. Build evidence-backed briefs and reliable project handoffs.</p>'}
       <div class="studio-prompt">
         <label class="composer-label" for="request"><span>New client request</span><small>Enter to send · Shift + Enter for a new line</small></label>
-        <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="What client request would you like to scope?">${esc(state.text)}</textarea>
+        <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="${isHome?'What would you like to scope today?':'What client request would you like to scope?'}">${esc(state.text)}</textarea>
         <div id="contextWrap" class="prompt-context" ${contextOpen?'':'hidden'}><label for="context">Project context</label><input id="context" maxlength="1000" value="${esc(state.context)}" placeholder="Add optional background or constraints"></div>
         <div class="files" id="files"></div><div id="fileError" class="form-error" role="alert"></div>
         <div class="prompt-tools">
@@ -83,15 +94,15 @@ function studioHome(){
         </div>
       </div>
       <div id="analysisError" class="prompt-error" role="alert"></div>
-      <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${suggestions.map(([ic,label,target])=>`<button type="button" class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div></div>
+      <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${(isHome?homeSuggestions:suggestions).map(([ic,label,target])=>`<button type="button" class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div></div>
     </section>
-    <section class="workspace-shortcuts" aria-label="Workspace shortcuts">
+    ${isHome?'':`<section class="workspace-shortcuts" aria-label="Workspace shortcuts">
       <button data-nav="${state.brief?'overview':'samples'}"><span>${icon('scan',20)}</span><div><strong>${state.brief?'Open active brief':'Sample gallery'}</strong><small>${state.brief?active(state.brief.confirmed_items).length+' requirement(s) ready':'Load real project templates'}</small></div>${icon('arrow',16)}</button>
       <button data-nav="plugins"><span>${icon('chat',20)}</span><div><strong>Client plugins</strong><small>3-format drafts & reply matcher</small></div>${icon('arrow',16)}</button>
       <button data-nav="freelance"><span>${icon('file',20)}</span><div><strong>Freelance toolkit</strong><small>Prompts, proposals & checks</small></div>${icon('arrow',16)}</button>
-    </section>
+    </section>`}
     <section class="studio-gallery">
-      <div class="gallery-heading"><div><span>LIBRARY</span><h2>Explore your workspace</h2></div></div>
+      <div class="gallery-heading"><div><span>LIBRARY</span><h2>${isHome?'Your briefs & templates':'Explore your workspace'}</h2></div></div>
       <div class="gallery-toolbar"><div class="gallery-tabs" aria-label="Brief gallery">${[['samples','Sample briefs'],['saved','My briefs'],['workflow','Workflow']].map(([id,label])=>`<button class="${galleryTab===id?'selected':''}" data-gallery="${id}" aria-pressed="${galleryTab===id}">${label}</button>`).join('')}</div>
       <button class="browse-all" data-action="browseGallery">Browse all ${icon('arrow',16)}</button></div>
       <div id="galleryBody">${galleryBody()}</div>
@@ -163,6 +174,20 @@ function bindSpeechInput(button,input,notify){
       recognition.lang=document.documentElement.lang||'en';
       recognition.continuous=true;recognition.interimResults=true;
       let finalText='',currentText='';
+      function writeTranscript(spoken){
+        const prefix=before&&!/\s$/.test(before)&&spoken?' ':'';
+        const suffix=after&&!/^\s/.test(after)&&spoken?' ':'';
+        const value=before+prefix+spoken+suffix+after;
+        const max=input.maxLength>0?input.maxLength:Infinity;
+        if(value.length>max){controller.stop();notify('Text limit reached.');return false;}
+        writing=true;
+        input.value=value;
+        const cursor=(before+prefix+spoken).length;
+        input.setSelectionRange(cursor,cursor);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        writing=false;
+        return true;
+      }
       recognition.onresult=e=>{
         if(!running||session!==recognition)return;
         failures=0;
@@ -175,17 +200,7 @@ function bindSpeechInput(button,input,notify){
           else currentText+=(currentText?' ':'')+part;
         }
         const spoken=[finalText,currentText].filter(Boolean).join(' ');
-        const prefix=before&&!/\s$/.test(before)&&spoken?' ':'';
-        const suffix=after&&!/^\s/.test(after)&&spoken?' ':'';
-        const value=before+prefix+spoken+suffix+after;
-        const max=input.maxLength>0?input.maxLength:Infinity;
-        if(value.length>max){controller.stop();notify('Text limit reached.');return;}
-        writing=true;
-        input.value=value;
-        const cursor=(before+prefix+spoken).length;
-        input.setSelectionRange(cursor,cursor);
-        input.dispatchEvent(new Event('input',{bubbles:true}));
-        writing=false;
+        writeTranscript(spoken);
       };
       recognition.onerror=e=>{
         if(!running)return;
@@ -196,6 +211,10 @@ function bindSpeechInput(button,input,notify){
       recognition.onend=()=>{
         if(!running||session!==recognition)return;
         session=null;
+        // Only carry finalized speech into the next browser session.
+        // Interim hypotheses can be repeated by the recognizer on restart.
+        if(!writeTranscript(finalText))return;
+        if(!finalText)failures++;
         if(failures>=5){controller.stop();notify('No speech detected. Tap the microphone to try again.');return;}
         // Browsers may end a continuous session after silence. Keep the
         // completed text and resume until the user explicitly stops.

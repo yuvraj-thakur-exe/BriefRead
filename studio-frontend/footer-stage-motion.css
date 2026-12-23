@@ -1,0 +1,61 @@
+/* Footer and project-stage motion */
+.pixel-footer{min-height:clamp(560px,58vw,850px);padding:clamp(110px,13vw,210px) 20px clamp(55px,7vw,110px);align-content:center;isolation:isolate;background:#a5d2e8}
+.pixel-footer canvas{z-index:-1;image-rendering:pixelated;cursor:crosshair}
+.footer-words{top:8%;left:4%;right:4%;text-align:center;font-size:clamp(36px,6.2vw,100px);line-height:1.02;white-space:nowrap}
+.footer-card{width:min(700px,94%);max-width:none;min-height:clamp(300px,30vw,410px);border:0;border-radius:0;padding:clamp(25px,3.5vw,52px);box-shadow:0 15px 40px #244b6126;gap:12px}
+.footer-card [data-mark] svg{width:29px;height:46px;transition:transform .35s}
+.footer-card [data-mark]:hover svg{transform:rotate(-8deg) scale(1.08)}
+.footer-card h2{font-size:clamp(35px,4vw,62px);font-weight:600}
+.footer-card p{font-size:clamp(16px,1.6vw,23px)}
+.footer-card .pill{background:var(--lime);color:#111;border-color:#111}
+.footer-card .pill:hover{background:#111;color:#fff}
+.footer-card>div:last-child{font-size:14px}
+.footer-card>div a:hover{text-decoration:underline}
+.stage-card{min-height:260px;overflow:hidden;position:relative;transition:transform .3s,box-shadow .3s}
+.stage-card:hover,.stage-card:focus-within{transform:translateY(-4px);box-shadow:0 12px 25px #1112}
+.stage-card svg{width:80px;height:80px;overflow:visible;animation:none!important;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+.stage-card svg>*{transform-box:fill-box;transform-origin:center}
+.stage-card:hover svg,.stage-card:focus-within svg{transform:scale(1.12)}
+.stage-card svg>*{animation:stagePulse 3s ease-in-out infinite;animation-delay:calc(var(--n)*-.13s)}
+@keyframes stagePulse{0%,100%{scale:1}50%{scale:.88 1}}
+.stage-card:nth-child(3n+2) svg>*{animation-name:stageTurn}
+@keyframes stageTurn{0%,100%{rotate:0deg}50%{rotate:12deg}}
+.stage-card:nth-child(3n) svg>*{animation-name:stageRock}
+@keyframes stageRock{0%,100%{translate:0 0}50%{translate:0 -4px}}
+.stage-card:hover svg>*,.stage-card:focus-within svg>*{animation-duration:1s}
+.stage-card:first-child svg circle{animation-name:stagePulse}
+.stage-card:first-child svg circle:nth-child(even){animation-delay:-.5s}
+.stage-card p{line-height:1.35}
+.stage-toggle{min-height:32px}
+@media(max-width:600px){
+ .pixel-footer{min-height:540px;padding:110px 10px 45px}
+ .footer-words{white-space:normal;font-size:clamp(32px,9vw,50px)}
+ .footer-card{min-height:300px}
+ .stage-card{min-height:215px;padding:14px}
+ .stage-card svg{width:58px;height:58px}
+}
+@media(prefers-reduced-motion:reduce){.stage-card svg>*,.footer-card [data-mark] svg{animation:none!important;transition:none}}
+.stage-card .stage-toggle{position:relative;z-index:1}
+.stage-card.stage-motion-0 svg circle{animation:stagePulse 2s ease-in-out infinite}
+.stage-card.stage-motion-0 svg circle:nth-child(even){animation-delay:-.8s}
+.stage-card.stage-motion-1 svg{animation:stageSpin 12s linear infinite!important}
+@keyframes stageSpin{to{rotate:360deg}}
+.stage-card.stage-motion-2 svg{animation:stageArch 3s ease-in-out infinite!important}
+@keyframes stageArch{0%,100%{rotate:-5deg}50%{rotate:5deg}}
+.stage-card.stage-motion-3 svg circle:nth-child(n+3){animation:none;translate:var(--look-x,0) var(--look-y,0);transition:translate .2s}
+.stage-card.stage-motion-4 svg circle{animation:stagePlay 3s ease-in-out infinite alternate}
+@keyframes stagePlay{to{translate:18px 0}}
+.stage-card.stage-motion-7 svg path{transform-origin:40px 40px;transform-box:view-box;animation:stageTurn 4s linear infinite}
+.stage-card.stage-motion-8 svg rect,.stage-card.stage-motion-9 svg rect{animation:stagePulse 1.2s ease-in-out infinite alternate;animation-delay:calc(var(--n)*-.1s)}
+.stage-card.stage-motion-12 svg,.stage-card.stage-motion-14 svg{animation:stageSpin 10s linear infinite!important}
+.stage-card.stage-motion-17 svg>*{animation:stageRock 1.8s ease-in-out infinite alternate}
+.stage-card:hover svg>*,.stage-card:focus-within svg>*{animation-duration:.9s}
+@media(prefers-reduced-motion:reduce){.stage-card svg,.stage-card svg>*{animation:none!important;transition:none!important}}
+.word-step{margin-right:.25em}
+.word-step:last-child{margin-right:0}
+.stage-motion-0,.stage-motion-1,.stage-motion-7,.stage-motion-13,.stage-motion-14,.stage-motion-17{background:#a5d2e8!important}
+.stage-motion-2,.stage-motion-8,.stage-motion-11,.stage-motion-16{background:#ffa068!important}
+.stage-motion-3,.stage-motion-4,.stage-motion-9,.stage-motion-15{background:#c8ee3f!important}
+.stage-motion-5,.stage-motion-6,.stage-motion-12{background:#d4dcd4!important}
+.stage-motion-10{background:#f6c86e!important}
+.stage-card svg{margin-top:auto}

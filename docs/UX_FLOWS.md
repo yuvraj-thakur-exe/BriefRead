@@ -1,26 +1,36 @@
 # BriefReady — UX Flows & Navigation Architecture
 
-## 1. Primary Entry & Onboarding Journey
+## 1. Public site and workspace entry
 
-`#welcome` (Editorial Landing + MP4 Video Tour + Interactive 4-Stage Walkthrough)
-→ `#signin` (Google-only OAuth gated behind unchecked Privacy Policy & Terms consent checkbox)
-→ `#onboarding` (First-time 3-step setup: Profile → Role & Categories → Workspace & Theme → Ready)
-→ `#dashboard` (Personalized greeting, active brief progress, recent briefs, discipline templates)
-→ `#new` (Client request intake composer, attachments, voice input, 8-template Library)
-→ `#studio` (Split AI Assistant + Tabbed Workspace: Preview, Prompt, Questionnaire, AI README, Code / ZIP, Plugins)
+`index.html` is the public landing page. Its sign-in and sign-up calls-to-action open the account flow. The account Back button returns to the public landing page. Direct account entry remains usable.
 
-Returning users with completed onboarding bypass `#onboarding` and route directly to `#dashboard` / `#new`. Owner (`yuvrajlaptop2008@gmail.com`) reveals `#cms` / `/cms` Vault automatically after sign-in.
+The workspace opens on `#dashboard`, which is the Home request composer. Starting a new brief opens a clean composer with no sample request or prior attachments. Choosing a template is the explicit action that fills the composer with sample content.
 
-## 2. Contextual Workspace & Studio Flows
+`#new` and `#welcome` remain compatibility aliases and resolve to `#dashboard`; they are not separate app pages. Older product-site links open `workspace.html` without a retired hash.
 
-- **Back Navigation (`goBackFromStudio()`):** Persistent `sessionStorage` navigation stack returns to the exact originating page (`#saved`, `#dashboard`, `#samples`, `#new`) without losing brief edits.
-- **5-Stage Clickable Pipeline:** `01 Request` (`#overview`) → `02 Evidence` (`#evidence`) → `03 Decisions` (`#decision`) → `04 Plan & DoD` (`#tasks`) → `05 Handoff` (`Code / ZIP` tab).
-- **Evidence & Zero-Assumption Loop:** Every requirement card displays Category, ID, Status (`Approved` / `Rejected` / `Modified` / `Pending review` / `Source missing`), `Ask AI` line discussion, `Approve`, `Reject`, and verbatim `Source quote`.
-- **Change Orders (`#changes`):** Compares locked immutable baseline snapshot against incoming client requests without inventing pricing or delivery dates.
-- **Freelancer Studio (`#freelance` / `/freelancer`):** Service discipline selector + Quote Readiness 2.0 + Scope & Prompt outputs.
+## 2. Core scoping loop
 
-## 3. Empty, Loading, Error & Completed States
+`#dashboard` → submit client text or files → `#studio` → `#overview` → `#evidence` → `#decision` → `#questions` → `#tasks` / `#dod` → `#changes` → `#blueprint` → `#exports`.
 
-- **Empty Brief:** Actionable empty state offering `Load sample brief` or `Return to previous page`.
-- **No Open Decisions / Questions:** Green `.sp-completed-note` confirmation instead of empty dark boxes.
-- **Offline / Unprovisioned DB:** Honest `Offline fallback` tag on local drafts and `503 PERSISTENCE_UNAVAILABLE` feedback on Share/Report/AI endpoints with preserved user input and `Retry`.
+The global sidebar stays focused on Home, Projects, Templates, Clients, Documents, Client tools, and Freelance workspace. Review and delivery destinations appear inside contextual brief navigation. Activity and the separate Active brief sidebar item are removed.
+
+## 3. Account and Back behavior
+
+- Signup and sign-in Back return to `index.html`.
+- Onboarding and profile cancellation return to the last available non-account app screen, or Home when no origin is recorded.
+- Split Studio Back returns to its originating workspace page using the browser session navigation stack.
+
+## 4. Studio and Home interactions
+
+- Split Studio keeps Preview, Prompt, Questionnaire, AI README, Code / ZIP, and Plugins visible. The tab toolbar wraps on small screens.
+- Home suggestion chips wrap rather than requiring a horizontal scroll.
+- “New” is a floating quick action. It clears existing composer state (with confirmation when current unsaved content would be replaced) and focuses the blank request field.
+- The floating timer action toggles the browser-local session timer.
+- Clicking or keyboard-activating a saved brief card opens that brief. Card menu buttons keep their own actions.
+- The landing connected-workflow ring shows the BriefReady mark and stages without the “Client project” label.
+
+## 5. Empty, loading, error and completed states
+
+- Empty briefs provide a clear path to a clean Home composer, sample gallery, or Projects.
+- No open decisions/questions show the existing completed state.
+- Offline or unprovisioned DB states remain explicit; failed operations preserve user input and offer retry where supported.

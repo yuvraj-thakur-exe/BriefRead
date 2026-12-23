@@ -15,6 +15,6 @@
 ## Functional & Security
 - [x] Google-only `#signin` blocks login until Privacy & Terms checkbox is checked
 - [x] Back button preserves originating page (`#saved` → `#studio` → `#saved`)
-- [x] All 4 themes (`atelier`, `obsidian`, `midnight`, `forest`) persist in `localStorage`
+- [x] All selectable themes (`atelier`, `obsidian`, `midnight`) persist in `localStorage`
 - [x] `Remix`, Activity, and Search chrome removed; zero emojis (`lucide` / stroke SVGs only)
 - [x] `npm run security:scan`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build:firebase`, and `npm run test:e2e` pass (`failures: []`)

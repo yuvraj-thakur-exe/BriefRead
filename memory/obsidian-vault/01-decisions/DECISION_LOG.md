@@ -10,6 +10,8 @@
 | 2026-12-21 | Three static shells are Phase 3; Monaco / annotate / self-heal are stretch | Adopted scope rule | Core product should not be destabilized by preview complexity. |
 | 2026-12-21 | Sync Google Drive Unity Code Proposal + Pitch Deck into `source/` | Adopted | Preserves competition team info (We Code Coders, Unity Code) alongside Engineering Pack. |
 | 2026-12-21 | Use `qwen3.5:4b` (already installed) as default `OLLAMA_MODEL` in local `.env.local` | Superseded | With 2.0 GiB free RAM on CPU, `qwen3.5:4b` stalled >77s; switched to `qwen3.5:2b` with `think: false`. |
+| 2026-12-24 | Keep a single blank Home composer for new briefs; keep review tools contextual to an open brief | Adopted | Avoids duplicating Home in global navigation. Explicit template selection can insert sample text; opening New should clear previous text and attachments and confirm when unsaved work could be lost. The user-provided marketplace request was removed from the curated sample list. Signup/Sign-in Back returns to the public landing page. |
+| 2026-12-24 | Use root `anti-gravity.py.md` as an append-only shared handoff between Anti-gravity and ChatGPT | Adopted | The user requested a file-based collaboration channel. Keep completed work distinct from pending requests, record checks with outcomes, and do not claim external messages or integrations succeeded without evidence. |
 | 2026-12-21 | Use `qwen3.5:2b` with `think: false` in `OllamaProvider` | Superseded | User explicitly requested removing Ollama from the BriefReady runtime app (Ollama remains local for Antigravity/dev only). |
 | 2026-12-21 | Remove Ollama from BriefReady runtime; use server-side Gemini (default) / optional Groq only | Adopted | Deleted `src/lib/ai/providers/ollama.ts`, removed Ollama env vars, probes, and UI copy; app runs offline pre-checks cleanly when `GEMINI_API_KEY` is unset. |
 | 2026-12-21 | Add transient multipart file attachments (`unpdf`, `mammoth`, Gemini multimodal `inlineData`) + `Copy Brief Prompt` export | Adopted | Supports PDF, DOCX, TXT/MD/CSV/JSON, images, and audio (5 files, 10 MB each, 20 MB total) in memory with provenance headers and zero disk persistence; Groq rejects non-text media with `422`. |
@@ -60,3 +62,19 @@ Recently viewed uses browser-local open timestamps. The Created by you view show
 ## Voice input session handling
 
 Use cumulative result reconciliation and resume browser-ended sessions while the user has listening enabled. Stop on explicit cancellation, permission errors or manual edits.
+
+## 2026-12-24 — Landing detail treatment
+
+Clip the roadmap artwork within its stage and use explicit controls on compact layouts. Use distinct SVGs for project stages. Label cost figures as illustrative until product pricing is confirmed. This keeps the visual comparison clear without presenting example costs as BriefReady pricing.
+
+## Workspace navigation and policy pages
+
+- Keep product tools within the workspace sidebar and active-brief workflow bar.
+- Link policy reading to standalone HTML pages generated from the existing policy text.
+
+## 2026-12-24 — Workspace navigation cleanup
+
+- Keep Home as the BriefReady request composer and make `#dashboard` the canonical workspace entry. Redirect old `#welcome` links there.
+- Keep review and delivery destinations as direct sidebar links without the “Brief tools” and “Delivery” group labels. Put permission controls under Settings.
+- Keep `index.html` reachable as the Product site from the app sidebar. Forest is not a selectable theme; stale Forest preferences resolve to Obsidian.
+- Evidence: production static build passed with the configured API base URL; full `npm run check` passed (0 ESLint errors, 51 warnings; TypeScript passed; 27 suites / 148 tests). The browser connector was unavailable during final visual review; no deployment was made.

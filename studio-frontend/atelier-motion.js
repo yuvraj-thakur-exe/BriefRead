@@ -1,11 +1,10 @@
-/* BriefRead Theme Engine (Dark-First Graphite + 4 full themes) & Advanced Text / Scroll Motion system. */
+/* BriefReady theme engine and text / scroll motion system. */
 (function () {
   const THEME_KEY = 'briefread.studio.theme.v1';
   const THEMES = [
-    { id: 'obsidian', name: 'Obsidian', desc: 'AI Studio graphite dark · Emerald mint precision', swatchA: '#14171C', swatchB: '#101216', swatchAccent: '#75D6B1' },
+    { id: 'obsidian', name: 'Obsidian', desc: 'Charcoal surfaces · Lime accents', swatchA: '#242524', swatchB: '#303130', swatchAccent: '#D5F477' },
     { id: 'atelier', name: 'Atelier', desc: 'Warm ivory editorial canvas · Forest & brass', swatchA: '#EFECE3', swatchB: '#F6F7F5', swatchAccent: '#087F5B' },
     { id: 'midnight', name: 'Midnight', desc: 'Deep navy & slate · Muted teal precision', swatchA: '#0B111B', swatchB: '#151F2E', swatchAccent: '#5B9AA9' },
-    { id: 'forest', name: 'Forest', desc: 'Sage cream canvas · Deep forest sidebar', swatchA: '#1F3028', swatchB: '#F7F8F4', swatchAccent: '#284538' },
   ];
   const VALID = new Set(THEMES.map((t) => t.id));
   let revealObserver = null;

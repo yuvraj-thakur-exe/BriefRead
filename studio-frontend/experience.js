@@ -199,7 +199,7 @@ const landingUseCases=[
   {name:'Mobile apps',title:'Define an app’s first release',text:'Separate confirmed features from future ideas and identify decisions the client still needs to make.',output:'Example output · Discovery, comparison and contact flows'}
 ];
 const landingTours=[
-  {file:'briefread-overview',name:'Product overview',description:'See how BriefRead connects a client request to evidence, open decisions and a project brief.',transcript:'Start with the client’s original request. Review source quotes and open decisions. Finish by checking the evidence, questions and handoff tasks.'},
+  {file:'briefread-overview',name:'Product overview',description:'See how BriefReady connects a client request to evidence, open decisions and a project brief.',transcript:'Start with the client’s original request. Review source quotes and open decisions. Finish by checking the evidence, questions and handoff tasks.'},
   {file:'briefread-workflow',name:'Workflow tour',description:'Follow the capture, review and delivery stages of a typical brief.',transcript:'Capture the client request and audience. Review evidence and confirm missing details. Deliver a plan with tasks and acceptance checks.'}
 ];
 function landingTourPanel(index){
@@ -219,170 +219,9 @@ function landingUsePanel(index){
   const item=landingUseCases[index];
   return `<article class="landing-use-copy landing-use-card"><span>PROJECT EXAMPLE</span><h3>${item.title}</h3><p>${item.text}</p><small>${item.output}</small></article>`;
 }
-function landingScreen(){
-  return `<div class="landing-page">
-    <header class="landing-header">
-      <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefRead <b>Studio</b></span></div>
-      <nav class="landing-nav" id="landingNav" aria-label="Product information">
-        <button data-landing-scroll="workflow">Workflow</button>
-        <button data-landing-scroll="evidence">Evidence</button>
-        <button data-landing-scroll="freelance">Freelancers</button>
-        <button data-landing-scroll="security">Privacy</button>
-        <button data-landing-scroll="faq">FAQ</button>
-      </nav>
-      <div class="landing-header-actions">
-        <button type="button" class="topbar-theme-chip" data-action="cycleTheme" aria-label="Switch theme"><i class="topbar-theme-dot" aria-hidden="true"></i><span id="topbarThemeName">${esc(window.briefreadTheme?.list?.find(t=>t.id===window.briefreadTheme.get())?.name||'Atelier')}</span></button>
-        <button class="landing-primary" data-setup-action="signin-page">Sign in ${icon('arrow',16)}</button>
-        <button class="landing-menu" data-xaction="landing-menu" aria-label="Toggle navigation" aria-controls="landingNav" aria-expanded="false">${icon('menu',19)}</button>
-      </div>
-      <span class="landing-progress" aria-hidden="true"></span>
-    </header>
-    <main class="landing-main">
-      <section class="landing-hero">
-        <div class="landing-copy br-view-enter">
-          <div class="landing-badge"><i></i> Zero-Assumption Scoping Studio</div>
-          <h1>Turn client conversations into <span>projects you can actually deliver.</span></h1>
-          <p>BriefRead converts informal client messages into quote-verified briefs, structured decisions, client questionnaires, task plans, and developer-ready handoff packs.</p>
-          <div class="landing-cta" style="display:flex;gap:12px;flex-wrap:wrap">
-            <button class="landing-primary" data-setup-action="signin-page">Open your studio ${icon('arrow',17)}</button>
-            <button class="landing-secondary" style="padding:11px 18px;cursor:pointer" data-xnav="dashboard">Explore as guest</button>
-          </div>
-          <div class="landing-hero-points">
-            <span>${icon('check',14)} Verbatim quote verification</span>
-            <span>${icon('check',14)} Decision Gate v2.0</span>
-            <span>${icon('check',14)} Four refined themes</span>
-          </div>
-        </div>
-        <div class="landing-visual br-view-enter" aria-label="Sample project brief workspace preview">
-          <div class="landing-preview-card">
-            <div class="landing-preview-bar"><i></i><i></i><i></i><span>Atelier · Brief Overview</span></div>
-            <div class="landing-preview-body">
-              <div class="landing-preview-label">E-COMMERCE BRIEF · SAMPLE</div>
-              <h2 style="font-family:var(--br-font-display);font-weight:400;font-size:26px;margin:4px 0 12px">Clothing Brand Storefront</h2>
-              <div class="landing-preview-stats">
-                <div><small>Confirmed</small><strong>05</strong></div>
-                <div><small>Open decisions</small><strong>03</strong></div>
-              </div>
-              <div class="landing-preview-row"><span>${icon('check',13)}</span> “Customers can browse products and contact us.”</div>
-              <div class="landing-preview-row"><span>${icon('check',13)}</span> Checkout & launch date marked To be confirmed</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-band-alt br-reveal" id="landingWorkflow" style="padding:68px 24px">
-        <div style="max-width:1120px;margin:0 auto">
-          <div style="text-align:center;max-width:680px;margin:0 auto">
-            <span class="ed-kicker">01 · Watch BriefRead In Action</span>
-            <h2 class="ed-h2">From raw client message to verified handoff in seconds.</h2>
-            <p class="ed-p">Watch the product tour video or follow the animated 4-stage pipeline on the right.</p>
-          </div>
-          <div class="live-demo-stage">
-            <div class="live-video-frame">
-              <div class="live-video-tabs" role="tablist" aria-label="Choose tour video">
-                <button type="button" class="active" data-demo-vid="0">Overview tour</button>
-                <button type="button" data-demo-vid="1">Workflow tour</button>
-              </div>
-              <video id="landingHeroVideo" controls autoplay muted loop playsinline preload="metadata" poster="media/briefread-overview.png" aria-label="BriefRead Studio product walkthrough video">
-                <source src="media/briefread-overview.mp4" type="video/mp4">
-                <track kind="captions" src="media/briefread-overview.vtt" srclang="en" label="English">
-              </video>
-            </div>
-            <div class="live-sim-card" aria-label="Animated workflow walkthrough">
-              <div class="row" style="justify-content:space-between">
-                <strong style="font-size:13.5px">Live Workflow Walkthrough</strong>
-                <span class="tag">Animated demo</span>
-              </div>
-              <div class="sim-steps" id="simSteps">
-                <div class="sim-step active" data-sim="0"><span class="sim-num">1</span><div><strong>Client Request Received</strong><small>“Modern clothing store, browse products, contact us, launch soon.”</small></div></div>
-                <div class="sim-step" data-sim="1"><span class="sim-num">2</span><div><strong>Verbatim Quotes Verified</strong><small>5 confirmed items matched word-for-word against source text.</small></div></div>
-                <div class="sim-step" data-sim="2"><span class="sim-num">3</span><div><strong>Decision Gate Flags Gaps</strong><small>Budget, checkout, and launch date stay marked To be confirmed.</small></div></div>
-                <div class="sim-step" data-sim="3"><span class="sim-num">4</span><div><strong>24-File Handoff Ready</strong><small>Prompt, all-question Questionnaire, AI README, and nested ZIP.</small></div></div>
-              </div>
-              <button type="button" class="secondary" style="align-self:flex-start" data-setup-action="signin-page">Try with your own brief ${icon('arrow',14)}</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="br-reveal" id="landingEvidence" style="padding:68px 24px">
-        <div class="ed-split reverse">
-          <div class="ed-compare">
-            <div class="ed-compare-col">
-              <small class="ed-kicker">Approved Baseline</small>
-              <strong style="display:block;margin-bottom:6px">v1 · Locked Scope</strong>
-              <p class="muted" style="font-size:13px;margin:0">Product browsing, contact form, mobile responsiveness. Checkout excluded until confirmed.</p>
-            </div>
-            <div class="ed-compare-col delta">
-              <small class="ed-kicker">Follow-up Delta</small>
-              <strong style="display:block;margin-bottom:6px">Scope Change Detected</strong>
-              <p style="font-size:13px;margin:0">Client requested online payments and multi-language admin panel. Draft pushback ready.</p>
-            </div>
-          </div>
-          <div>
-            <span class="ed-kicker">02 · Decision Gate & Change Orders</span>
-            <h2 class="ed-h2">Compare new requests against your locked baseline.</h2>
-            <p class="ed-p">Resolve ambiguities early, approve scope explicitly, and draft polite, firm Change Orders whenever new deliverables arrive mid-project. Pricing stays strictly yours.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-band-alt br-reveal" id="landingFreelance" style="padding:68px 24px">
-        <div style="max-width:1120px;margin:0 auto">
-          <span class="ed-kicker">03 · Multi-Service Freelancer Studio</span>
-          <h2 class="ed-h2" style="max-width:620px">Built for every independent discipline.</h2>
-          <div class="landing-project-types" style="margin-top:24px">
-            <article><span>${icon('globe',20)}</span><h3>Web & SaaS</h3><p>Pages, responsive interactions, technical boundaries, and unified 24-file IDE packs.</p></article>
-            <article><span>${icon('play',20)}</span><h3>Video & Motion</h3><p>Scenes, duration, aspect ratios, supplied footage, and revision limits.</p></article>
-            <article><span>${icon('layers',20)}</span><h3>Brand & Design</h3><p>Visual references, deliverable sizes, source files, and approval gates.</p></article>
-            <article><span>${icon('code',20)}</span><h3>AI & Automation</h3><p>Structured workflow prompts, acceptance checks, and safe handoff READMEs.</p></article>
-          </div>
-        </div>
-      </section>
-
-      <section class="br-reveal" id="landingSecurity" style="padding:68px 24px">
-        <div class="ed-split">
-          <div>
-            <span class="ed-kicker">04 · Privacy & Honest Architecture</span>
-            <h2 class="ed-h2">Client text stays transient. API keys never ship to the browser.</h2>
-            <p class="ed-p">All AI inference runs server-side behind strict Zod validation, origin-locked CORS, and deterministic secret scrubbing inside exported ZIP archives.</p>
-          </div>
-          <div class="card panel" style="padding:10px 18px;border-radius:14px">
-            <div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><strong>Zero auto-sending</strong><br><small class="muted">WhatsApp, Email, Instagram & Telegram open drafts for manual review.</small></div></div>
-            <div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><strong>Server-only keys</strong><br><small class="muted">Encrypted owner vault isolated from workspace users.</small></div></div>
-            <div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><strong>Honest persistence</strong><br><small class="muted">No fake links or silent failures when storage is unconfigured.</small></div></div>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-band-alt br-reveal" id="landingFaq" style="padding:68px 24px">
-        <div style="max-width:820px;margin:0 auto;text-align:center;margin-bottom:24px">
-          <span class="ed-kicker">Questions</span>
-          <h2 class="ed-h2">Frequently asked</h2>
-        </div>
-        <div class="ed-faq">
-          <details open><summary>Does BriefRead invent prices or deadlines?</summary><p>No. Any missing budget, deadline, revision cap, or integration stays marked “To be confirmed” until you or the client confirms it.</p></details>
-          <details><summary>Can I use BriefRead without creating an account?</summary><p>Yes. Core scoping, review, prompt generation, and ZIP export work directly in guest mode inside browser memory.</p></details>
-          <details><summary>Can I change the appearance theme?</summary><p>Yes. Switch instantaneously between Atelier (warm ivory default), Obsidian, Midnight, and Forest in the top bar, onboarding, Command Palette, or Settings → Appearance.</p></details>
-          <details><summary>Does BriefRead send client messages automatically?</summary><p>Never. Client Plugins prepare editable drafts and open your chosen app so you review every message yourself.</p></details>
-        </div>
-      </section>
-
-      <footer class="landing-footer">
-        <span>BriefRead Studio · Atelier Edition</span>
-        <div class="policy-footer-links">
-          <button data-policy-open="terms">Terms</button>
-          <button data-policy-open="privacy">Privacy</button>
-          <button data-policy-open="storage">Storage</button>
-          <button data-policy-open="ai">AI policy</button>
-          <button data-policy-open="acceptable">Acceptable use</button>
-        </div>
-      </footer>
-      <dialog id="landingPolicyDialog" class="landing-policy-dialog"><div id="landingPolicyContent"></div><button data-close-landing-policy>Close</button></dialog>
-    </main>
-  </div>`;
-}
+function landingScreen(){return renderBriefReadyStory();}
 function stopLandingMotion(){
+  stopStoryEffects();
   landingObserver?.disconnect();landingObserver=null;
   const root=$('experienceRoot');
   if(root&&landingScrollHandler)root.removeEventListener('scroll',landingScrollHandler);
@@ -398,6 +237,7 @@ function startLandingMotion(){
   };
   root.addEventListener('scroll',landingScrollHandler,{passive:true});
   landingScrollHandler();
+  if(page.classList.contains('br-story')){startStoryEffects(root,page);return;}
   window.briefreadTheme?.initReveals?.(root);
   if(window.__brSimTimer)clearInterval(window.__brSimTimer);
   if(!reduce){
@@ -473,13 +313,13 @@ function studioShell(){
     </header>
     <div class="split-layout" id="splitLayout" style="--ai-panel-width:${savedWidth}px">
       <aside class="split-chat" id="splitChat" aria-label="Brief chat">
-        <div class="split-chat-head">${STUDIO_SVGS.spark}<strong>BriefRead AI</strong><div class="split-chat-head-actions"><button type="button" data-xaction="clear" aria-label="New chat" title="New chat">${icon('plus',16)}</button><button type="button" data-xaction="toggleAiPanel" aria-label="Collapse AI panel" title="Collapse AI panel">${STUDIO_SVGS.arrowLeft}</button></div></div>
+        <div class="split-chat-head">${STUDIO_SVGS.spark}<div class="split-chat-brand"><strong>BriefReady assistant</strong><small>Project scope and next steps</small></div><div class="split-chat-head-actions"><button type="button" data-xaction="clear" aria-label="Start a new chat" title="Start a new chat">${icon('plus',16)}</button><button type="button" data-xaction="toggleAiPanel" aria-label="Collapse assistant panel" title="Collapse assistant panel">${STUDIO_SVGS.arrowLeft}</button></div></div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
           <div id="splitQuotePill" hidden></div>
           <form id="splitForm">
-            <textarea id="splitInput" aria-label="Message BriefRead AI" placeholder="Ask anything, discuss a line, or paste a client request..." maxlength="20000" rows="2"></textarea>
-            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><button type="button" id="splitVoice" aria-label="Voice input" aria-pressed="false" title="Voice input">${studioIcon('mic',17)}</button><span class="split-mode-badge">Adaptive AI</span><span class="split-kbd-hint">Enter to send · Shift+Enter newline</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
+            <textarea id="splitInput" aria-label="Message BriefReady assistant" placeholder="Ask about scope, a requirement, or the next step…" maxlength="20000" rows="2"></textarea>
+            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><button type="button" id="splitVoice" aria-label="Voice input" aria-pressed="false" title="Voice input">${studioIcon('mic',17)}</button><span class="split-mode-badge">Assistant</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
           </form>
         </div>
       </aside>
@@ -488,14 +328,13 @@ function studioShell(){
         <div class="split-toolbar">
           <button type="button" class="split-ai-reopen" id="splitAiReopen" data-xaction="toggleAiPanel" aria-label="Show AI Assistant">${STUDIO_SVGS.spark}<span>AI</span></button>
           <div class="split-tabs" role="tablist" aria-label="Preview views">
-            <button type="button" class="selected" data-sp-tab="preview">${STUDIO_SVGS.eye} Preview</button>
-            <button type="button" class="split-quick-btn" data-sp-tab="prompt">Prompt</button>
-            <button type="button" class="split-quick-btn" data-sp-tab="questionnaire">Questionnaire</button>
-            <button type="button" class="split-quick-btn" data-sp-tab="readme">AI README</button>
-            <button type="button" class="split-quick-btn split-quick-btn--primary" data-sp-tab="code">${icon('code',14)} Code / ZIP</button>
-            <button type="button" class="split-quick-btn split-quick-btn--mint" data-sp-tab="plugins">Plugins</button>
+            <button type="button" class="selected" role="tab" aria-selected="true" data-sp-tab="preview">${STUDIO_SVGS.eye} Preview</button>
+            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="prompt">Prompt</button>
+            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="questionnaire">Questionnaire</button>
+            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="readme">AI README</button>
+            <button type="button" class="split-quick-btn split-quick-btn--primary" role="tab" aria-selected="false" data-sp-tab="code">${icon('code',14)} Code / ZIP</button>
+            <button type="button" class="split-quick-btn split-quick-btn--mint" role="tab" aria-selected="false" data-sp-tab="plugins">Plugins</button>
           </div>
-          <div class="split-address"><button type="button" data-xaction="device" aria-label="Toggle preview width" title="Toggle mobile/desktop width">${icon('phone',15)}</button><span id="splitPath">/preview</span><button type="button" data-xaction="refresh" aria-label="Refresh preview" title="Refresh preview">${icon('activity',15)}</button><button type="button" data-xaction="fullscreen" aria-label="Fullscreen preview" title="Fullscreen preview">${STUDIO_SVGS.maximize}</button></div>
           <button type="button" class="split-edit" id="spEditToggle" data-xaction="edit">${icon('file',15)} Edit</button>
         </div>
         <div class="split-stage" id="splitStage">
@@ -506,7 +345,6 @@ function studioShell(){
     </div>
     <dialog id="spShareDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Share brief snapshot</strong><button type="button" data-xaction="closeShare" aria-label="Close">Close</button></div><div id="spShareBody"></div></dialog>
     <dialog id="spReportDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Report an issue</strong><button type="button" data-xaction="closeReport" aria-label="Close">Close</button></div><div id="spReportBody"></div></dialog>
-    <dialog id="spScopeReportDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Executive scope report</strong><button type="button" data-xaction="closeScopeReport" aria-label="Close">Close</button></div><div id="spScopeReportBody"></div></dialog>
     <dialog id="spSyncDialog" class="sp-dialog sp-dialog-wide"><div class="sp-dialog-head"><strong>Review AI edit proposals</strong><button type="button" data-xaction="closeSync" aria-label="Close">Close</button></div><div id="spSyncBody"></div></dialog>
     <div class="split-toast" id="splitToast" role="status" hidden></div>
   </div>`;
@@ -524,15 +362,13 @@ function syncExperience(page){
   if(embeddedPreview&&previewReady)sendStudioSnapshot();
   const root=$('experienceRoot');if(!root)return;
   const active=page==='studio'&&!embeddedPreview;
-  const landing=page==='welcome'&&!embeddedPreview;
-    const setup=setupPages.has(page);
+  const setup=setupPages.has(page);
   if(!active&&studioMounted)stopSpeechInput();
-  root.hidden=!(active||landing||setup);
-  document.body.classList.toggle('studio-open',active||landing||setup);
-  document.querySelector('.app').inert=active||landing||setup;
+  root.hidden=!(active||setup);
+  document.body.classList.toggle('studio-open',active||setup);
+  document.querySelector('.app').inert=active||setup;
   stopLandingMotion();
   if(setup){stopTipTimer();if(studioMounted){processingRun++;studioProcessing=false;}studioMounted=false;root.innerHTML=entryScreen(page);root.scrollTop=0;return;}
-  if(landing){stopTipTimer();studioMounted=false;root.innerHTML=landingScreen();root.scrollTop=0;startLandingMotion();return;}
   if(!active){stopTipTimer();if(studioMounted){stopSpeechInput();processingRun++;studioProcessing=false;}studioMounted=false;return;}
   if(studioMounted)return;
   studioMounted=true;root.innerHTML=studioShell();
@@ -552,7 +388,7 @@ function syncExperience(page){
     studioMessages.push({
       id:'m'+(++msgSeq),
       role:'assistant',
-      meta:'BriefRead Studio · Ready',
+      meta:'BriefReady Studio · Ready',
       text:'Hi! Paste a client request, ask about an active brief, or request scope edits.',
       streaming:false,
       feedback:null
@@ -617,7 +453,7 @@ function paintStudioMessages(){
     }else if(m.permPrompt==='allow_client_fetch'){
       extra='<div class="chat-perm-card"><button type="button" class="approve" data-chat-grant-inbox="1">Allow & Fetch Inbox</button><button type="button" data-chat-deny-inbox="1">Deny</button></div>';
     }
-    const kindLabel=m.kind==='error'?'Error':m.kind==='applied'?'Applied Change':m.kind==='proposal'?'Proposed Edit':m.kind==='note'?'Note':m.actionId?'Proposed Edit':m.permPrompt?'Permission Needed':'AI Analysis';
+    const kindLabel=m.kind==='error'?'Could not finish':m.kind==='applied'?'Applied change':m.kind==='proposal'?'Suggested change':m.kind==='note'?'Note':m.actionId?'Suggested change':m.permPrompt?'Permission needed':'Brief update';
     const metaHtml=`<div class="chat-meta-row"><span class="chat-kind-badge kind-${esc(m.actionId?'proposal':m.kind||'analysis')}">${esc(kindLabel)}</span>${m.meta?`<span class="chat-meta">${esc(m.meta)}</span>`:''}</div>`;
     const bodyHtml=m.text||m.streaming?`<p class="chat-body">${esc(m.text)}${m.streaming?'<span class="chat-caret" aria-hidden="true"></span>':''}</p>`:'';
     const retryHtml=m.retryText?`<div class="chat-perm-card"><button type="button" class="secondary" data-chat-retry="${esc(m.retryText)}">Retry</button></div>`:'';
@@ -649,7 +485,7 @@ function paintStudioWait(){
       <div class="tips-eyebrow">${eyebrow}</div>
       <h2>Enjoy these tips while you wait</h2>
     </div>
-    <div class="tips-carousel" role="region" aria-roledescription="carousel" aria-label="BriefRead workspace tips">
+    <div class="tips-carousel" role="region" aria-roledescription="carousel" aria-label="BriefReady workspace tips">
       ${card(prev,'side left',-1)}
       <button type="button" class="tip-arrow prev" data-tip-step="-1" aria-label="Previous tip">${STUDIO_SVGS.arrowLeft}</button>
       ${card(curr,'current',0)}
@@ -682,7 +518,7 @@ async function startStudioAnalysis(){
   const activeMsg={
     id:'m'+(++msgSeq),
     role:'assistant',
-    meta:'Smart Router · Evaluating request…',
+    meta:'Reviewing your request…',
     text:'',
     checklist:checklist.length?checklist:null,
     streaming:true,
@@ -728,27 +564,22 @@ async function startStudioAnalysis(){
           execute_decision_if_selected:true,
         }).catch(()=>({route:'decision_then_llm',use_decision_model:true,use_llm_model:true,reason:'Default dual-model pipeline.',estimated_usage:'Decision Gate + LLM'}));
         state.routeDecision=routeRes;
-        const routeLabel=tierLabel(routeRes.route);
-        activeMsg.meta=`Smart Router · ${routeLabel} · Working…`;
+        activeMsg.meta='Checking your request…';
 
         if(routeRes.route==='deterministic'){
           activeMsg.checklist=null;
-          activeMsg.meta=`Smart Router · ${routeLabel} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          activeMsg.meta='Ready';
           studioProcessing=false;waitingForReview=false;
-          streamMessageText(activeMsg,routeRes.reason||'Handled locally without calling an AI model.');
+          streamMessageText(activeMsg,'This request did not need a full brief. Add more project details or ask me a question to continue.');
           paintStudioWait();
           return;
         }
         if(routeRes.route==='decision_only'){
           state.gate=routeRes.decision_2_signals?{verdict:'clarify',decision_2_signals:routeRes.decision_2_signals}:null;
-          const sig=routeRes.decision_2_signals;
           activeMsg.checklist=buildDynamicChecklist(state.text,state.files,'decision_only').map(s=>({...s,status:'done'}));
-          activeMsg.meta=`Smart Router · ${routeLabel} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
-          const summary=sig
-            ?`Vague risk: ${Math.round((sig.p_vague_adjectives||0)*100)}% · Budget stated: ${Math.round((sig.p_clear_budget||0)*100)}% · Deadline stated: ${Math.round((sig.p_hard_deadline||0)*100)}% · Prompt injection: ${Math.round((sig.p_prompt_injection||0)*100)}%`
-            :'Decision model triage completed with zero LLM output tokens.';
+          activeMsg.meta='A few details to confirm';
           studioProcessing=false;studioResultReady=Boolean(state.brief);waitingForReview=false;
-          streamMessageText(activeMsg,`${routeRes.reason}\n${summary}`);
+          streamMessageText(activeMsg,'I found a few details that may need your input. Review the open decisions and questions in the brief before moving ahead.');
           paintStudioWait();
           return;
         }
@@ -786,20 +617,16 @@ async function startStudioAnalysis(){
     if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
     log('Analyzed & saved brief '+brief.request_id);
     if(activeMsg.checklist)activeMsg.checklist.forEach(s=>{s.status='done';});
-    const elapsed=formatElapsed(performance.now()-startedAt);
-    const tier=tierLabel(state.routeDecision?.route);
-    activeMsg.meta=`Smart Router · ${tier} · Ran for ${elapsed}`;
+    activeMsg.meta='Draft ready for review';
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
-    const isOffline=brief.provider_metadata?.provider==='local';
-    if(isOffline)activeMsg.meta='Local draft · '+elapsed;
-    const replyText='Your brief is ready to review in Preview.';
+    const replyText='Your brief is ready. Review the requirements, source quotes, and open questions on the right before sharing it.';
     paintStudioMessages();paintStudioWait();
     streamMessageText(activeMsg,replyText);
     if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab('preview');
   }catch{
     if(run!==processingRun)return;
     studioProcessing=false;waitingForReview=true;paintStudioWait();
-    activeMsg.meta='BriefRead Studio · Interrupted';
+    activeMsg.meta='Needs another try';
     streamMessageText(activeMsg,'The draft could not be prepared. Your request is still available in the editor.');
   }
 }
@@ -850,7 +677,7 @@ function sendStudioMessage(text,options={}){
 
   if(!quoted&&/^(hi|hello|hey|yo|sup|good morning|good evening)[!.?\s]*$/i.test(q)){
     studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});
-    pushAssistantReply('Hi! Paste a client request to analyze it, click "Ask AI" on any requirement line, or ask me anything about your brief.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+    pushAssistantReply('Hi! Paste a client request to build a brief, click “Ask AI” on a requirement, or ask a question about your project.',{meta:'Ready to help'});
     return;
   }
 
@@ -879,7 +706,7 @@ function sendStudioMessage(text,options={}){
   };
 
   const runConversationalChat=async()=>{
-    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:'BriefRead AI · Thinking…',text:'',streaming:true,feedback:null};
+    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:'BriefReady AI · Thinking…',text:'',streaming:true,feedback:null};
     studioMessages.push(pendingMsg);paintStudioMessages();
     if(state.api){
       try{
@@ -940,7 +767,7 @@ function sendStudioMessage(text,options={}){
       if(command){
         if(command[1]==='sample'){waitingForReview=false;paintStudioWait();sendToStudio('sample');}
         else showStudioPage(command[1]);
-        pushAssistantReply('Opening '+command[0]+' in the preview.',{meta:`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`});
+    pushAssistantReply('Opening '+command[0]+' in the preview.',{meta:'Opening your brief'});
         return;
       }
       await runConversationalChat();
@@ -1031,7 +858,7 @@ document.addEventListener('click',async e=>{
   }
   if(a==='back'){
     if(typeof goBackFromStudio==='function'){goBackFromStudio();return;}
-    const target=typeof lastNonStudioPage==='string'&&lastNonStudioPage&&lastNonStudioPage!=='studio'?lastNonStudioPage:'new';
+    const target=typeof lastNonStudioPage==='string'&&lastNonStudioPage&&lastNonStudioPage!=='studio'?lastNonStudioPage:'dashboard';
     go(target);
     return;
   }
@@ -1055,7 +882,6 @@ document.addEventListener('click',async e=>{
   if(a==='edit'){window.briefreadStudioPreview?.toggleEdit();return;}
   if(a==='report'){window.briefreadStudioPreview?.openReport();return;}
   if(a==='closeReport'){$('spReportDialog')?.close();return;}
-  if(a==='closeScopeReport'){$('spScopeReportDialog')?.close();return;}
   if(a==='closeSync'){$('spSyncDialog')?.close();return;}
   if(a==='share'){window.briefreadStudioPreview?.openShare();return;}
   if(a==='closeShare'){$('spShareDialog')?.close();return;}
@@ -1066,7 +892,7 @@ document.addEventListener('click',async e=>{
   if(a==='device'){if(window.briefreadStudioPreview){window.briefreadStudioPreview.state.mobileView=!window.briefreadStudioPreview.state.mobileView;window.briefreadStudioPreview.paint();}return;}
   if(a==='fullscreen'){try{if(document.fullscreenElement)await document.exitFullscreen();else await $('splitStage').requestFullscreen();}catch{splitNotice('Fullscreen is unavailable in this browser.');}}
   if(a==='attach')$('splitFile').click();
-  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;pushAssistantReply('Chat cleared. Paste a new client request or ask about the active brief.',{meta:'BriefRead Studio · Ready',stream:false});}
+  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;pushAssistantReply('Chat cleared. Paste a new client request or ask about the active brief.',{meta:'BriefReady Studio · Ready',stream:false});}
 });
 document.addEventListener('submit',e=>{
   if(e.target.id==='splitForm'){
@@ -1132,7 +958,6 @@ if(embeddedPreview){
     }
     if(e.data?.type!=='briefread-studio-snapshot')return;
     state.brief=e.data.brief;state.text=e.data.text||'';state.context=e.data.context||'';state.files=e.data.files||[];state.demo=Boolean(e.data.demo);
-    if($('splitPath'))$('splitPath').textContent=e.data.page==='new'?'/':'/'+e.data.page;
   });
   document.addEventListener('mouseover',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=true;});
   document.addEventListener('mouseout',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=false;});
@@ -1156,7 +981,7 @@ if(embeddedPreview){
   });
 }
 if(!embeddedPreview&&!location.hash){
-  state.page='welcome';history.replaceState({page:'welcome'},'', '#welcome');
+  state.page='dashboard';history.replaceState({page:'dashboard'},'', '#dashboard');
 }
 applyWorkspacePreferences();
 syncExperience(state.page);

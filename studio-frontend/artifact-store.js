@@ -63,6 +63,7 @@
       updated_at: new Date().toISOString(),
       updated_actor: 'system',
       baseline_locked: Boolean(brief?.baseline_locked),
+      pinnedComments: [],
       customTitle: '',
       customSummary: '',
       customPrompt: null,

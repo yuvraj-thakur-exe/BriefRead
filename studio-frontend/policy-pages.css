@@ -1,0 +1,35 @@
+* {box-sizing:border-box}
+body {
+  margin:0;color:#161817;background:#f2f2ef;
+  background-image:linear-gradient(#1717170a 1px,transparent 1px),linear-gradient(90deg,#1717170a 1px,transparent 1px);
+  background-size:32px 32px;font:16px/1.6 system-ui,sans-serif;
+}
+a {color:inherit}
+a:focus-visible {outline:2px solid #222;outline-offset:4px}
+header,footer {padding:20px max(4%,calc((100% - 1400px)/2))}
+header {display:flex;align-items:center;gap:20px;border-bottom:1px solid #d4d4ce;background:#f7f7f4}
+.policy-back {display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 13px;border:1px solid #d1d1ca;border-radius:999px;background:#fff;color:#161817;font:inherit;font-size:14px;font-weight:650;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.policy-back:hover {background:#e8f4bc;border-color:#b8d647;transform:translateX(-2px)}
+.policy-back:focus-visible {outline:2px solid #222;outline-offset:3px}
+.brand {margin-right:auto}
+.brand {display:flex;align-items:center;gap:10px;font-weight:750;font-size:22px;text-decoration:none;letter-spacing:-.05em}
+.brand img {width:23px;height:36px}
+main {width:min(1200px,92%);margin:clamp(30px,6vw,90px) auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start}
+nav,article {background:#fafaf8;border:1px solid #d7d7d1;border-radius:20px;padding:20px}
+nav {display:grid;gap:5px}
+nav a {padding:8px 10px;text-decoration:none;border-radius:9px;font-size:14px}
+nav a:hover,nav a[aria-current=page] {background:#c8ee3f}
+article {padding:clamp(22px,4vw,60px)}
+h1,h2 {line-height:1.12;letter-spacing:-.045em}
+h1 {font-size:clamp(36px,5vw,70px);margin:8px 0 14px}
+h2 {font-size:clamp(22px,2.5vw,34px);margin:0 0 8px}
+.kicker {font-weight:650;text-transform:uppercase;font-size:12px;letter-spacing:.12em}
+.summary {font-size:19px;color:#555}
+section {border-top:1px solid #d7d7d1;margin-top:25px;padding-top:24px}
+p {margin:0}
+.policy-list {display:grid;gap:10px;margin-top:25px}
+.policy-list a {display:grid;gap:4px;padding:14px;border:1px solid #d7d7d1;border-radius:12px;text-decoration:none}
+.policy-list a:hover {background:#e8f4bc}
+.policy-list span {color:#555}
+footer {color:#555;font-size:14px}
+@media(max-width:700px) {header {gap:12px} .policy-back {padding:8px 10px} .brand {font-size:18px} header > a:last-child {font-size:14px} main {grid-template-columns:1fr} nav {grid-template-columns:repeat(2,minmax(0,1fr))}}

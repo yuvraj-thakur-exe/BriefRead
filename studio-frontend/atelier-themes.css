@@ -1636,7 +1636,7 @@ html[data-theme="atelier"] {
   border-radius: 999px !important;
 }
 
-/* Home page (#new): scrollbar hugs far right edge, crisp header, zero overlapping */
+/* Home workspace: keep page scrolling clean and avoid overlapping header content. */
 .app.home-page .main {
   position: relative !important;
   overflow: hidden !important;
@@ -2932,4 +2932,69 @@ button.sp-flow-node.is-interactive:hover {
 @keyframes brStrokeTrace {
   from { stroke-dashoffset: 140; }
   to { stroke-dashoffset: 0; }
+}
+
+/* ===== Studio Pinned Comments Queue, Tab Contrast & MCP Box (a12) ===== */
+.split-address[hidden] { display: none !important; }
+.split-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  overflow: visible !important;
+}
+.split-tabs button[role="tab"] {
+  padding: 6px 12px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  border: 1px solid transparent !important;
+  color: var(--br-muted) !important;
+  background: transparent !important;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease !important;
+}
+.split-tabs button[role="tab"]:hover {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+}
+.split-tabs button[role="tab"].selected,
+.split-tabs button[role="tab"][aria-selected="true"] {
+  background: var(--br-accent) !important;
+  color: var(--br-accent-ink) !important;
+  border-color: var(--br-accent) !important;
+  font-weight: 700 !important;
+}
+.split-tabs button[role="tab"]:focus-visible {
+  outline: 2px solid var(--br-accent) !important;
+  outline-offset: 2px !important;
+}
+.sp-doc {
+  overflow-x: hidden !important;
+  max-width: 100% !important;
+}
+.sp-comment-queue {
+  border: 1px solid var(--br-border-strong) !important;
+  background: var(--br-surface) !important;
+  border-radius: 12px !important;
+  padding: 14px !important;
+  display: grid !important;
+  gap: 10px !important;
+}
+.sp-comment-compose {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+.mcp-setup-box {
+  border-top: 1px solid var(--br-border);
+  padding-top: 14px;
+  margin-top: 6px;
+}
+.sp-calendar-box input,
+.sp-calendar-box textarea {
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+  border: 1px solid var(--br-border-strong) !important;
+  border-radius: 9px !important;
+  padding: 8px 10px !important;
 }

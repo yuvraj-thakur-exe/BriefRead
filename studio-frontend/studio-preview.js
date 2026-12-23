@@ -46,8 +46,7 @@
   function getBriefSummary(b) {
     const rec = art(b);
     if (rec.customSummary && rec.customSummary.trim()) return rec.customSummary.trim();
-    if (state.routeDecision?.reason) return state.routeDecision.reason;
-    return 'Source-linked project brief prepared for human review before committing scope, timeline, or cost.';
+    return 'Source-linked project brief ready for human review before confirming timeline or budget.';
   }
 
   function getAllZipFiles(b) {
@@ -171,13 +170,45 @@
     const questions = active(b.client_questions);
     const excl = typeof getEffectiveExclusions === 'function' ? getEffectiveExclusions(b).filter((x) => !x.dismissed) : [];
     const risks = active(b.risk_alerts);
-    const isOffline = b.provider_metadata?.provider === 'local';
+    const comments = Array.isArray(rec.pinnedComments) ? rec.pinnedComments : (rec.pinnedComments = []);
     const layoutClass = `sp-doc density-${esc(rec.layout.density || 'comfortable')} cols-${esc(rec.layout.columns || 'two')}`;
+
+    const changeQueueHtml = editing ? `<section class="sp-comment-queue" aria-label="Preview comments for your coding assistant">
+      <div class="sp-sec-head">
+        <div>
+          <h3>Comments for your coding assistant (${comments.length})</h3>
+          <small>Select an item in the preview and describe the change. Copy or download your notes to share them with Codex, Antigravity, or another assistant.</small>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="secondary sp-sm-btn" data-sp-action="copyAgentQueue" ${comments.length ? '' : 'disabled'}>Copy notes</button>
+          <button type="button" class="secondary sp-sm-btn" data-sp-action="downloadAgentQueue" ${comments.length ? '' : 'disabled'}>Download notes</button>
+        </div>
+      </div>
+      <div class="sp-comment-compose">
+        <span class="sp-meta-chip">${esc(spState.selectedElementId || 'Whole brief (click an item below to target)')}</span>
+        <input type="text" id="spPinCommentInput" class="sp-inline-input grow" placeholder="Write a change note for this element…" aria-label="Pinned review comment">
+        <button type="button" class="primary sp-sm-btn" data-sp-action="addPinnedComment">Save comment</button>
+      </div>
+      ${comments.length ? `<div class="sp-list" style="margin-top:8px">${comments.map((cm) => `
+        <div class="sp-item compact sp-comment-row">
+          <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <span class="sp-id">${esc(cm.elementId)}</span>
+              <span class="sp-status-pill ${cm.status === 'resolved' ? 'is-approved' : cm.status === 'copied_for_agent' ? 'is-modified' : 'is-pending'}">${cm.status === 'copied_for_agent' ? 'Copied for agent' : cm.status === 'resolved' ? 'Resolved' : 'Draft'}</span>
+            </div>
+            <div class="row" style="gap:6px">
+              <button type="button" class="secondary sp-sm-btn" data-sp-resolve-comment="${esc(cm.id)}">${cm.status === 'resolved' ? 'Reopen' : 'Mark Resolved'}</button>
+              <button type="button" class="sp-icon-mini" data-sp-del-comment="${esc(cm.id)}" aria-label="Remove comment">×</button>
+            </div>
+          </div>
+          <p class="sp-item-main">${esc(cm.comment)}</p>
+        </div>
+      `).join('')}</div>` : '<p class="sp-muted" style="margin:6px 0 0">Select a requirement, stage, or section in the preview, then write a change note here.</p>'}
+    </section>` : '';
 
     return `<div class="${layoutClass}">
       ${editing ? `<div class="sp-edit-toolbar" role="toolbar" aria-label="Editor controls">
         <div class="row" style="gap:6px;flex-wrap:wrap">
-          <span class="sp-meta-chip">v${rec.artifact_version}</span>
           <button type="button" class="secondary sp-sm-btn" data-sp-action="undo" ${rec.undoStack.length ? '' : 'disabled'}>Undo</button>
           <button type="button" class="secondary sp-sm-btn" data-sp-action="redo" ${rec.redoStack.length ? '' : 'disabled'}>Redo</button>
           <select class="sp-inline-select" data-sp-layout="density" aria-label="Layout density">
@@ -195,22 +226,19 @@
           <button type="button" class="primary sp-sm-btn" data-sp-action="saveAndExit">Save & Preview</button>
         </div>
       </div>` : (rec.staleArtifacts.length ? `<div class="sp-sync-banner" role="status">
-        <span>Artifact v${rec.artifact_version} · Dependent tabs need sync: <strong>${esc(rec.staleArtifacts.join(', '))}</strong></span>
+        <span>Edits detected · Tabs to update: <strong>${esc(rec.staleArtifacts.join(', '))}</strong></span>
         <div class="row" style="gap:6px">
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="openScopeReport">Scope report</button>
           <button type="button" class="primary sp-sm-btn" data-sp-action="syncWithAi">Sync with AI</button>
         </div>
       </div>` : '')}
+      ${changeQueueHtml}
 
       <div class="sp-doc-head">
         <div class="grow stack" style="gap:6px">
           <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-            <span class="sp-eyebrow">${esc(b.request_id || 'DRAFT')} · v${rec.artifact_version}</span>
             ${rec.baseline_locked ? tag('Baseline locked', true) : ''}
-            ${state.routeDecision?.route && typeof friendlyRouteLabel === 'function' ? tag(friendlyRouteLabel(state.routeDecision.route), false) : ''}
-            ${tag(isOffline ? 'Offline fallback' : 'Source-linked', isOffline)}
+            ${tag('Source-linked', false)}
             ${rec.updatedAt ? `<span class="sp-muted" style="font-size:12px">Updated ${esc(new Date(rec.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
-            ${!editing ? '<button type="button" class="sp-link-btn" data-sp-action="openScopeReport">Export scope report</button>' : ''}
           </div>
           ${editing
             ? `<input type="text" class="sp-inline-h1" data-sp-meta="customTitle" value="${esc(getBriefTitle(b))}" aria-label="Project title">
@@ -558,16 +586,14 @@
         const isSel = btn.dataset.spTab === tab;
         btn.classList.toggle('selected', isSel);
         btn.classList.toggle('has-stale', stale.includes(btn.dataset.spTab === 'code' ? 'files' : btn.dataset.spTab));
-        btn.setAttribute('aria-pressed', String(isSel));
+        btn.setAttribute('aria-selected', String(isSel));
       }
     });
     const editBtn = $('spEditToggle');
     if (editBtn) {
       editBtn.classList.toggle('active', spState.editMode);
-      editBtn.innerHTML = spState.editMode ? `${STUDIO_SVGS.eye} Preview` : `${icon('file', 15)} Edit`;
+      editBtn.innerHTML = spState.editMode ? `${STUDIO_SVGS.eye} Preview` : `${icon('file', 15)} Edit & comment`;
     }
-    const addr = $('splitPath');
-    if (addr) addr.textContent = `/${tab}${spState.editMode ? ' · editing' : ''}`;
     const hdrTitle = $('spHeaderTitle');
     if (hdrTitle) hdrTitle.textContent = state.brief ? getBriefTitle(state.brief) : 'New Session';
 
@@ -817,32 +843,9 @@
       ${spState.reportError ? `<div class="notice error" role="alert">${esc(spState.reportError)}</div>` : ''}
       ${spState.reportResult ? `<div class="notice" role="status"><strong>Report received · Ref ${esc(spState.reportResult.reference_id)}</strong></div>` : ''}
       <div class="row" style="gap:8px;justify-content:space-between;flex-wrap:wrap">
-        <button type="button" class="secondary" data-sp-action="openScopeReport">Export Scope Report</button>
         <button type="submit" class="primary" ${spState.reportBusy ? 'disabled' : ''}>${spState.reportBusy ? 'Submitting…' : 'Submit Report'}</button>
       </div>
     </form>`;
-    if (!dlg.open) dlg.showModal();
-  }
-
-  function openScopeReportDialog() {
-    const dlg = $('spScopeReportDialog');
-    const body = $('spScopeReportBody');
-    if (!dlg || !body) return;
-    if (!state.brief) { splitNotice('Analyze a brief first to build a scope report.'); return; }
-    const b = state.brief;
-    const confirmed = active(b.confirmed_items);
-    const missing = active(b.missing_decisions).filter((m) => !(m.resolved_value || '').trim());
-    const qs = active(b.client_questions);
-    body.innerHTML = `<div class="stack">
-      <div><h3>${esc(getBriefTitle(b))}</h3><small class="muted">Brief ${esc(b.request_id)} · ${confirmed.length} requirement(s), ${missing.length} open decision(s), ${qs.length} question(s)</small></div>
-      <div class="sp-report-preview">${renderFlowchart(b, false)}<div class="quote" style="margin:8px 0"><strong>Summary:</strong> ${esc(getBriefSummary(b))}</div></div>
-      <div class="row" style="flex-wrap:wrap;gap:8px">
-        <button type="button" class="primary" data-sp-action="downloadReportHtml">${icon('download', 15)} Download HTML Report</button>
-        <button type="button" class="secondary" data-sp-action="printReport">Print / Save PDF</button>
-        <button type="button" class="secondary" data-sp-action="copyReportMd">Copy Report Markdown</button>
-      </div>
-    </div>`;
-    if ($('spReportDialog')?.open) $('spReportDialog').close();
     if (!dlg.open) dlg.showModal();
   }
 
@@ -863,7 +866,7 @@
       return heading('Shared brief', 'Loading snapshot…') + '<div class="card panel">Fetching shared snapshot from server…</div>';
     }
     if (cached.loading) return heading('Shared brief', 'Loading snapshot…') + '<div class="card panel">Fetching shared snapshot from server…</div>';
-    if (cached.error) return heading('Shared brief', 'Unable to open link') + `<div class="card panel stack"><div class="notice error">${esc(cached.error)}</div><button type="button" class="secondary" data-nav="new">Open workspace</button></div>`;
+    if (cached.error) return heading('Shared brief', 'Unable to open link') + `<div class="card panel stack"><div class="notice error">${esc(cached.error)}</div><button type="button" class="secondary" data-nav="dashboard">Open workspace</button></div>`;
     const d = cached.data;
     const snap = d.snapshot || {};
     return heading(esc(d.title || 'Shared brief'), `Read-only ${esc(d.visibility || 'shared')} snapshot · Expires ${d.expires_at ? esc(new Date(d.expires_at).toLocaleString()) : '—'}`) +
@@ -899,7 +902,6 @@
     toggleEdit: toggleEditMode,
     openShare: openShareDialog,
     openReport: openReportDialog,
-    openScopeReport: openScopeReportDialog,
     renderSharedView,
     getAllZipFiles,
   };
@@ -908,9 +910,27 @@
     const selEl = e.target.closest('[data-sp-select]');
     if (selEl && !e.target.closest('button,input,textarea,select,a')) {
       spState.selectedElementId = selEl.dataset.spSelect;
+      if (spState.editMode) paintStudioPane();
     }
     const btn = e.target.closest('button');
     if (!btn) return;
+    if (btn.dataset.spResolveComment && state.brief) {
+      const rec = art(state.brief);
+      const item = (rec.pinnedComments || []).find((x) => x.id === btn.dataset.spResolveComment);
+      if (item) {
+        item.status = item.status === 'resolved' ? 'draft' : 'resolved';
+        window.briefreadArtifacts.save(state.brief);
+        paintStudioPane();
+      }
+      return;
+    }
+    if (btn.dataset.spDelComment && state.brief) {
+      const rec = art(state.brief);
+      rec.pinnedComments = (rec.pinnedComments || []).filter((x) => x.id !== btn.dataset.spDelComment);
+      window.briefreadArtifacts.save(state.brief);
+      paintStudioPane();
+      return;
+    }
     if (btn.dataset.spTab) { window.briefreadStudioPreview.openTab(btn.dataset.spTab); return; }
     if (btn.dataset.spQfmt) {
       spState.qFormat = btn.dataset.spQfmt;
@@ -1015,6 +1035,49 @@
     if (a === 'undo' && b) { if (window.briefreadArtifacts.undo(b)) { paintStudioPane(); splitNotice('Undid last change.'); } return; }
     if (a === 'redo' && b) { if (window.briefreadArtifacts.redo(b)) { paintStudioPane(); splitNotice('Redid change.'); } return; }
     if (a === 'saveAndExit') { toggleEditMode(false); return; }
+    if (a === 'addPinnedComment' && b) {
+      const inp = $('spPinCommentInput');
+      const txt = String(inp?.value || '').trim();
+      if (!txt) { splitNotice('Enter a comment before pinning.'); return; }
+      const rec = art(b);
+      rec.pinnedComments = rec.pinnedComments || [];
+      rec.pinnedComments.unshift({
+        id: 'cmt_' + Date.now().toString(36),
+        elementId: spState.selectedElementId || 'brief:overview',
+        comment: txt,
+        status: 'draft',
+        createdAt: new Date().toISOString(),
+      });
+      window.briefreadArtifacts.save(b);
+      paintStudioPane();
+      splitNotice('Comment saved. Copy your notes when you’re ready to share them.');
+      return;
+    }
+    if (a === 'copyAgentQueue' && b) {
+      const rec = art(b);
+      const list = rec.pinnedComments || [];
+      if (!list.length) return;
+      const md = [
+        `# Change Request Queue — ${getBriefTitle(b)}`,
+        '> Exported from BriefReady Edit mode (not auto-sent to any external agent).',
+        '',
+        ...list.map((c, idx) => `${idx + 1}. **[${c.elementId}]** (${c.status}) — ${c.comment}`),
+      ].join('\n');
+      list.forEach((c) => { if (c.status === 'draft') c.status = 'copied_for_agent'; });
+      window.briefreadArtifacts.save(b);
+      await copy(md);
+      paintStudioPane();
+      splitNotice('Notes copied. Paste them into your coding assistant to request the changes.');
+      return;
+    }
+    if (a === 'downloadAgentQueue' && b) {
+      const rec = art(b);
+      const list = rec.pinnedComments || [];
+      if (!list.length) return;
+      download('briefready-agent-changes.json', JSON.stringify({ title: getBriefTitle(b), exportedAt: new Date().toISOString(), sentToAgent: false, comments: list }, null, 2), 'application/json');
+      splitNotice('Exported local agent change queue JSON.');
+      return;
+    }
     if (a === 'syncWithAi') { await requestAiSync(); return; }
     if (a === 'rejectSyncPatches') { spState.syncProposal = null; $('spSyncDialog')?.close(); splitNotice('Proposed AI edits rejected. Manual edits preserved.'); return; }
     if (a === 'applySyncPatches') { applySelectedSyncPatches(); return; }
@@ -1197,7 +1260,6 @@
       download('briefread-share.json', JSON.stringify(data, null, 2), 'application/json');
       splitNotice('JSON snapshot downloaded.');
     }
-    if (a === 'openScopeReport') { openScopeReportDialog(); return; }
     if (a === 'downloadReportHtml' && b) { download('briefread-scope-report.html', buildScopeReportHtml(b), 'text/html'); splitNotice('HTML scope report downloaded.'); }
     if (a === 'copyReportMd' && b) { await copy(markdown(false)); splitNotice('Report Markdown copied.'); }
     if (a === 'printReport' && b) {

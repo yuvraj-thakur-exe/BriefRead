@@ -279,7 +279,7 @@
     if (key) {
       window.briefreadChatAgent.setPermission(key, e.target.checked);
       toast('Permission updated.');
-      if (state.page === 'permissions') render();
+      if (state.page === 'permissions' || (state.page === 'settings' && window.__brSettingsTab === 'permissions')) render();
     }
   });
 

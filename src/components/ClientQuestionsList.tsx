@@ -10,6 +10,7 @@ import {
   EyeOff,
   RotateCcw,
   X,
+  MessageCircle,
 } from 'lucide-react';
 import type { ClientQuestion, QuestionPriority } from '@/lib/schemas/brief';
 import { generateClientQuestionsMessage } from '@/lib/domain/export';
@@ -23,6 +24,7 @@ interface ClientQuestionsListProps {
   ) => void;
   onToggleDismiss: (id: string) => void;
   onAdd: (question: string, priority: QuestionPriority, reason: string) => void;
+  onOpenPlugins?: () => void;
 }
 
 const PRIORITY_STYLES: Record<
@@ -55,6 +57,7 @@ export function ClientQuestionsList({
   onUpdate,
   onToggleDismiss,
   onAdd,
+  onOpenPlugins,
 }: ClientQuestionsListProps) {
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [messageFormat, setMessageFormat] = useState<'short' | 'standard' | 'detailed'>('short');
@@ -131,7 +134,22 @@ export function ClientQuestionsList({
           </h2>
         </div>
 
-        <div className="flex items-center gap-2 no-print">
+        <div className="flex flex-wrap items-center gap-2 no-print">
+          {onOpenPlugins && (
+            <button
+              type="button"
+              onClick={onOpenPlugins}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+              style={{
+                borderColor: 'var(--color-border-strong)',
+                background: 'var(--color-primary-soft)',
+                color: 'var(--color-primary)',
+              }}
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Client Plugins &amp; Reply
+            </button>
+          )}
           <select
             id="client-questions-format"
             name="client_questions_format"

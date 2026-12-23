@@ -12,10 +12,16 @@ import {
   Save,
   CheckCircle2,
   XCircle,
+  Calculator,
+  MessageSquareQuote,
 } from 'lucide-react';
 import type { BriefResponse } from '@/lib/schemas/brief';
 import type { ChangeOrderResponse } from '@/lib/ai/change-order-service';
 import type { ChangeOrderStatus } from '@/lib/schemas/persistence';
+import {
+  calculateUserChangeEstimate,
+  generateChangeOrderPushbackScripts,
+} from '@/lib/domain/scope-boundaries';
 import { apiUrl } from '@/lib/api-client';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -106,6 +112,13 @@ export function ChangeOrderView({
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [pushbackTone, setPushbackTone] = useState<'collaborative' | 'professional' | 'firm'>('professional');
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [calcCurrency, setCalcCurrency] = useState('USD');
+  const [calcQuote, setCalcQuote] = useState('');
+  const [calcPct, setCalcPct] = useState('');
+  const [calcRate, setCalcRate] = useState('');
+  const [calcHours, setCalcHours] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
   const [savedOrderNotice, setSavedOrderNotice] = useState<string | null>(null);
   const [saveOrderError, setSaveOrderError] = useState<string | null>(null);
@@ -481,8 +494,200 @@ export function ChangeOrderView({
                   {result.draft_change_order_note}
                 </p>
               </div>
+
+              {/* 3-Tone Pushback Scripts */}
+              {(() => {
+                const scripts = result.pushback_scripts ?? generateChangeOrderPushbackScripts(result.deltas);
+                const scriptText = scripts[pushbackTone];
+                return (
+                  <div className="br-card space-y-3 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <MessageSquareQuote className="h-4 w-4" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+                        <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
+                          3-Tone Pushback Scripts (Draft Only)
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(scriptText);
+                          setCopiedScript(true);
+                          setTimeout(() => setCopiedScript(false), 2000);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
+                        style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
+                      >
+                        {copiedScript ? <Check className="h-3.5 w-3.5" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {copiedScript ? 'Copied' : 'Copy script'}
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Pushback script tone">
+                      {(
+                        [
+                          { id: 'collaborative', label: 'Collaborative' },
+                          { id: 'professional', label: 'Professional' },
+                          { id: 'firm', label: 'Firm' },
+                        ] as const
+                      ).map((t) => {
+                        const active = pushbackTone === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setPushbackTone(t.id)}
+                            className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+                            style={{
+                              borderColor: active ? 'var(--color-primary)' : 'var(--color-border-strong)',
+                              background: active ? 'var(--color-primary-soft)' : 'var(--color-canvas)',
+                              color: active ? 'var(--color-ink)' : 'var(--color-muted)',
+                            }}
+                          >
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <p
+                      className="whitespace-pre-wrap rounded-xl border p-3.5 text-xs leading-relaxed"
+                      style={{
+                        borderColor: 'var(--color-border)',
+                        background: 'var(--color-canvas)',
+                        color: 'var(--color-ink-body)',
+                      }}
+                    >
+                      {scriptText}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
           )}
+
+          {/* User-Input Change Cost Calculator (Never AI Pricing) */}
+          {(() => {
+            const parsedQuote = calcQuote.trim() !== '' && Number.isFinite(Number(calcQuote)) ? Math.max(0, Number(calcQuote)) : undefined;
+            const parsedPct = calcPct.trim() !== '' && Number.isFinite(Number(calcPct)) ? Math.max(0, Number(calcPct)) : undefined;
+            const parsedRate = calcRate.trim() !== '' && Number.isFinite(Number(calcRate)) ? Math.max(0, Number(calcRate)) : undefined;
+            const parsedHours = calcHours.trim() !== '' && Number.isFinite(Number(calcHours)) ? Math.max(0, Number(calcHours)) : undefined;
+            const estimate = calculateUserChangeEstimate({
+              currency: calcCurrency || 'USD',
+              original_quote: parsedQuote,
+              scope_increase_percent: parsedPct,
+              hourly_rate: parsedRate,
+              estimated_extra_hours: parsedHours,
+            });
+            return (
+              <section className="br-card space-y-4 p-5" aria-labelledby="calc-heading">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--color-border)' }}>
+                  <div className="flex items-center gap-2">
+                    <Calculator className="h-4 w-4" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
+                    <h2 id="calc-heading" className="text-sm font-semibold" style={{ color: 'var(--color-ink)' }}>
+                      Change Cost Calculator
+                    </h2>
+                  </div>
+                  <span
+                    className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                    style={{
+                      borderColor: 'var(--color-unclear-border)',
+                      background: 'var(--color-unclear-soft)',
+                      color: 'var(--color-unclear)',
+                    }}
+                  >
+                    User Estimate Only — Not AI Pricing
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <label className="space-y-1 text-xs">
+                    <span style={{ color: 'var(--color-muted)' }}>Currency</span>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={calcCurrency}
+                      onChange={(e) => setCalcCurrency(e.target.value.toUpperCase())}
+                      className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs"
+                      style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)', color: 'var(--color-ink)' }}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span style={{ color: 'var(--color-muted)' }}>Original quote</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={calcQuote}
+                      onChange={(e) => setCalcQuote(e.target.value)}
+                      placeholder="e.g. 2000"
+                      className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs"
+                      style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)', color: 'var(--color-ink)' }}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span style={{ color: 'var(--color-muted)' }}>Scope increase (%)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={calcPct}
+                      onChange={(e) => setCalcPct(e.target.value)}
+                      placeholder="e.g. 20"
+                      className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs"
+                      style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)', color: 'var(--color-ink)' }}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span style={{ color: 'var(--color-muted)' }}>Hourly rate</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={calcRate}
+                      onChange={(e) => setCalcRate(e.target.value)}
+                      placeholder="e.g. 50"
+                      className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs"
+                      style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)', color: 'var(--color-ink)' }}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span style={{ color: 'var(--color-muted)' }}>Extra hours</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={calcHours}
+                      onChange={(e) => setCalcHours(e.target.value)}
+                      placeholder="e.g. 8"
+                      className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs"
+                      style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-canvas)', color: 'var(--color-ink)' }}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border p-3.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-canvas)' }}>
+                    <p className="text-xs" style={{ color: 'var(--color-muted)' }}>By % of original quote</p>
+                    <p className="mt-1 font-mono text-lg font-semibold" style={{ color: 'var(--color-ink)' }}>
+                      {estimate.by_percentage !== null
+                        ? `${estimate.currency} ${estimate.by_percentage.toLocaleString()}`
+                        : 'Enter quote & %'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border p-3.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-canvas)' }}>
+                    <p className="text-xs" style={{ color: 'var(--color-muted)' }}>By hourly rate × extra hours</p>
+                    <p className="mt-1 font-mono text-lg font-semibold" style={{ color: 'var(--color-ink)' }}>
+                      {estimate.by_hours !== null
+                        ? `${estimate.currency} ${estimate.by_hours.toLocaleString()}`
+                        : 'Enter rate & hours'}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
+                  {estimate.note}
+                </p>
+              </section>
+            );
+          })()}
 
           {activeBriefId && (
             <section className="br-card p-5" aria-labelledby="saved-change-orders-heading">

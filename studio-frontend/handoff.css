@@ -1,0 +1,43 @@
+.handoff-preview summary{cursor:pointer;color:var(--accent,#c2b2ff);font-weight:600}
+.handoff-preview textarea{display:block;width:100%;min-height:220px;resize:vertical;margin-top:10px;font:12px/1.55 ui-monospace,Consolas,monospace;color:inherit;background:#202331;border:1px solid #43465b;border-radius:10px;padding:12px}
+.policy-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}
+.policy-nav{display:grid;gap:5px}
+.policy-nav button{background:transparent;border:1px solid transparent;border-radius:9px;padding:10px 12px;color:#c5c6d9;text-align:left;cursor:pointer}
+.policy-nav button:hover,.policy-nav button.selected{background:#37324c;border-color:#5c527c;color:#e3d9ff}
+.policy-article{max-width:800px}
+.policy-article h2{margin:18px 0 4px;font-size:25px}
+.policy-article section{margin-top:22px}
+.policy-article section h3{font-size:16px;margin-bottom:5px}
+.policy-article section p{color:#bfc2d2;line-height:1.65;font-size:14px}
+.policy-footer-links{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.policy-footer-links button{background:transparent;border:0;color:#b9bdd2;font-size:13px;padding:6px 8px;cursor:pointer;border-radius:7px}
+.policy-footer-links button:hover{background:#ffffff12;color:#eee}
+@media(max-width:700px){.policy-layout{grid-template-columns:1fr}.policy-nav{display:flex;flex-wrap:wrap}.policy-nav button{padding:7px 9px}}
+.landing-header .landing-nav{margin-left:auto}
+.landing-copy .landing-hero-points{margin-top:24px}
+.landing-tree .info-tree-node{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:17px;cursor:default}
+.landing-tree .info-tree-node>span{margin-bottom:5px}
+.landing-tree .info-tree-node small{position:absolute;right:16px;top:18px}
+.landing-tree .info-tree-node h3{font-size:16px;margin-top:5px;letter-spacing:-.4px}
+.landing-tree .info-tree-node p{font-size:13px;line-height:1.55;color:var(--lp-muted)}
+.landing-tree .info-tree-node:hover,.landing-page article.landing-feature:hover{transform:none;border-color:#49475e}
+.landing-page article.landing-feature{cursor:default}
+.landing-page .landing-feature-grid{gap:14px}
+.landing-use-grid,.result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.landing-use-card,.result-item{border:1px solid var(--glass-line);border-radius:16px;padding:20px;background:linear-gradient(135deg,#302d4780,#202b3380)}
+.landing-use-card h3{margin-top:7px}
+.landing-results{padding:38px 0;border-top:1px solid var(--glass-line);scroll-margin-top:90px}
+.result-item strong{color:#d3c7ff;font-size:16px}
+.result-item p,.result-note{color:var(--lp-muted);font-size:14px;line-height:1.6;margin-top:5px}
+.result-note{margin-top:18px}
+.landing-tour,.landing-uses{scroll-margin-top:90px}
+.landing-footer{gap:12px;flex-wrap:wrap}
+.landing-policy-dialog{width:min(650px,calc(100% - 28px));max-height:85vh;overflow:auto;margin:auto;border:1px solid #49475e;border-radius:18px;padding:24px;background:#202333;color:#eeeef8;box-shadow:0 20px 70px #0009}
+.landing-policy-dialog::backdrop{background:#080914aa;backdrop-filter:blur(4px)}
+.landing-policy-dialog h2{font-size:25px;margin-bottom:5px}
+.landing-policy-dialog .notice{margin:14px 0}
+.landing-policy-dialog section{margin:15px 0}
+.landing-policy-dialog section h3{font-size:16px;margin-bottom:4px}
+.landing-policy-dialog p{color:#bfc2d2;line-height:1.6;font-size:14px}
+.landing-policy-dialog>button{border:1px solid #605580;background:#393252;color:#e3d9ff;border-radius:9px;padding:8px 15px;cursor:pointer}
+@media(max-width:700px){.landing-use-grid,.result-grid{grid-template-columns:1fr}.landing-tree .info-tree-node{padding:13px}.landing-results{padding:24px 0}}

@@ -1,6 +1,14 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { DM_Serif_Display, Inter, JetBrains_Mono } from 'next/font/google';
+import { ThemeProvider } from '@/components/ui/ThemeProvider';
 import './globals.css';
+
+const displaySerif = DM_Serif_Display({
+  subsets: ['latin'],
+  weight: '400',
+  variable: '--font-display',
+  display: 'swap',
+});
 
 const inter = Inter({
   subsets: ['latin'],
@@ -15,9 +23,12 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'BriefReady — Evidence-Linked Project Scoping',
+  title: 'BriefReady — Evidence-Linked Project Scoping Studio',
   description:
-    'Turn informal client requests into structured, editable, evidence-linked project briefs under Zero-Assumption rules.',
+    'Turn client conversations into projects you can actually deliver under Zero-Assumption rules.',
+  icons: {
+    icon: '/media/mark.svg',
+  },
 };
 
 export default function RootLayout({
@@ -26,8 +37,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen font-sans antialiased">{children}</body>
+    <html
+      lang="en"
+      data-theme="atelier"
+      className={`${displaySerif.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-screen font-sans antialiased">
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

@@ -21,6 +21,7 @@ import {
 import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
 import { isCmsOwnerEmail } from '@/lib/security/cms-client-helper';
 import { useAuthStore } from '@/store/auth-store';
+import { useBriefStore } from '@/store/brief-store';
 
 type AuthTab = 'signin' | 'signup' | 'magic';
 
@@ -41,6 +42,9 @@ export function SignInPageClient() {
     sendMagicLink,
     signOut,
   } = useAuthStore();
+
+  const guestPreferences = useBriefStore((s) => s.guestPreferences);
+  const setGuestPreferences = useBriefStore((s) => s.setGuestPreferences);
 
   const [tab, setTab] = useState<AuthTab>('signin');
   const [email, setEmail] = useState('');
@@ -105,31 +109,34 @@ export function SignInPageClient() {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: '#121212', color: '#fcfcfc' }}>
+    <div className="min-h-screen" style={{ background: 'var(--color-canvas)', color: 'var(--color-ink-body)' }}>
       {/* Top Bar */}
       <header
         className="flex h-14 items-center justify-between border-b px-4 sm:px-8"
-        style={{ borderColor: '#242424', background: '#141414' }}
+        style={{ borderColor: 'var(--color-border)', background: 'var(--color-sidebar)' }}
       >
         <Link
           href="/welcome"
           className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight"
-          style={{ color: '#ffffff' }}
+          style={{ color: 'var(--color-ink)' }}
         >
-          <span
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border"
-            style={{ borderColor: '#333333', background: '#1f1f1f' }}
-          >
-            <ShieldCheck className="h-4 w-4" style={{ color: '#8ab4f8' }} aria-hidden="true" />
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/media/mark.svg" alt="BriefReady logo" className="h-7 w-7 rounded-lg" />
           BriefReady
         </Link>
 
         <div className="flex items-center gap-2">
           <Link
+            href="/policies"
+            className="hidden items-center rounded-full px-3 py-1.5 text-xs transition-colors hover:bg-white/10 sm:inline-flex"
+            style={{ color: 'var(--color-muted)' }}
+          >
+            Policies
+          </Link>
+          <Link
             href="/welcome"
             className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs transition-colors hover:bg-white/10"
-            style={{ color: '#9ca3af' }}
+            style={{ color: 'var(--color-muted)' }}
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Product Home
@@ -137,7 +144,7 @@ export function SignInPageClient() {
           <Link
             href="/"
             className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
-            style={{ borderColor: '#333333', background: '#1f1f1f', color: '#ffffff' }}
+            style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-ink)' }}
           >
             Open Workspace
           </Link>
@@ -457,15 +464,51 @@ export function SignInPageClient() {
                   </>
                 )}
 
-                <div className="border-t pt-4" style={{ borderColor: '#262626' }}>
+                <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--color-border)' }}>
+                  <div className="space-y-2 rounded-xl border p-3.5 text-xs" style={{ borderColor: 'var(--color-border)', background: 'var(--color-canvas)' }}>
+                    <p className="font-semibold" style={{ color: 'var(--color-ink)' }}>
+                      Optional Guest Setup (memory only)
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={guestPreferences.displayName}
+                        onChange={(e) => setGuestPreferences({ displayName: e.target.value })}
+                        placeholder="Your name (optional)"
+                        aria-label="Guest display name"
+                        className="rounded-lg border px-2.5 py-1.5 text-xs"
+                        style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-ink)' }}
+                      />
+                      <select
+                        aria-label="Project niche"
+                        value={guestPreferences.niche}
+                        onChange={(e) => setGuestPreferences({ niche: e.target.value })}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs"
+                        style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-ink)' }}
+                      >
+                        <option>Web &amp; App Development</option>
+                        <option>Video Editing &amp; Reels</option>
+                        <option>Graphic Design &amp; Branding</option>
+                        <option>YouTube Thumbnails</option>
+                        <option>Mixed Freelance Package</option>
+                      </select>
+                    </div>
+                  </div>
                   <Link
                     href="/"
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-medium transition-colors hover:bg-white/5"
-                    style={{ borderColor: '#333333', color: '#e5e7eb' }}
+                    style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
                   >
                     Continue as Guest (Transient Sandbox)
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
+                  <p className="text-center text-xs" style={{ color: 'var(--color-muted)' }}>
+                    By continuing, review our{' '}
+                    <Link href="/policies" className="underline hover:text-white">
+                      Terms, Privacy &amp; AI Rules
+                    </Link>
+                    .
+                  </p>
                 </div>
               </div>
             )}

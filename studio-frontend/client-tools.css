@@ -1,0 +1,28 @@
+.client-tools-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:18px;align-items:start}
+.tools-section{display:grid;gap:13px;min-width:0}
+.tools-section h2,.reply-tracker h2{font-size:20px;letter-spacing:-.65px}
+.tools-section .field select,.reply-tracker select,.tools-section .field input,.tools-section textarea,.reply-tracker textarea{
+  width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--inset);color:var(--text)
+}
+.tools-section textarea,.reply-tracker textarea{min-height:110px;resize:vertical}
+.channel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.channel-card{padding:15px;display:grid;gap:12px;align-content:start}
+.channel-card strong,.channel-card small{display:block}
+.channel-card small{font-size:11px}
+.channel-card .secondary{justify-self:start}
+.channel-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;flex:none}
+.channel-icon.whatsapp{background:#203c30;color:#6bdfa5}
+.channel-icon.instagram{background:#422b3c;color:#f19bc5}
+.channel-icon.telegram{background:#263a49;color:#87cbf5}
+.channel-icon.email{background:#30374b;color:#b0c4ff}
+.question-picker{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.question-picker input{accent-color:#a8c7fa}
+.reply-tracker{margin-top:18px;display:grid;gap:12px}
+.reply-tracker .secondary{justify-self:start}
+.readiness-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line-soft)}
+.readiness-row small{display:block}
+.readiness-dot{width:9px;height:9px;border-radius:50%;background:#d6a65d;flex:none}
+.readiness-dot.done{background:#7bcb94}
+#contactForm select,#replyForm select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--inset);color:var(--text)}
+@media(max-width:1050px){.client-tools-layout{grid-template-columns:1fr}}
+@media(max-width:560px){.channel-grid{grid-template-columns:1fr}.readiness-row{flex-wrap:wrap}}

@@ -223,101 +223,143 @@ function landingScreen(){
   return `<div class="landing-page">
     <header class="landing-header">
       <div class="landing-brand"><span class="landing-mark"><img src="mark.svg" alt=""></span><span>BriefRead <b>Studio</b></span></div>
-      <nav class="landing-nav" id="landingNav" aria-label="Product information"><button data-landing-scroll="benefits">About</button><button data-landing-scroll="workflow">How it works</button><button data-landing-scroll="freelance">Freelancing</button><button data-landing-scroll="features">Capabilities</button><button data-landing-scroll="results">Results</button>
+      <nav class="landing-nav" id="landingNav" aria-label="Product information">
+        <button data-landing-scroll="workflow">Workflow</button>
+        <button data-landing-scroll="evidence">Evidence</button>
+        <button data-landing-scroll="freelance">Freelancers</button>
+        <button data-landing-scroll="security">Privacy</button>
+        <button data-landing-scroll="faq">FAQ</button>
       </nav>
-      <div class="landing-header-actions"><button class="landing-primary" data-setup-action="signin-page">Get started ${icon('arrow',16)}</button><button class="landing-menu" data-xaction="landing-menu" aria-label="Toggle navigation" aria-controls="landingNav" aria-expanded="false">${icon('menu',19)}</button></div>
+      <div class="landing-header-actions">
+        <button type="button" class="topbar-theme-chip" data-action="cycleTheme" aria-label="Switch theme"><i class="topbar-theme-dot" aria-hidden="true"></i><span id="topbarThemeName">${esc(window.briefreadTheme?.list?.find(t=>t.id===window.briefreadTheme.get())?.name||'Atelier')}</span></button>
+        <button class="landing-primary" data-setup-action="signin-page">Sign in ${icon('arrow',16)}</button>
+        <button class="landing-menu" data-xaction="landing-menu" aria-label="Toggle navigation" aria-controls="landingNav" aria-expanded="false">${icon('menu',19)}</button>
+      </div>
       <span class="landing-progress" aria-hidden="true"></span>
     </header>
     <main class="landing-main">
       <section class="landing-hero">
-        <div class="landing-copy">
-          <div class="landing-badge"><i></i> Client scoping software</div>
-          <h1>Turn freelance requests into <span>clear project briefs.</span></h1>
-          <p>BriefRead helps freelancers, agencies and product teams prepare client proposals, detailed AI prompts and delivery checks for websites, videos, software and design projects.</p>
-          <div class="landing-cta"><button class="landing-primary" data-setup-action="signin-page">Get started ${icon('arrow',18)}</button></div>
-          <div class="landing-hero-points"><span>${icon('check',14)} Source evidence</span><span>${icon('check',14)} Open decisions</span><span>${icon('check',14)} Delivery handoff</span></div>
-          <div class="landing-note">Designed for client discovery, scope review and project delivery.</div>
+        <div class="landing-copy br-view-enter">
+          <div class="landing-badge"><i></i> Zero-Assumption Scoping Studio</div>
+          <h1>Turn client conversations into <span>projects you can actually deliver.</span></h1>
+          <p>BriefRead converts informal client messages into quote-verified briefs, structured decisions, client questionnaires, task plans, and developer-ready handoff packs.</p>
+          <div class="landing-cta" style="display:flex;gap:12px;flex-wrap:wrap">
+            <button class="landing-primary" data-setup-action="signin-page">Open your studio ${icon('arrow',17)}</button>
+            <button class="landing-secondary" style="padding:11px 18px;cursor:pointer" data-xnav="dashboard">Explore as guest</button>
+          </div>
+          <div class="landing-hero-points">
+            <span>${icon('check',14)} Verbatim quote verification</span>
+            <span>${icon('check',14)} Decision Gate v2.0</span>
+            <span>${icon('check',14)} Four refined themes</span>
+          </div>
         </div>
-        <div class="landing-visual" aria-label="Illustration of a sample brief overview">
-          <div class="landing-particles" aria-hidden="true">${Array.from({length:8},(_,i)=>`<i style="--i:${i}"></i>`).join('')}</div>
-          <div class="landing-glow"></div>
-          <div class="landing-orbit" aria-hidden="true"></div>
+        <div class="landing-visual br-view-enter" aria-label="Sample project brief workspace preview">
           <div class="landing-preview-card">
-            <div class="landing-preview-bar"><i></i><i></i><i></i><span>BriefRead / Overview</span></div>
+            <div class="landing-preview-bar"><i></i><i></i><i></i><span>Atelier · Brief Overview</span></div>
             <div class="landing-preview-body">
-              <div class="landing-preview-label">SAMPLE PROJECT</div>
-              <h2>E-commerce website</h2>
-              <div class="landing-preview-stats"><div><small>Evidence</small><strong>05</strong></div><div><small>Open decisions</small><strong>03</strong></div></div>
-              <div class="landing-preview-row"><span>${icon('check',13)}</span> Requirements captured</div>
-              <div class="landing-preview-row"><span>${icon('check',13)}</span> Questions ready to review</div>
-              <div class="landing-preview-meter" aria-hidden="true"><i></i></div>
+              <div class="landing-preview-label">E-COMMERCE BRIEF · SAMPLE</div>
+              <h2 style="font-family:var(--br-font-display);font-weight:400;font-size:26px;margin:4px 0 12px">Clothing Brand Storefront</h2>
+              <div class="landing-preview-stats">
+                <div><small>Confirmed</small><strong>05</strong></div>
+                <div><small>Open decisions</small><strong>03</strong></div>
+              </div>
+              <div class="landing-preview-row"><span>${icon('check',13)}</span> “Customers can browse products and contact us.”</div>
+              <div class="landing-preview-row"><span>${icon('check',13)}</span> Checkout & launch date marked To be confirmed</div>
             </div>
           </div>
-          <div class="landing-float">${icon('chat',20)} Client questions</div>
-          <div class="landing-float-secondary">${icon('scan',17)} Evidence linked</div>
         </div>
       </section>
-      <section class="landing-benefits" id="landingBenefits">
-        <div class="landing-section-title"><span>WHY BRIEFREAD</span><h2>Make the next client conversation count.</h2><p>Keep the important details visible from the first request through handoff.</p></div>
-        <div class="landing-benefit-grid">
-          ${[['scan','Know what was agreed','Connect each requirement to the client’s original words so your team can review the evidence.'],['gauge','Find the gaps early','See unclear terms and open decisions, then prepare targeted questions for the client.'],['list','Hand off a usable plan','Organize tasks and acceptance checks, then export the brief for your team.']].map(([ic,h,p],i)=>`<article class="landing-benefit"><span class="benefit-icon">${icon(ic,22)}</span><small>0${i+1}</small><h3>${h}</h3><p>${p}</p></article>`).join('')}
-        </div>
-      </section>
-      <section class="landing-workflow" id="landingWorkflow">
-        <div class="landing-section-title"><span>THE WORKFLOW</span><h2>See how a brief takes shape</h2><p>Three connected stages carry a client request from its original wording to a reviewed handoff.</p></div>
-        <div class="landing-tree">
-          <div class="tree-root">${icon('file',20)} <span>Client request</span></div>
-          <svg class="tree-connectors" viewBox="0 0 900 70" preserveAspectRatio="none" aria-hidden="true">
-            <path class="tree-line" d="M450 0V35M150 70V35H750V70M450 35V70"/>
-            <path class="tree-flow" d="M450 0V35M150 70V35H750V70M450 35V70"/>
-          </svg>
-          <div class="tree-branches">
-            ${landingTreeNodes.map((node,i)=>`<article class="tree-node info-tree-node"><span>${icon(node.icon,21)}</span><strong>${node.name}</strong><small>0${i+1}</small><h3>${node.title}</h3><p>${node.text}</p></article>`).join('')}
+
+      <section class="landing-band-alt br-reveal" id="landingWorkflow" style="padding:68px 24px">
+        <div class="ed-split">
+          <div>
+            <span class="ed-kicker">01 · Evidence-Based Scoping</span>
+            <h2 class="ed-h2">Every confirmed claim traces to the client’s exact words.</h2>
+            <p class="ed-p">Unstated deadlines, budgets, revisions, and integrations stay visibly open until confirmed. Substring quote validation catches invented requirements before you quote or write code.</p>
+            <div class="landing-hero-points" style="margin-top:16px"><span>${icon('scan',14)} Quote-linked requirements</span><span>${icon('shield',14)} Prompt-injection guarded</span></div>
+          </div>
+          <div class="card panel stack" style="padding:20px;border-radius:14px">
+            <small class="ed-kicker" style="margin:0">Client source excerpt</small>
+            <blockquote class="quote" style="margin:6px 0">“We need a modern website for our clothing brand. Customers should browse products and contact us. Launch soon.”</blockquote>
+            <div class="row" style="justify-content:space-between"><span class="tag">E2 · Verified</span><small class="muted">Product browsing</small></div>
+            <div class="row" style="justify-content:space-between"><span class="tag warn">M1 · To be confirmed</span><small class="muted">Launch date (“soon”)</small></div>
           </div>
         </div>
       </section>
-      <section class="landing-tour" id="landingTour">
-        <div class="landing-section-title"><span>PRODUCT TOUR</span><h2>Watch a brief take shape.</h2><p>Explore two short visual tours of the workspace and its review process.</p></div>
-        <div class="tour-tabs" aria-label="Choose a product tour">${landingTours.map((tour,i)=>`<button data-tour-index="${i}" aria-pressed="${i===0}" class="${i===0?'selected':''}">${tour.name}</button>`).join('')}</div>
-        <div class="tour-panel" id="landingTourPanel">${landingTourPanel(0)}</div>
-      </section>
-      <section class="landing-features" id="landingFeatures">
-        <div class="landing-section-title"><span>CAPABILITIES</span><h2>Tools for a clearer scope</h2><p>BriefRead supports the review and documentation work around a client project.</p></div>
-        <div class="landing-feature-grid">
-          ${[['scan','Evidence review','Compare each candidate requirement with the client’s original words and approve the scope after review.'],['chat','Client questions','Identify unclear language and open decisions, then prepare focused follow-ups for the client.'],['list','Delivery planning','Review task and acceptance-check suggestions against the approved requirements.'],['file','Agent README','Copy or download a standalone Markdown handoff with approved scope and pending questions.'],['layers','Project documents','Download a ZIP with PRD, TRD, design requirements, decisions, acceptance checks and a requirements register.'],['gauge','Scope control','Keep open decisions and proposed interpretations visible so an agent can flag gaps before implementation.']].map(([ic,h,p])=>`<article class="landing-feature"><span>${icon(ic,22)}</span><h3>${h}</h3><p>${p}</p></article>`).join('')}
-        </div>
-      </section>
-      <section class="landing-freelance" id="landingFreelance">
-        <div class="landing-section-title"><span>FREELANCE WORKFLOW</span><h2>From client request to delivery review.</h2>
-          <p>Prepare the scope, write a client-facing proposal and check the handoff against what was agreed.</p></div>
-        <div class="freelance-story">
-          <div class="freelance-story-steps">
-            ${[['file','Capture the request','Record the goal, audience, deliverables, budget, deadline and revision limits. Leave unknown details open.'],['code','Prepare the prompt','Create a detailed, editable prompt for your AI agent with project-specific instructions and questions.'],['check','Check the delivery','Review a project checklist and compare delivery notes against the agreed deliverables.']].map(([ic,h,p],i)=>`<article><span class="story-icon">${icon(ic,20)}</span><div><small>0${i+1}</small><h3>${h}</h3><p>${p}</p></div></article>`).join('')}
+
+      <section class="br-reveal" id="landingEvidence" style="padding:68px 24px">
+        <div class="ed-split reverse">
+          <div class="ed-compare">
+            <div class="ed-compare-col">
+              <small class="ed-kicker">Approved Baseline</small>
+              <strong style="display:block;margin-bottom:6px">v1 · Locked Scope</strong>
+              <p class="muted" style="font-size:13px;margin:0">Product browsing, contact form, mobile responsiveness. Checkout excluded until confirmed.</p>
+            </div>
+            <div class="ed-compare-col delta">
+              <small class="ed-kicker">Follow-up Delta</small>
+              <strong style="display:block;margin-bottom:6px">Scope Change Detected</strong>
+              <p style="font-size:13px;margin:0">Client requested online payments and multi-language admin panel. Draft pushback ready.</p>
+            </div>
           </div>
-          <aside class="prompt-example" aria-label="Illustrative website prompt">
-            <div class="prompt-example-bar"><span>Example prompt</span><b>Website</b></div>
-            <p>Client request</p><blockquote>“Create a landing page for a local bakery with a menu and contact details.”</blockquote>
-            <p>Prompt instructions</p><div class="prompt-example-text">Describe the requested page and content. Preserve the client’s wording. Ask about brand assets and delivery date if they are missing.</div>
-            <div class="prompt-example-tags"><span>Scope linked</span><span>Questions open</span></div>
-          </aside>
+          <div>
+            <span class="ed-kicker">02 · Decision Gate & Change Orders</span>
+            <h2 class="ed-h2">Compare new requests against your locked baseline.</h2>
+            <p class="ed-p">Resolve ambiguities early, approve scope explicitly, and draft polite, firm Change Orders whenever new deliverables arrive mid-project. Pricing stays strictly yours.</p>
+          </div>
         </div>
-        <div class="landing-project-types">
-          ${[['globe','Websites','Page structure, requested interactions, content and device behavior.'],['play','Videos','Scenes, subject, movement, duration, format and sound when specified.'],['code','Software','User flows, functions, platforms and integrations when agreed.'],['layers','Design','Screens, visual references, asset formats and revision limits.']].map(([ic,h,p])=>`<article><span>${icon(ic,21)}</span><h3>${h}</h3><p>${p}</p></article>`).join('')}
+      </section>
+
+      <section class="landing-band-alt br-reveal" id="landingFreelance" style="padding:68px 24px">
+        <div style="max-width:1120px;margin:0 auto">
+          <span class="ed-kicker">03 · Multi-Service Freelancer Studio</span>
+          <h2 class="ed-h2" style="max-width:620px">Built for every independent discipline.</h2>
+          <div class="landing-project-types" style="margin-top:24px">
+            <article><span>${icon('globe',20)}</span><h3>Web & SaaS</h3><p>Pages, responsive interactions, technical boundaries, and unified 24-file IDE packs.</p></article>
+            <article><span>${icon('play',20)}</span><h3>Video & Motion</h3><p>Scenes, duration, aspect ratios, supplied footage, and revision limits.</p></article>
+            <article><span>${icon('layers',20)}</span><h3>Brand & Design</h3><p>Visual references, deliverable sizes, source files, and approval gates.</p></article>
+            <article><span>${icon('code',20)}</span><h3>AI & Automation</h3><p>Structured workflow prompts, acceptance checks, and safe handoff READMEs.</p></article>
+          </div>
         </div>
-        <div class="proposal-example"><span>PROPOSAL LINE EXAMPLES</span><p>“My understanding of your request is [scope].”</p><p>“The agreed deliverables are [deliverables], with [revisions] and a target date of [date].”</p><small>Replace the placeholders with confirmed client details before sharing.</small></div>
       </section>
-      <section class="landing-uses" id="landingUses">
-        <div class="landing-section-title"><span>USE CASES</span><h2>Where BriefRead fits</h2><p>Different project types can use the same evidence and decision review process.</p></div>
-        <div class="landing-use-grid">${landingUseCases.map((_,i)=>landingUsePanel(i)).join('')}</div>
-      </section>
-      <section class="landing-results" id="landingResults">
-        <div class="landing-section-title"><span>EXPECTED OUTPUT</span><h2>What a handoff contains</h2><p>For example, a client asks for product browsing on a clothing website. BriefRead can preserve that statement as evidence and leave checkout open until the client confirms it.</p></div>
-        <div class="result-grid">
-          ${[['README.md','Agent instructions and approved scope'],['PRD.md','Product requirements and open decisions'],['TRD.md','Approved technical requirements and unresolved choices'],['DESIGN.md','Source-backed design requirements'],['REQUIREMENTS.md','Approved and pending evidence'],['Project ZIP','Decisions, acceptance checks and structured JSON']].map(([name,desc])=>`<article class="result-item"><strong>${name}</strong><p>${desc}</p></article>`).join('')}
+
+      <section class="br-reveal" id="landingSecurity" style="padding:68px 24px">
+        <div class="ed-split">
+          <div>
+            <span class="ed-kicker">04 · Privacy & Honest Architecture</span>
+            <h2 class="ed-h2">Client text stays transient. API keys never ship to the browser.</h2>
+            <p class="ed-p">All AI inference runs server-side behind strict Zod validation, origin-locked CORS, and deterministic secret scrubbing inside exported ZIP archives.</p>
+          </div>
+          <div class="card panel" style="padding:10px 18px;border-radius:14px">
+            <div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><strong>Zero auto-sending</strong><br><small class="muted">WhatsApp, Email, Instagram & Telegram open drafts for manual review.</small></div></div>
+            <div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><strong>Server-only keys</strong><br><small class="muted">Encrypted owner vault isolated from workspace users.</small></div></div>
+            <div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><strong>Honest persistence</strong><br><small class="muted">No fake links or silent failures when storage is unconfigured.</small></div></div>
+          </div>
         </div>
-        <p class="result-note">The user reviews source quotes and approves requirements. Missing details remain open for clarification, and generated documents require review.</p>
       </section>
-      <footer class="landing-footer"><span>BriefRead Studio · Product information</span><div class="policy-footer-links"><button data-policy-open="terms">Terms</button><button data-policy-open="privacy">Privacy</button><button data-policy-open="storage">Storage</button><button data-policy-open="ai">AI policy</button><button data-policy-open="acceptable">Acceptable use</button></div></footer>
+
+      <section class="landing-band-alt br-reveal" id="landingFaq" style="padding:68px 24px">
+        <div style="max-width:820px;margin:0 auto;text-align:center;margin-bottom:24px">
+          <span class="ed-kicker">Questions</span>
+          <h2 class="ed-h2">Frequently asked</h2>
+        </div>
+        <div class="ed-faq">
+          <details open><summary>Does BriefRead invent prices or deadlines?</summary><p>No. Any missing budget, deadline, revision cap, or integration stays marked “To be confirmed” until you or the client confirms it.</p></details>
+          <details><summary>Can I use BriefRead without creating an account?</summary><p>Yes. Core scoping, review, prompt generation, and ZIP export work directly in guest mode inside browser memory.</p></details>
+          <details><summary>Can I change the appearance theme?</summary><p>Yes. Switch instantaneously between Atelier (warm ivory default), Obsidian, Midnight, and Forest in the top bar, onboarding, Command Palette, or Settings → Appearance.</p></details>
+          <details><summary>Does BriefRead send client messages automatically?</summary><p>Never. Client Plugins prepare editable drafts and open your chosen app so you review every message yourself.</p></details>
+        </div>
+      </section>
+
+      <footer class="landing-footer">
+        <span>BriefRead Studio · Atelier Edition</span>
+        <div class="policy-footer-links">
+          <button data-policy-open="terms">Terms</button>
+          <button data-policy-open="privacy">Privacy</button>
+          <button data-policy-open="storage">Storage</button>
+          <button data-policy-open="ai">AI policy</button>
+          <button data-policy-open="acceptable">Acceptable use</button>
+        </div>
+      </footer>
       <dialog id="landingPolicyDialog" class="landing-policy-dialog"><div id="landingPolicyContent"></div><button data-close-landing-policy>Close</button></dialog>
     </main>
   </div>`;
@@ -338,6 +380,7 @@ function startLandingMotion(){
   };
   root.addEventListener('scroll',landingScrollHandler,{passive:true});
   landingScrollHandler();
+  window.briefreadTheme?.initReveals?.(root);
   if(reduce||!('IntersectionObserver' in window))return;
   const targets=page.querySelectorAll('.landing-section-title,.landing-tree,.landing-feature,.landing-benefit,.landing-use-panel,.tour-panel,.landing-footer');
   landingObserver=new IntersectionObserver(entries=>{
@@ -883,7 +926,7 @@ document.addEventListener('click',async e=>{
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('reduce-motion');
     $('landingNav')?.classList.remove('menu-open');
     document.querySelector('.landing-menu')?.setAttribute('aria-expanded','false');
-    const sections={benefits:'landingBenefits',workflow:'landingWorkflow',tour:'landingTour',features:'landingFeatures',freelance:'landingFreelance',uses:'landingUses',results:'landingResults'};
+    const sections={benefits:'landingWorkflow',workflow:'landingWorkflow',evidence:'landingEvidence',tour:'landingWorkflow',features:'landingEvidence',freelance:'landingFreelance',security:'landingSecurity',faq:'landingFaq',uses:'landingFreelance',results:'landingSecurity'};
     $(sections[scroll.dataset.landingScroll])?.scrollIntoView({behavior:reduce?'auto':'smooth'});return;
   }
   const b=e.target.closest('[data-xnav],[data-xaction]');if(!b)return;

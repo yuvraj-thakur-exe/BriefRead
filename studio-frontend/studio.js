@@ -192,7 +192,8 @@ function render(){
   document.querySelector('.app').classList.toggle('home-page',studioComposerPages.has(state.page));
   $('settingsTrigger').innerHTML=icon('settings',18);
   $('menuToggle').innerHTML=icon('menu',19);
-  $('content').innerHTML=studioComposerPages.has(state.page)?home():view();
+  $('content').innerHTML=`<div class="br-view-enter">${studioComposerPages.has(state.page)?home():view()}</div>`;
+  window.briefreadTheme?.initReveals?.($('content'));
   if(studioComposerPages.has(state.page))bindComposer();
 }
 function section(ic,name,sub){return `<div class="section-head"><span class="section-icon">${icon(ic,19)}</span><div><h2>${name}</h2><p>${sub}</p></div></div>`;}
@@ -393,22 +394,56 @@ function view(){
   if(state.page==='cms')return cmsView();
   if(state.page==='dashboard'){
     const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
-    const isOwner=gUser?.email?.toLowerCase()==='yuvrajlaptop2008@gmail.com';
-    const exclCount=b&&typeof getEffectiveExclusions==='function'?getEffectiveExclusions(b).filter(x=>!x.dismissed).length:0;
-    return heading('Dashboard','Overview of your active brief, saved projects, and workspace tools.')+`<div class="view-stack">
-      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-        <div class="card metric"><span class="metric-icon">${icon('scan',18)}</span><b>${b?active(b.confirmed_items).length:0}</b><small>Requirements</small></div>
-        <div class="card metric"><span class="metric-icon">${icon('gauge',18)}</span><b>${b?active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).length:0}</b><small>Open decisions</small></div>
-        <div class="card metric"><span class="metric-icon">${icon('chat',18)}</span><b>${b?active(b.client_questions).length:0}</b><small>Client questions</small></div>
-        <div class="card metric"><span class="metric-icon">${icon('shield',18)}</span><b>${exclCount}</b><small>Exclusions</small></div>
+    const prefs=typeof localSetup==='function'?localSetup():{};
+    const ws=readLocal('briefread.workspace.profile.v1',{name:'Personal Studio',kind:'personal'});
+    const userName=gUser?.displayName?.split(' ')[0]||prefs.name||'Guest';
+    const hr=new Date().getHours();
+    const greeting=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
+    const dateLabel=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+    const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+    const hist=(window.briefreadPersistence?window.briefreadPersistence.loadLocalHistory():state.events).slice(0,6);
+    const activeCount=state.saved.length+(b&&!state.saved.some(s=>s.brief?.request_id===b.request_id)?1:0);
+    const draftCount=state.saved.filter(s=>s.brief?.provider_metadata?.provider==='local').length+(b?.provider_metadata?.provider==='local'?1:0);
+    const pendingDec=b?active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).length:0;
+    const approvedReq=b?active(b.confirmed_items).filter(x=>x.human_approved).length:0;
+    const recentRows=state.saved.slice(0,6).map((s,i)=>{
+      const pType=title(s.brief?.decision_gate?.project_type||'project');
+      const status=s.brief?.provider_metadata?.provider==='local'?'Draft':'Reviewed';
+      return `<tr><td><strong>${esc(s.title)}</strong></td><td>${esc(pType)}</td><td>${tag(status,status==='Draft')}</td><td class="muted">${esc(new Date(s.savedAt).toLocaleDateString())}</td><td style="text-align:right"><button type="button" class="secondary sp-sm-btn" data-open="${i}">Open</button></td></tr>`;
+    }).join('');
+    return `<div class="dash-greet">
+        <div>
+          <span class="dash-meta">${esc(dateLabel)} · ${esc(ws.name||'Personal Studio')}</span>
+          <h1>${greeting}, ${esc(userName)}.</h1>
+          <p class="muted" style="margin:0">Keep client requirements evidence-linked, resolve open decisions, and hand off clean scope.</p>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="primary" data-nav="new">${icon('plus',15)} New brief</button>
+          ${b?'<button type="button" class="secondary" data-nav="overview">Continue active brief</button>':'<button type="button" class="secondary" data-nav="samples">Explore samples</button>'}
+          <button type="button" class="secondary" data-nav="freelance">Freelance studio</button>
+        </div>
       </div>
-      <div class="card panel stack">
-        <div class="row"><div class="grow"><h2>${b?esc(generateSmartBriefTitle(b)):'No active brief'}</h2><p class="muted">${b?esc(title(b.decision_gate.project_type))+' · Ready for review':'Start a new brief or load a sample template to review scope and deliverables.'}</p></div>${b?tag(b.provider_metadata?.provider==='local'?'Draft':'Verified',b.provider_metadata?.provider==='local'):''}</div>
-        ${b?reviewFlowStrip(b):'<div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div>'}
-        ${b?'<div class="row"><button class="primary" data-nav="overview">Open brief</button><button class="secondary" data-action="copyPrompt">Copy prompt</button><button class="secondary" data-action="copyQuestionnaire">Copy questionnaire</button></div>':''}
+      <div class="dash-stats-strip">
+        <div class="dash-stat"><b>${activeCount}</b><small>Saved & active briefs</small></div>
+        <div class="dash-stat"><b>${draftCount}</b><small>Draft projects</small></div>
+        <div class="dash-stat"><b>${pendingDec}</b><small>Pending decisions</small></div>
+        <div class="dash-stat"><b>${approvedReq}</b><small>Approved requirements</small></div>
       </div>
-      <div class="card panel stack"><h2>Delivery & tools</h2><div class="row">${[['tasks','Task plan'],['dod','Definition of Done'],['changes','Change orders'],['blueprint','IDE Blueprint'],['exports','Export center'],['plugins','Client plugins'],['freelance','Freelance toolkit'],['permissions','Permissions']].map(([id,label])=>`<button class="secondary" data-nav="${id}">${label}</button>`).join('')}${isOwner?'<button class="primary" data-nav="cms">Owner Vault</button>':''}</div></div>
-    </div>`;
+      <div class="dash-grid">
+        <section class="card panel stack" style="padding:18px">
+          <div class="row" style="justify-content:space-between"><div><h2>Recent projects</h2><p class="muted" style="margin:0">Real briefs saved in this workspace.</p></div><button type="button" class="secondary sp-sm-btn" data-nav="saved">View all</button></div>
+          ${recentRows
+            ? `<div style="overflow-x:auto"><table class="dash-table"><thead><tr><th>Project</th><th>Type</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${recentRows}</tbody></table></div>`
+            : `<div class="empty" style="padding:36px 20px;text-align:center"><h3 style="font-family:var(--br-font-display);font-weight:400;margin:0 0 6px">No briefs saved yet</h3><p class="muted" style="margin:0 0 14px">Start a new brief or load a sample template to populate your project ledger.</p><div class="row" style="justify-content:center;gap:8px"><button type="button" class="primary" data-nav="new">Start first brief</button><button type="button" class="secondary" data-nav="samples">Load sample</button></div></div>`}
+        </section>
+        <aside class="card panel stack" style="padding:18px">
+          <div class="row" style="justify-content:space-between"><h2>Recent activity</h2><button type="button" class="secondary sp-sm-btn" data-nav="activity">History</button></div>
+          <div class="dash-timeline">
+            ${hist.length ? hist.map(e=>`<div class="dash-event"><span class="dash-event-dot"></span><div class="grow"><div>${esc(e.message)}</div><small class="muted">${esc(e.time||'')}</small></div></div>`).join('') : '<p class="muted" style="margin:12px 0">Your edits, approvals, and exports will appear here chronologically.</p>'}
+          </div>
+          ${isOwner?'<button type="button" class="secondary" style="margin-top:8px" data-nav="cms">Open Owner Vault</button>':''}
+        </aside>
+      </div>`;
   }
   if(state.page==='samples')return heading('Sample gallery','Load a ready-made client request template to explore the workflow.')+`<div class="stack">${samples.map((s,i)=>`<article class="card panel stack"><div class="row"><span class="example-icon i${i}">${icon(s.icon,20)}</span><div class="grow"><h2>${s.name}</h2><p class="muted">${s.sub}</p></div><button class="primary" data-sample="${i}">Use template ${icon('arrow',15)}</button></div><blockquote class="quote" style="margin:0">${esc(s.text)}</blockquote></article>`).join('')}</div>`;
   if(state.page==='saved'){
@@ -425,54 +460,29 @@ function view(){
     return heading('Activity','Recent briefs, edits, approvals, and exports.',btn('Clear','clearHistory','close'))+(hist.length?`<div class="card panel stack">${hist.map(e=>`<div class="row">${icon('activity',16)} <span class="grow">${esc(e.message)}</span><small class="muted">${esc(e.time)}</small></div>`).join('')}</div>`:'<div class="card panel empty">No activity yet.</div>');
   }
   if(state.page==='settings'){
+    const tab=window.__brSettingsTab||'appearance';
     const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
     const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-    const prefs=typeof localSetup==='function'?localSetup():{reduceMotion:false,destination:'new'};
+    const prefs=typeof localSetup==='function'?localSetup():{reduceMotion:false,destination:'dashboard',workspaceName:'My Studio'};
     const statusOk=!state.health||state.health.status==='ok';
-    return heading('Settings','Manage your account, preferences, and privacy.')+`<div class="settings-grid">
-      <section class="card panel">
-        <h2>Account</h2>
-        <div class="settings-row">
-          <div><strong>${gUser?esc(gUser.displayName):'Guest session'}</strong><small>${gUser?esc(gUser.email):'Sign in with Google to save your profile'}</small></div>
-          <div class="row">${gUser?'<button class="secondary" data-setup-action="account">Profile</button><button class="secondary" data-setup-action="signout">Sign out</button>':'<button class="primary" data-setup-action="signin-page">Sign in</button>'}</div>
-        </div>
-      </section>
-      <section class="card panel">
-        <h2>Preferences</h2>
-        <div class="settings-row">
-          <div><strong>Default start view</strong><small>Where BriefRead opens after sign-in</small></div>
-          <span class="tag">${prefs.destination==='freelance'?'Freelance toolkit':'New brief'}</span>
-        </div>
-        <div class="settings-row">
-          <div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard smooth transitions'}</small></div>
-          <button class="secondary" data-setup-action="account">Edit preferences</button>
-        </div>
-        <div class="settings-row">
-          <div><strong>Activity history</strong><small>Clear recent workspace log entries in this browser</small></div>
-          <button class="secondary" data-action="clearHistory">Clear history</button>
-        </div>
-      </section>
-      <section class="card panel">
-        <h2>Privacy & permissions</h2>
-        <div class="settings-row">
-          <div><strong>Assistant permissions</strong><small>Choose whether AI may propose edits or read imported replies</small></div>
-          <button class="secondary" data-nav="permissions">Manage</button>
-        </div>
-        <div class="settings-row">
-          <div><strong>Policies & terms</strong><small>Data handling, acceptable use, and AI guidelines</small></div>
-          <button class="secondary" data-nav="policies">View</button>
-        </div>
-      </section>
-      <section class="card panel">
-        <h2>Service status</h2>
-        <div class="settings-row">
-          <div><strong>Analysis service</strong><small>Status of the live scoping engine</small></div>
-          <div class="row"><span class="status-pill ${statusOk?'':'offline'}"><i></i>${statusOk?'Ready':'Check needed'}</span><button class="secondary" data-action="health">Test</button></div>
-        </div>
-        <div id="serviceMessage" role="status">${state.health?healthStatusCards(state.health):''}</div>
-        ${isOwner?`<details class="dev-details"><summary>Owner diagnostics</summary><form id="settingsForm" class="stack" style="margin-top:10px"><label class="field"><span>Service origin</span><input id="apiOrigin" type="url" value="${esc(state.api)}"></label><div class="row"><button class="primary" type="submit">Save</button>${btn('Deep check','deepHealth','shield')}</div></form></details>`:''}
-      </section>
-    </div>`;
+    const navItems=[['appearance','Appearance'],['profile','Profile'],['workspace','Workspace'],['ai','AI & Services'],['privacy','Privacy'],['security','Security'],['team','Team & Permissions']];
+    let panel='';
+    if(tab==='appearance'){
+      panel=`<section class="card panel stack"><h2>Appearance & Themes</h2><p class="muted">Switch between four complete design themes without losing your current work.</p>${window.briefreadTheme?window.briefreadTheme.renderSwatches():''}<div class="settings-row"><div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard refined transitions'}</small></div><button type="button" class="secondary" data-setup-action="account">Edit motion</button></div></section>`;
+    }else if(tab==='profile'){
+      panel=`<section class="card panel stack"><h2>Personal Profile</h2><div class="settings-row"><div><strong>${gUser?esc(gUser.displayName):(prefs.name||'Guest session')}</strong><small>${gUser?esc(gUser.email):'Sign in with Google to sync profile details'}</small></div><div class="row">${gUser?'<button class="secondary" data-setup-action="account">Edit profile</button><button class="secondary" data-setup-action="signout">Sign out</button>':'<button class="primary" data-setup-action="signin-page">Sign in</button>'}</div></div><div class="settings-row"><div><strong>Workspace onboarding</strong><small>Re-run the 3-step studio setup wizard anytime</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Run onboarding</button></div></section>`;
+    }else if(tab==='workspace'){
+      panel=`<section class="card panel stack"><h2>Workspace Preferences</h2><div class="settings-row"><div><strong>Workspace name</strong><small>${esc(prefs.workspaceName||'My Studio')}</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Change</button></div><div class="settings-row"><div><strong>Default start page</strong><small>Where BriefRead opens when you sign in</small></div><span class="tag">${esc(title(prefs.destination||'dashboard'))}</span></div><div class="settings-row"><div><strong>Activity history</strong><small>Clear local browser audit log entries</small></div><button type="button" class="secondary" data-action="clearHistory">Clear history</button></div></section>`;
+    }else if(tab==='ai'){
+      panel=`<section class="card panel stack"><h2>AI & Service Status</h2><div class="settings-row"><div><strong>Analysis service</strong><small>Status of the live scoping engine</small></div><div class="row"><span class="status-pill ${statusOk?'':'offline'}"><i></i>${statusOk?'Ready':'Check needed'}</span><button type="button" class="secondary" data-action="health">Test</button></div></div><div id="serviceMessage" role="status">${state.health?healthStatusCards(state.health):''}</div>${isOwner?`<details class="dev-details"><summary>Owner diagnostics</summary><form id="settingsForm" class="stack" style="margin-top:10px"><label class="field"><span>Service origin</span><input id="apiOrigin" type="url" value="${esc(state.api)}"></label><div class="row"><button class="primary" type="submit">Save</button>${btn('Deep check','deepHealth','shield')}</div></form></details>`:''}</section>`;
+    }else if(tab==='privacy'){
+      panel=`<section class="card panel stack"><h2>Privacy</h2><div class="settings-row"><div><strong>Policies & terms</strong><small>Data handling, acceptable use, and AI guidelines</small></div><button type="button" class="secondary" data-nav="policies">View documents</button></div><div class="settings-row"><div><strong>Transient drafts</strong><small>Raw client requests remain in browser memory unless saved or exported explicitly.</small></div>${tag('Active',false)}</div></section>`;
+    }else if(tab==='security'){
+      panel=`<section class="card panel stack"><h2>Security</h2><div class="settings-row"><div><strong>Server-only API keys</strong><small>Zero provider credentials ship to the browser or exported ZIP packs.</small></div>${tag('Enforced',false)}</div>${isOwner?'<div class="settings-row"><div><strong>Owner Vault</strong><small>Manage encrypted rotation key pools separately from user settings.</small></div><button type="button" class="primary" data-nav="cms">Open Vault</button></div>':''}</section>`;
+    }else{
+      panel=`<section class="card panel stack"><h2>Team & Assistant Permissions</h2><div class="settings-row"><div><strong>Assistant permissions</strong><small>Control edits, approvals, and imported client inbox access</small></div><button type="button" class="secondary" data-nav="permissions">Manage permissions</button></div></section>`;
+    }
+    return heading('Settings','Organize your appearance, profile, workspace, and privacy.')+`<div class="settings-shell"><nav class="settings-nav" aria-label="Settings sections">${navItems.map(([id,lbl])=>`<button type="button" class="${tab===id?'active':''}" data-settings-tab="${id}">${lbl}</button>`).join('')}</nav><div>${panel}</div></div>`;
   }
   if(state.page==='help')return heading('Help','How to turn a client message into a clear, reviewed brief.')+`<div class="stack">${[['1. Capture','Paste a client request, attach files, or dictate by voice from New brief.'],['2. Review','Check verbatim source quotes, resolve open decisions, and flag unclear wording.'],['3. Clarify','Send concise follow-up questions through Client plugins and review client replies before applying.'],['4. Deliver','Compare Option A vs Option B, check acceptance criteria, copy your prompt, or download the handoff ZIP.']].map(([t,d])=>`<article class="card panel"><h2>${t}</h2><p class="muted">${d}</p></article>`).join('')}</div>`;
   if(!b)return heading(esc(pages[state.page]),'Open or analyze a brief to unlock this review page.')+'<div class="card panel stack"><h2>No active brief</h2><p class="muted">Paste a client message in New brief, load a sample template, or open a saved project.</p><div class="row"><button class="primary" data-nav="new">New brief</button><button class="secondary" data-nav="samples">Sample gallery</button><button class="secondary" data-nav="saved">My briefs</button></div></div>';
@@ -650,12 +660,15 @@ function openCommand(){
 function commandResults(){
   const q=$('commandInput').value.toLowerCase();
   const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
+  const themeItems=(window.briefreadTheme?.list||[]).filter(t=>`theme ${t.name}`.toLowerCase().includes(q)).map(t=>`<button class="command-result" data-theme-pick="${t.id}">${icon('layers',17)} Theme: ${t.name}<small>Appearance</small></button>`).join('');
   const pool=[...groups,['Active brief',reviewNavItems],...(isOwner?[['Owner',[['cms','Owner Vault','shield']]]]:[])];
-  $('commandResults').innerHTML=pool.flatMap(([group,items])=>items.filter(([,name])=>name.toLowerCase().includes(q)).map(([id,name,ic])=>`<button class="command-result" data-nav="${id}">${icon(ic,17)} ${name}<small>${group}</small></button>`)).join('')||'<div class="empty">No matching pages.</div>';
+  const pageItems=pool.flatMap(([group,items])=>items.filter(([,name])=>name.toLowerCase().includes(q)).map(([id,name,ic])=>`<button class="command-result" data-nav="${id}">${icon(ic,17)} ${name}<small>${group}</small></button>`)).join('');
+  $('commandResults').innerHTML=(pageItems+themeItems)||'<div class="empty">No matching pages or commands.</div>';
 }
 document.addEventListener('click',async event=>{
   const el=event.target.closest('button');if(!el)return;
   const d=el.dataset;
+  if(d.settingsTab){window.__brSettingsTab=d.settingsTab;render();return;}
   if(d.evFilter){evidenceFilter=d.evFilter;render();return;}
   if(d.researchChip){const inp=$('researchQueryInput');if(inp){inp.value=d.researchChip;$('researchForm')?.requestSubmit();}return;}
   if(d.nav){go(d.nav);return;}

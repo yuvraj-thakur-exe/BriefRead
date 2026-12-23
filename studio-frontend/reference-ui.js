@@ -25,8 +25,8 @@ function renderStudioNav(){
   const activeBriefRow=state.brief?`<button class="nav-item nav-active-brief ${reviewPages.has(state.page)?'active':''}" data-nav="overview" title="Active brief" aria-label="Open active brief" ${reviewPages.has(state.page)?'aria-current="page"':''}>${icon('scan',17)}<span>Active brief</span><b class="nav-live-badge">${active(state.brief.confirmed_items).length}</b></button>`:'';
   $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefRead Studio home"><img src="mark.svg" alt=""><strong>BriefRead</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
   <nav class="nav-scroll" aria-label="Workspace navigation">
-    <div class="nav-group"><div class="nav-label">Workspace</div>${['new','saved','samples','dashboard'].map(item).join('')}${activeBriefRow}</div>
-    <div class="nav-group"><div class="nav-label">Tools</div>${['plugins','freelance','permissions'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">Workspace</div>${['dashboard','new','saved','samples'].map(item).join('')}${activeBriefRow}</div>
+    <div class="nav-group"><div class="nav-label">Tools</div>${['freelance','plugins','permissions'].map(item).join('')}</div>
   </nav>
   <div class="studio-sidebar-foot"><div class="utility-row">
     <button data-nav="activity" title="Activity" aria-label="Activity">${icon('activity',17)}</button>

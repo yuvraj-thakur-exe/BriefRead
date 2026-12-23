@@ -1,11 +1,14 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="atelier">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141713">
+  <meta name="theme-color" content="#F5F2EA">
   <title>BriefRead — Scoping Studio</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="preconnect" href="https://briefread-api.vercel.app" crossorigin>
   <link rel="preload" href="mark.svg" as="image" type="image/svg+xml">
   <link rel="stylesheet" href="studio.css">
@@ -23,6 +26,7 @@
   <link rel="stylesheet" href="design-refresh.css?v=20261223-d1">
   <link rel="stylesheet" href="polish-v2.css?v=20261223-p10">
   <link rel="stylesheet" href="theme-reset.css?v=20261223-p11">
+  <link rel="stylesheet" href="atelier-themes.css?v=20261223-a2">
 </head>
 <body>
   <div class="app">
@@ -30,8 +34,8 @@
     <aside class="sidebar" id="sidebar" aria-label="Workspace sidebar"></aside>
     <main class="main">
       <header class="topbar">
-        <div class="breadcrumbs"><button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-expanded="false"></button><strong id="crumb">New brief</strong></div>
-        <div class="top-actions"><button class="studio-utility" data-nav="settings" aria-label="Settings" title="Settings" id="settingsTrigger"></button></div>
+        <div class="breadcrumbs"><button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-expanded="false"></button><strong id="crumb">Dashboard</strong></div>
+        <div class="top-actions"><button type="button" class="topbar-theme-chip" data-action="cycleTheme" aria-label="Switch theme" title="Switch theme"><i class="topbar-theme-dot" aria-hidden="true"></i><span id="topbarThemeName">Atelier</span></button><button class="studio-utility" data-nav="settings" aria-label="Settings" title="Settings" id="settingsTrigger"></button></div>
       </header>
       <div class="content" id="content"></div>
     </main>
@@ -51,10 +55,11 @@
   <script src="chat-agent.js?v=20261223-p10"></script>
   <script src="policies.js?v=20261223-p10"></script>
   <script src="freelance.js?v=20261223-p11"></script>
-  <script src="onboarding.js?v=20261223-p10"></script>
-  <script src="studio.js?v=20261223-p12"></script>
+  <script src="onboarding.js?v=20261223-a1"></script>
+  <script src="studio.js?v=20261223-a1"></script>
+  <script src="atelier-motion.js?v=20261223-a1"></script>
   <script src="artifact-store.js?v=20261223-p12"></script>
   <script src="studio-preview.js?v=20261223-p12"></script>
-  <script src="experience.js?v=20261223-p13"></script>
+  <script src="experience.js?v=20261223-a1"></script>
 </body>
 </html>

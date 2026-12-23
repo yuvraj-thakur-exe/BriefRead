@@ -103,6 +103,9 @@ function freelanceView(){
       ${score!==undefined?tag(`Readiness: ${score}/100`,score<70):''}
     </section>`:''}
     ${f.analysisError?`<div class="notice error" style="margin-bottom:16px">${esc(f.analysisError)}</div>`:''}
+    <div class="fl-service-strip" role="group" aria-label="Service discipline">
+      ${Object.entries(freelanceTypes).map(([id,t])=>`<button type="button" class="fl-service-pill ${id===f.type?'active':''}" data-fl-type-pill="${id}">${t.label}</button>`).join('')}
+    </div>
     <div class="fl-grid">
       <form id="freelanceForm" class="card panel stack">
         <div class="fl-row-2">
@@ -184,6 +187,8 @@ document.addEventListener('submit',async event=>{
   freelanceState.proposal=freelanceProposal(freelanceState);freelanceState.checks={};freelanceState.dirty=false;freelanceState.tab='prompt';render();toast('Prompt & proposal ready.');
 });
 document.addEventListener('click',async event=>{
+  const flTypePill=event.target.closest('[data-fl-type-pill]')?.dataset.flTypePill;
+  if(flTypePill){freelanceState.type=flTypePill;freelanceState.checks={};markFreelanceDirty();render();return;}
   const flTab=event.target.closest('[data-fl-tab]')?.dataset.flTab;
   if(flTab){freelanceState.tab=flTab;render();return;}
   const action=event.target.closest('[data-freelance-action]')?.dataset.freelanceAction;if(!action)return;

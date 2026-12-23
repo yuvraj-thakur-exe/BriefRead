@@ -220,6 +220,22 @@ async function runInteractiveWorkflows(cdp) {
   })()`);
   workflows.push({ name: 'reload_persistence_verified', ok: Boolean(reloadCheck.hasArtifact && reloadCheck.hasPlugin), detail: reloadCheck });
 
+  // 8. Verify all 4 themes switch instantaneously and persist cleanly
+  const themeSwitchCheck = await evalJs(cdp, `(() => {
+    const results = [];
+    for (const id of ['atelier', 'obsidian', 'midnight', 'forest']) {
+      window.briefreadTheme.set(id, true);
+      results.push({ id, attr: document.documentElement.dataset.theme, stored: localStorage.getItem('briefread.studio.theme.v1') });
+    }
+    window.briefreadTheme.set('atelier', true);
+    return results;
+  })()`);
+  workflows.push({
+    name: 'four_theme_switching_persisted',
+    ok: Array.isArray(themeSwitchCheck) && themeSwitchCheck.length === 4 && themeSwitchCheck.every((t) => t.attr === t.id && t.stored === t.id),
+    detail: themeSwitchCheck,
+  });
+
   return workflows;
 }
 
@@ -260,18 +276,24 @@ async function main() {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    const all5Viewports = [
+    const all7Viewports = [
       { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
       { width: 1024, height: 768 },
       { width: 768, height: 1024 },
+      { width: 430, height: 932 },
       { width: 390, height: 844 },
       { width: 360, height: 800 },
     ];
-    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Build your briefs with BriefRead', all5Viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', all5Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/', 'Turn client conversations into', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#signin', 'Sign in to your workspace', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#onboarding', 'Welcome to BriefRead.', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#dashboard', 'Recent projects', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Build your briefs with BriefRead', all7Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', all7Viewports)));
     routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance toolkit', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'Service status', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'Appearance & Themes', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#permissions', 'Permissions & Consent', [{ width: 1440, height: 900 }])));
     routeChecks.push(...(await checkRoute(cdp, '/#cms', 'Owner Vault', [{ width: 1440, height: 900 }])));
     routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', [{ width: 1440, height: 900 }])));
@@ -283,7 +305,7 @@ async function main() {
       if (rc.hasPublicCmsLabel) failures.push(`Route ${rc.route} @ ${rc.viewport} leaked public API Keys CMS label`);
       if (rc.hasSidebarReviewGroup) failures.push(`Route ${rc.route} @ ${rc.viewport} leaked sidebar REVIEW group`);
       if (rc.hasDevNoise) failures.push(`Route ${rc.route} @ ${rc.viewport} leaked dev/env noise`);
-      if (rc.route !== '/cms' && rc.outerVerticalOverflow) failures.push(`Route ${rc.route} @ ${rc.viewport} scrolled outer viewport`);
+      if (rc.route !== '/cms' && rc.route !== '/' && rc.outerVerticalOverflow) failures.push(`Route ${rc.route} @ ${rc.viewport} scrolled outer viewport`);
       if ((rc.route === '/cms' || rc.route === '/#studio') && rc.hasEmoji) failures.push(`Route ${rc.route} @ ${rc.viewport} rendered emoji`);
     }
     for (const wf of workflows) {

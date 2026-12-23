@@ -75,8 +75,9 @@ function generateSmartBriefTitle(brief){
   if(subject&&!core.toLowerCase().includes(subject.toLowerCase())){
     return `${subject} ${core}`.replace(/\s+/g,' ').trim().slice(0,54);
   }
-  const tokens=req.replace(/[^a-zA-Z0-9\s-]/g,' ').split(/\s+/).filter(w=>w.length>2&&!stop.has(w.toLowerCase()));
-  const unique=[...new Set(tokens.map(smartWordCase))].slice(0,4);
+  if(/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u0E00-\u0E7F]/.test(req)){const fc=req.split(/[।॥。？！\n]/)[0]?.trim()||'';if(fc)return fc.slice(0,48);}
+  const tokens=req.replace(/[^\p{L}\p{M}\p{N}\s-]/gu,' ').split(/\s+/).filter(w=>w.length>=2&&!/^\d+$/.test(w)&&!stop.has(w.toLowerCase()));
+  const unique=[...new Set(tokens.map(w=>/^[A-Za-z0-9-]+$/.test(w)?smartWordCase(w):w))].slice(0,5);
   return unique.length?unique.join(' ').slice(0,54):core;
 }
 const samples=[

@@ -3007,5 +3007,5 @@ button.sp-flow-node.is-interactive:hover {
 .chat-md pre.chat-code code { border: 0; padding: 0; background: transparent; }
 .chat-md blockquote.chat-quote { margin: 0; padding: 6px 10px; border-left: 2px solid var(--br-accent); background: var(--br-inset); border-radius: 0 8px 8px 0; color: var(--br-body); }
 .chat-followups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.chat-followup-btn { padding: 5px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--br-border-strong); background: var(--br-inset); color: var(--br-text); transition: border-color 150ms ease, background 150ms ease; }
-.chat-followup-btn:hover { border-color: var(--br-accent); background: var(--br-accent-soft); }
+.chat-followup-btn { padding: 5px 11px !important; border-radius: 999px !important; font-size: 12px !important; border: 1px solid var(--br-border-strong) !important; background: var(--br-inset) !important; color: var(--br-text) !important; transition: border-color 150ms ease, background 150ms ease !important; }
+.chat-followup-btn:hover { border-color: var(--br-accent) !important; background: var(--br-accent-soft) !important; }

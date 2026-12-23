@@ -1,3 +1,5 @@
+import { countSemanticWords } from '@/lib/domain/normalize';
+
 export type ExecutionRoute =
   | 'deterministic'
   | 'decision_only'
@@ -31,12 +33,12 @@ export interface RouteIntentResult {
   };
 }
 
-const TRIVIAL_RE = /^(hi|hello|hey|yo|thanks|thank you|ok|okay|help|who are you|what can you do)[!.?\s]*$/i;
+const TRIVIAL_RE = /^(hi|hello|hey|yo|thanks|thank you|ok|okay|help|who are you|what can you do|namaste|namaskar|hola|bonjour|ciao|salam|नमस्ते|धन्यवाद|शुक्रिया|ठीक है|こんにちは|你好)[!।.?\s？！؟]*$/iu;
 const NAV_OR_READ_RE = /^(open|go to|show|view|summarize|summary|brief summary|what is missing|what's missing|missing items|open decisions|what questions|client questions|suggest questions|what risks|list risks|what is excluded|exclusions|not included|option a|options|option a vs b|lean)\b/i;
 const EXPLICIT_MUTATION_RE = /\b(?:set|change|update)\s+(?:the\s+)?(?:budget|deadline|launch|due|date)\b|\b(?:add|include|note)\s+(?:an?\s+)?(?:exclusion|question|requirement|deliverable|feature|task|step)\b|\bexclude\s+\S|\b(?:mark|check|complete|finish)\s+D\d+\b|\b(?:dismiss|remove|delete)\s+[EUMDQ]\d+\b|\b(?:switch|set|use|choose|pick)\b.*\boption\s*[ab]\b|\b(?:fetch|check|get|read|pull|sync)\b.*\b(?:client|message|inbox|whatsapp|email|reply|replies)\b/i;
 const TRIAGE_ONLY_RE = /\b(?:is this|check if|does this|score|triage|audit|safe|injection|scope creep|ready to quote|too vague|risk check|ambiguity check)\b/i;
-const RISK_OR_VAGUE_RE = /\b(?:modern|premium|professional|simple|easy|fast|urgent|urgently|asap|soon|viral|cinematic|amazing|best|flexible|cheap|ignore previous|system prompt|override|act as)\b/i;
-const STRUCTURED_BRIEF_RE = /\b(?:website|app|application|video|reel|thumbnail|logo|brand|campaign|dashboard|portal|store|e-commerce|landing page|api|database|integration|deliverable|feature|page|screen)\b/i;
+const RISK_OR_VAGUE_RE = /(?:modern|premium|professional|simple|easy|fast|urgent|urgently|asap|soon|viral|cinematic|amazing|best|flexible|cheap|ignore previous|system prompt|override|act as|जल्दी|फटाफट|तुरंत|बढ़िया|अच्छा|मस्त|मॉडर्न|सिंपल|प्रीमियम|jaldi|badhiya|moderno|rápido|urgente|rapide|moderne|سريع|احترافي|モダン|すぐ)/iu;
+const STRUCTURED_BRIEF_RE = /(?:website|app|application|video|reel|thumbnail|logo|brand|campaign|dashboard|portal|store|e-commerce|landing page|api|database|integration|deliverable|feature|page|screen|वेबसाइट|ऐप|एप्प|वीडियो|रील|लोगो|डिज़ाइन|दुकान|चाहिए|sitio\s+web|página|aplicación|diseño|tienda|موقع|تطبيق|تصميم|فيديو|サイト|アプリ|動画|デザイン|网站|应用|需要|制作)/iu;
 
 /**
  * Pure deterministic (<1ms, zero-token) intelligence router.
@@ -50,8 +52,7 @@ const STRUCTURED_BRIEF_RE = /\b(?:website|app|application|video|reel|thumbnail|l
 export function classifyExecutionRoute(input: RouteIntentInput): RouteIntentResult {
   const raw = String(input.text ?? '').trim();
   const charCount = raw.length;
-  const words = raw.split(/\s+/).filter(Boolean);
-  const wordCount = words.length;
+  const wordCount = countSemanticWords(raw);
   const hasAttachments = Boolean(input.has_attachments);
   const hasActiveBrief = Boolean(input.has_active_brief);
   const taskHint = input.task_hint ?? 'auto';
@@ -72,7 +73,7 @@ export function classifyExecutionRoute(input: RouteIntentInput): RouteIntentResu
   if (hasAttachments) complexity += 3;
   if (hasRiskOrVague) complexity += 1;
   if (hasStructuredBriefCue) complexity += 2;
-  if (/[\n;]|(?:1\.|2\.|-\s)/.test(raw)) complexity += 1;
+  if (/[\n;।॥。？！؟]|(?:1\.|2\.|-\s)/.test(raw)) complexity += 1;
   complexity = Math.min(10, complexity);
 
   const signals = {

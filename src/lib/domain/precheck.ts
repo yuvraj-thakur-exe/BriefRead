@@ -1,5 +1,5 @@
 import type { DecideResponse, ProjectType } from '@/lib/schemas/brief';
-import { normalizeText, sha256Hex } from './normalize';
+import { countSemanticWords, normalizeText, normalizeUnicodeDigits, sha256Hex } from './normalize';
 
 const VAGUE_TERMS = [
   'modern',
@@ -35,6 +35,36 @@ const VAGUE_TERMS = [
   'etc',
   'maybe',
   'probably',
+  // Multi-language subjective / unbounded terms (Hindi, Hinglish, Spanish, French, German, Arabic, Japanese/Chinese)
+  'जल्दी',
+  'फटाफट',
+  'तुरंत',
+  'बढ़िया',
+  'अच्छा',
+  'मस्त',
+  'मॉडर्न',
+  'सिंपल',
+  'प्रीमियम',
+  'आकर्षक',
+  'jaldi',
+  'badhiya',
+  'achha',
+  'mast',
+  'moderno',
+  'rápido',
+  'urgente',
+  'sencillo',
+  'profundo',
+  'rapide',
+  'moderne',
+  'schnell',
+  'سريع',
+  'احترافي',
+  'عاجل',
+  'モダン',
+  'シンプル',
+  'すぐ',
+  '早く',
 ];
 
 const BUDGET_PATTERNS = [
@@ -42,8 +72,12 @@ const BUDGET_PATTERNS = [
   /₹[\s]?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|K|lakh|lakhs|cr|crore))?/,
   /€[\s]?\d[\d,]*(?:\.\d+)?/,
   /£[\s]?\d[\d,]*(?:\.\d+)?/,
-  /\b(?:budget|inr|usd|eur|gbp|rs\.?)\s*(?:is|of|:|around|under|up to|~)?\s*\d[\d,]*/i,
-  /\b\d[\d,]*\s*(?:usd|inr|eur|gbp|dollars|rupees|euros|pounds)\b/i,
+  /[¥元円][\s]?\d[\d,]*(?:\.\d+)?/,
+  /\b(?:budget|inr|usd|eur|gbp|aed|sar|jpy|cny|rs\.?|presupuesto|prix|kosten)\s*(?:is|of|is around|:|around|under|up to|~|est|de|हैं|है)?\s*\d[\d,]*/i,
+  /\b\d[\d,]*\s*(?:usd|inr|eur|gbp|dollars|rupees|euros|pounds|dólares|रुपये|लाख|हज़ार|円|元)\b/i,
+  /(?:बजट|कीमत|लागत)[^\d\n]{0,16}\d[\d,]*/u,
+  /(?:ميزانية|الميزانية|السعر)[^\d\n]{0,16}\d[\d,]*/u,
+  /(?:予算|費用)[^\d\n]{0,16}\d[\d,]*/u,
 ];
 
 const DEADLINE_PATTERNS = [
@@ -51,32 +85,39 @@ const DEADLINE_PATTERNS = [
   /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+\d{4}\b/i,
   /\b\d{4}-\d{2}-\d{2}\b/,
   /\bwithin\s+\d+\s+(?:days?|weeks?|months?)\b/i,
+  /(?:\d+\s*(?:दिन|हफ्ते|सप्ताह|महीने)|अगले\s*(?:हफ्ते|महीने|सोमवार|शुक्रवार)|कल|परसों)/u,
+  /\b(?:para|antes\s+del|entrega|fecha)\s+(?:\d{1,2}[/-]\d{1,2}|\d+\s+(?:días|semanas|meses)|mañana|próxima\s+semana)\b/i,
+  /\b(?:avant\s+le|pour\s+le|dans\s+\d+\s+(?:jours|semaines|mois))\b/i,
+  /(?:خلال\s+\d+\s+(?:أيام|أسابيع|أشهر)|الأسبوع\s+القادم|غدًا|غدا)/u,
+  /(?:\d+\s*(?:日|週間|ヶ月|か月|週|月)|来週|来月)/u,
 ];
 
 const AUDIENCE_PATTERNS = [
-  /\b(?:target\s+audience|audience|customers?|users?|visitors?|clients?|buyers?|students?|parents?|founders?|developers?|clinics?|restaurants?|patients?|b2b|b2c|small\s+business(?:es)?|local\s+shop)\b/i,
+  /\b(?:target\s+audience|audience|customers?|users?|visitors?|clients?|buyers?|students?|parents?|founders?|developers?|clinics?|restaurants?|patients?|b2b|b2c|small\s+business(?:es)?|local\s+shop|clientes?|usuarios?|estudiantes?|pacientes?|utilisateurs?|kunden)\b/i,
+  /(?:ग्राहक|ग्राहकों|मरीज़|मरीजों|छात्र|छात्रों|यूज़र|लोगों|दुकान|कंपनी|बिजनेस|क्लाइंट|العملاء|المرضى|المستخدمين|顧客|ユーザー|お客様|患者)/u,
 ];
 
 const DELIVERABLE_PATTERNS = [
-  /\b(?:website|web\s+app|landing\s+page|portfolio|e-?commerce|store|shop|blog|dashboard|pages?|video|reel|short|trailer|documentary|logo|brand(?:ing)?|identity|style\s+guide|palette|mobile\s+app|ios|android|flutter|react\s+native|brochure|deck|presentation|redesign)\b/i,
+  /\b(?:website|web\s+app|landing\s+page|portfolio|e-?commerce|store|shop|blog|dashboard|pages?|video|reel|short|trailer|documentary|logo|brand(?:ing)?|identity|style\s+guide|palette|mobile\s+app|ios|android|flutter|react\s+native|brochure|deck|presentation|redesign|sitio\s+web|página|aplicación|tienda|diseño|logotipo|vidéo|chaîne|anwendung)\b/i,
+  /(?:वेबसाइट|ऐप|एप्प|वीडियो|रील|रील्स|लोगो|डिज़ाइन|बैनर|पोस्टर|दुकान|पोर्टल|डैशबोर्ड|تطبيق|موقع|تصميم|فيديو|شعار|サイト|アプリ|動画|ロゴ|デザイン|网站|应用|视频)/u,
 ];
 
 const PROJECT_TYPE_PATTERNS: Array<{ type: ProjectType; regex: RegExp }> = [
   {
     type: 'video_production',
-    regex: /\b(?:video|youtube|reel|shorts?|editing|footage|trailer|promo\s+video|commercial|animation|motion\s+graphics|voiceover)\b/i,
+    regex: /(?:youtube|reel|shorts?|video|editing|footage|trailer|promo\s+video|commercial|animation|motion\s+graphics|voiceover|वीडियो|रील|रील्स|एडिटिंग|فيديو|مونتاج|動画|ビデオ|映像|视频)/iu,
   },
   {
     type: 'branding_design',
-    regex: /\b(?:logo|brand\s+identity|branding|brand\s+guide|style\s+guide|color\s+palette|typography|business\s+card|stationery|packaging|rebrand)\b/i,
+    regex: /(?:logo|brand\s+identity|branding|brand\s+guide|style\s+guide|color\s+palette|typography|business\s+card|stationery|packaging|rebrand|लोगो|ब्रांड|डिज़ाइन|diseño|logotipo|شعار|هوية|ロゴ|デザイン|标志|品牌)/iu,
   },
   {
     type: 'mobile_app',
-    regex: /\b(?:mobile\s+app|ios\s+app|android\s+app|app\s+store|play\s+store|react\s+native|flutter|swift|kotlin)\b/i,
+    regex: /(?:mobile\s+app|ios\s+app|android\s+app|app\s+store|play\s+store|react\s+native|flutter|swift|kotlin|मोबाइल\s*ऐप|ऐप|एप्प|aplicación\s+móvil|تطبيق\s+جوال|تطبيق|アプリ|应用)/iu,
   },
   {
     type: 'website',
-    regex: /\b(?:website|web\s*site|landing\s+page|web\s+app|web\s+page|homepage|home\s+page|portfolio\s+site|e-?commerce|online\s+store|shopify|wordpress|nextjs|next\.js)\b/i,
+    regex: /(?:website|web\s*site|landing\s+page|web\s+app|web\s+page|homepage|home\s+page|portfolio\s+site|e-?commerce|online\s+store|shopify|wordpress|nextjs|next\.js|वेबसाइट|ई-कॉमर्स|sitio\s+web|página\s+web|tienda\s+online|موقع\s+إلكتروني|موقع|サイト|ウェブサイト|ホームページ|网站)/iu,
   },
 ];
 
@@ -89,7 +130,10 @@ export function detectVagueTerms(text: string): string[] {
   const matched: string[] = [];
 
   for (const term of VAGUE_TERMS) {
-    const pattern = new RegExp(`(?<![a-z0-9])${escapeRegex(term)}(?![a-z0-9])`, 'i');
+    const isAscii = /^[\x00-\x7F]+$/.test(term);
+    const pattern = isAscii
+      ? new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(term)}(?![\\p{L}\\p{N}])`, 'iu')
+      : new RegExp(escapeRegex(term), 'iu');
     if (pattern.test(lower)) {
       matched.push(term);
     }
@@ -115,16 +159,17 @@ export interface LocalPrecheckResult extends Omit<DecideResponse, 'fingerprint_s
 
 export function runLocalPrecheck(originalRequest: string, maxChars = 20_000): LocalPrecheckResult {
   const trimmed = originalRequest.trim();
+  const canonicalDigits = normalizeUnicodeDigits(trimmed);
   const isEmpty = trimmed.length === 0;
   const isTooLong = originalRequest.length > maxChars;
-  const wordCount = isEmpty ? 0 : trimmed.split(/\s+/).length;
+  const wordCount = isEmpty ? 0 : countSemanticWords(trimmed);
 
-  const matchedTerms = isEmpty ? [] : detectVagueTerms(originalRequest);
+  const matchedTerms = isEmpty ? [] : detectVagueTerms(trimmed);
   const hasVagueAdjectives = matchedTerms.length > 0;
-  const hasClearBudget = !isEmpty && BUDGET_PATTERNS.some((p) => p.test(originalRequest));
-  const hasHardDeadline = !isEmpty && DEADLINE_PATTERNS.some((p) => p.test(originalRequest));
-  const hasTargetAudience = !isEmpty && AUDIENCE_PATTERNS.some((p) => p.test(originalRequest));
-  const hasDeliverables = !isEmpty && DELIVERABLE_PATTERNS.some((p) => p.test(originalRequest));
+  const hasClearBudget = !isEmpty && BUDGET_PATTERNS.some((p) => p.test(canonicalDigits));
+  const hasHardDeadline = !isEmpty && DEADLINE_PATTERNS.some((p) => p.test(canonicalDigits));
+  const hasTargetAudience = !isEmpty && AUDIENCE_PATTERNS.some((p) => p.test(trimmed));
+  const hasDeliverables = !isEmpty && DELIVERABLE_PATTERNS.some((p) => p.test(trimmed));
   const projectTypeHint = isEmpty ? 'other' : detectProjectTypeHint(originalRequest);
 
   const missingCategoryHints: string[] = [];

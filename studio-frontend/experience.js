@@ -675,14 +675,18 @@ function sendStudioMessage(text,options={}){
   const userDisplay=quoted?`> ${quotedRef?quotedRef+': ':''}"${quoted.slice(0,120)}${quoted.length>120?'…':''}"\n${text}`:text;
   const currentBrief=state.brief;
 
-  if(!quoted&&/^(hi|hello|hey|yo|sup|good morning|good evening)[!.?\s]*$/i.test(q)){
+  if(!quoted&&/^(hi|hello|hey|yo|sup|good morning|good evening|namaste|namaskar|hola|bonjour|salam|नमस्ते|こんにちは|你好)[!।.?\s？！؟]*$/iu.test(q)){
     studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});
-    pushAssistantReply('Hi! Paste a client request to build a brief, click “Ask AI” on a requirement, or ask a question about your project.',{meta:'Ready to help'});
+    pushAssistantReply('Hi! Paste any client request or text in any language to structure it, click “Ask AI” on a requirement, or ask a question.',{meta:'Ready to help'});
     return;
   }
 
-  // If the message is clearly a brand-new long client request and there is no quoted line / question mark, run full brief extraction
-  const looksLikeNewRequest=!quoted&&!q.endsWith('?')&&text.split(/\s+/).length>=16&&/\b(we need|i need|create|build|make|looking for|promotional|website|landing page|mobile app|video|logo)\b/i.test(text)&&!/\b(explain|rewrite|draft|compare|should we|how do|what if|why)\b/i.test(text);
+  // Run structured extraction in ANY language/script whenever the message is substantial non-question prose (not limited to English "plan" phrases)
+  const isQuestionEnd=/[?？؟]$/.test(text.trim());
+  const nonAsciiMultiClause=/[^\x00-\x7F]/.test(text)&&(text.length>=40||text.split(/[।॥。？！\n,]/).filter(Boolean).length>=2);
+  const latinRequestCues=/\b(we need|i need|create|build|make|looking for|promotional|website|landing page|mobile app|video|logo|draft|convert|analyze|summarise|summarize)\b/i.test(text);
+  const analyticalQuestion=/^(?:what|why|how|should|explain|rewrite|draft a reply|compare)\b/i.test(q);
+  const looksLikeNewRequest=!quoted&&!isQuestionEnd&&!analyticalQuestion&&(nonAsciiMultiClause||(text.split(/\s+/).length>=16&&(latinRequestCues||/[.;\n]/.test(text))));
   if(looksLikeNewRequest){
     studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});paintStudioMessages();
     state.text=text;state.files=[];startStudioAnalysis();

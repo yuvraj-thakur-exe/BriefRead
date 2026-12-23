@@ -171,7 +171,7 @@ function bindSpeechInput(button,input,notify){
     function listen(){
       if(!running||!input.isConnected){controller.stop();return;}
       const recognition=new Recognition();session=recognition;
-      recognition.lang=document.documentElement.lang||'en';
+      recognition.lang=(navigator.language&&navigator.language.trim())||document.documentElement.lang||'en-IN';
       recognition.continuous=true;recognition.interimResults=true;
       let finalText='',currentText='';
       function writeTranscript(spoken){

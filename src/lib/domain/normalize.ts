@@ -63,13 +63,73 @@ function mapSafeChar(ch: string): string {
   switch (ch) {
     case '\u2018':
     case '\u2019':
+    case '\u201A':
+    case '\u2039':
+    case '\u203A':
       return "'";
     case '\u201C':
     case '\u201D':
+    case '\u201E':
+    case '\u00AB':
+    case '\u00BB':
       return '"';
+    case '\u2013':
+    case '\u2014':
+      return '-';
     default:
       return ch;
   }
+}
+
+/**
+ * Converts Indic/Arabic-Indic/Fullwidth digits to ASCII digits for safe numeric comparison
+ * without altering original text offsets in quote matching.
+ */
+export function normalizeUnicodeDigits(input: string): string {
+  return input.replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
+    if (code >= 0xff10 && code <= 0xff19) return String(code - 0xff10);
+    return ch;
+  });
+}
+
+/**
+ * Multilingual word/token counter using Intl.Segmenter when CJK/non-spaced scripts
+ * appear, while keeping exact space-separated word counts for standard Latin/Indic prose.
+ */
+export function countSemanticWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+
+  const hasUnspacedScript = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u0E00-\u0E7F]/.test(trimmed);
+  if (!hasUnspacedScript) {
+    return trimmed.split(/\s+/).filter(Boolean).length;
+  }
+
+  try {
+    const IntlWithSegmenter = Intl as typeof Intl & {
+      Segmenter?: new (
+        locales?: string | string[],
+        options?: { granularity?: 'grapheme' | 'word' | 'sentence' }
+      ) => { segment: (input: string) => Iterable<{ isWordLike?: boolean }> };
+    };
+    if (typeof IntlWithSegmenter.Segmenter === 'function') {
+      const seg = new IntlWithSegmenter.Segmenter(undefined, { granularity: 'word' });
+      let count = 0;
+      for (const part of seg.segment(trimmed)) {
+        if (part.isWordLike) count += 1;
+      }
+      if (count > 0) return count;
+    }
+  } catch {
+    // Fall back safely to regex word tokens
+  }
+
+  const tokens = trimmed.match(/[\p{L}\p{N}_]+/gu);
+  return tokens ? tokens.length : trimmed.split(/\s+/).filter(Boolean).length;
 }
 
 export function normalizeText(text: string): string {

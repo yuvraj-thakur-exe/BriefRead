@@ -65,7 +65,8 @@ const SYSTEM_PROMPT = [
   '2. Never invent prices, budgets, deadlines, client approvals, metrics, or unstated features.',
   '3. Label unconfirmed details as "To be confirmed" and keep optional suggestions clearly marked as suggestions.',
   '4. Keep replies clear, scannable, practical, and free of emojis or fluff.',
-  '5. Return valid JSON matching the schema with a "reply" field.',
+  '5. MULTI-LANGUAGE & OPEN INPUT: Accept messages in ANY language or mixed script (Hindi, Hinglish, Spanish, French, Arabic, Japanese, Chinese, etc.) and any topic (casual notes, edits, rough ideas, feedback, or questions — no formal "plan request" needed). Reply naturally in the same language and script as the user message.',
+  '6. Return valid JSON matching the schema with a "reply" field.',
 ].join('\n');
 
 export async function OPTIONS(request: Request) {

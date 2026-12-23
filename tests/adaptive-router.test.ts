@@ -57,4 +57,23 @@ describe('Adaptive 4-Tier Intelligence Router', () => {
     expect(json.use_decision_model).toBe(false);
     expect(json.use_llm_model).toBe(false);
   });
+
+  it('supports multi-language greetings, Hindi/CJK requests, and non-plan text', () => {
+    expect(classifyExecutionRoute({ text: 'नमस्ते' }).route).toBe('deterministic');
+    expect(classifyExecutionRoute({ text: 'Hola!' }).route).toBe('deterministic');
+
+    const hindiBrief = classifyExecutionRoute({
+      text: 'हमें अपनी दुकान के लिए एक मॉडर्न वेबसाइट और वीडियो जल्दी बनवाना है।',
+      task_hint: 'extract',
+    });
+    expect(hindiBrief.route).toBe('decision_then_llm');
+    expect(hindiBrief.signals.has_risk_or_vagueness_cue).toBe(true);
+
+    const jaNote = classifyExecutionRoute({
+      text: '歯科クリニックの予約システムについて相談したいです。患者向けのフォームとカレンダーが必要です。',
+      task_hint: 'extract',
+    });
+    expect(jaNote.signals.word_count).toBeGreaterThanOrEqual(12);
+    expect(jaNote.use_llm_model).toBe(true);
+  });
 });

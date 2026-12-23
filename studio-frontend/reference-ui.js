@@ -47,7 +47,7 @@ function galleryArt(index){
   const layouts=[
     `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>BriefRead</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b><b></b></div><div class="mini-content"><em>Project overview</em><div class="mini-stats"><b>05</b><b>02</b><b>03</b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`,
     `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Evidence review</span></div><div class="mini-body"><div class="mini-content"><em>Source evidence</em><div class="mini-quote"></div><div class="mini-quote short"></div><div class="mini-lines"><i></i><i></i></div></div></div></div>`,
-    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Scope workspace</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b></div><div class="mini-content"><em>Delivery plan</em><div class="mini-checks"><b>✓</b><b>✓</b><b>○</b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`
+    `<div class="mini-window"><div class="mini-top"><i></i><i></i><i></i><span>Scope workspace</span></div><div class="mini-body"><div class="mini-sidebar"><b></b><b></b><b></b></div><div class="mini-content"><em>Delivery plan</em><div class="mini-checks"><b>${icon('check',11)}</b><b>${icon('check',11)}</b><b></b></div><div class="mini-lines"><i></i><i></i><i></i></div></div></div></div>`
   ];
   return `<div class="gallery-art art-${index%3}" aria-hidden="true">${layouts[index%3]}</div>`;
 }

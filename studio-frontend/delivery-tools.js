@@ -429,6 +429,7 @@ function enhancedExportView(brief) {
           <button type="button" class="secondary" data-action="copyQuestionnaire">${icon('chat', 15)} Copy Questionnaire</button>
           <button type="button" class="secondary" data-action="copyAgent">${icon('file', 15)} Copy AI README</button>
           <button type="button" class="secondary" data-action="exportPack">${icon('download', 15)} Download Project ZIP</button>
+          <button type="button" class="secondary" data-action="openScopeReport">${icon('file', 15)} Scope Report</button>
           ${state.blueprint ? `<button type="button" class="secondary" data-action="blueprintZip">${icon('code', 15)} Download Blueprint ZIP</button>` : ''}
         </div>
       </section>
@@ -488,6 +489,10 @@ document.addEventListener('click', async (event) => {
     case 'copyPrompt':
       if (!state.brief) { toast('Analyze a brief first.'); return; }
       await copy(buildProjectPromptText(state.brief));
+      break;
+    case 'openScopeReport':
+      if (window.briefreadStudioPreview?.openScopeReport) window.briefreadStudioPreview.openScopeReport();
+      else window.print();
       break;
     case 'copyQuestionnaire':
       if (!state.brief) { toast('Analyze a brief first.'); return; }

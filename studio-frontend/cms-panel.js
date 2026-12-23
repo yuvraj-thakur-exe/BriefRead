@@ -71,7 +71,7 @@ function cmsPoolCards(pools) {
           <th style="padding:8px 6px">Status</th><th style="padding:8px 6px">Reqs / 429</th><th style="padding:8px 6px">Actions</th>
         </tr></thead>
         <tbody>${keys.map((k) => `<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">
-          <td style="padding:8px 6px">#${esc(k.slot)}${k.is_next ? ' ★' : ''}</td>
+          <td style="padding:8px 6px">#${esc(k.slot)}${k.is_next ? ' <span class="tag">Next</span>' : ''}</td>
           <td style="padding:8px 6px"><strong>${esc(k.label)}</strong><br><small class="muted">${esc(k.source)}</small></td>
           <td style="padding:8px 6px;font-family:monospace">${esc(k.fingerprint || k.masked_suffix)}</td>
           <td style="padding:8px 6px">${tag(k.status, k.status !== 'healthy')}${k.cooldown_remaining_ms > 0 ? ` <small class="muted">${Math.ceil(k.cooldown_remaining_ms / 1000)}s</small>` : ''}</td>

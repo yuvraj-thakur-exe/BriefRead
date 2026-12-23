@@ -571,6 +571,17 @@ export async function ensureMongoIndexesAndValidators(db: Db): Promise<void> {
     { key: { id: 1 }, name: 'api_key_rotation_events_id_uniq', unique: true },
     { key: { ts: -1 }, name: 'api_key_rotation_events_ts_idx' },
   ]);
+
+  await db.collection('shared_snapshots').createIndexes([
+    { key: { token_hash: 1 }, name: 'shared_snapshots_token_hash_uniq', unique: true },
+    { key: { brief_id: 1, created_at: -1 }, name: 'shared_snapshots_brief_created_idx' },
+    { key: { expires_at: 1 }, name: 'shared_snapshots_expires_ttl', expireAfterSeconds: 0 },
+  ]);
+
+  await db.collection('user_reports').createIndexes([
+    { key: { reference_id: 1 }, name: 'user_reports_reference_id_uniq', unique: true },
+    { key: { category: 1, created_at: -1 }, name: 'user_reports_category_created_idx' },
+  ]);
 }
 
 async function main(): Promise<void> {

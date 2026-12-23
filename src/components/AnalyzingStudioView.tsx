@@ -22,7 +22,6 @@ import {
   FileSearch,
   FileText,
   FolderOpen,
-  GitBranch,
   GitCompare,
   HelpCircle,
   History,
@@ -176,7 +175,6 @@ interface AnalyzingStudioViewProps {
   onBackToStart: () => void;
   onOpenSettings?: () => void;
   onOpenFullBrief?: () => void;
-  onRemix?: (text: string) => void;
   onSubmitFollowup?: (message: string, modelTier: ModelTier) => void;
 }
 
@@ -403,7 +401,6 @@ export function AnalyzingStudioView({
   onBackToStart,
   onOpenSettings,
   onOpenFullBrief,
-  onRemix,
   onSubmitFollowup,
 }: AnalyzingStudioViewProps) {
   const [projectTitle, setProjectTitle] = useState('Untitled');
@@ -866,19 +863,6 @@ export function AnalyzingStudioView({
               CMS
             </Link>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              if (onRemix) onRemix(requestText);
-              else onBackToStart();
-            }}
-            className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-white/10 lg:inline-flex"
-            style={{ color: '#9ca3af' }}
-          >
-            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-            Remix
-          </button>
 
           <button
             type="button"

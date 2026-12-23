@@ -99,6 +99,7 @@ const pages=Object.fromEntries([...groups.flatMap(([,items])=>items.map(([id,nam
 pages.studio='Brief studio';
 pages.welcome='Start';
 pages.cms='Owner Vault';
+pages.share='Shared brief';
 let evidenceFilter='all';
 Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
 const legacyComposerPages=new Set(['playground','images','video','audio','teacher']);
@@ -117,13 +118,67 @@ function log(message){
   state.events.unshift(entry);
 }
 function renderNav(){renderStudioNav();}
-let lastNonStudioPage='new';
-function go(page){
+const NAV_STACK_KEY='briefread.nav.history.v1';
+function readNavStack(){try{const s=JSON.parse(sessionStorage.getItem(NAV_STACK_KEY)||'[]');return Array.isArray(s)?s:[];}catch{return [];}}
+function writeNavStack(stack){try{sessionStorage.setItem(NAV_STACK_KEY,JSON.stringify(stack.slice(-30)));}catch{}}
+function readLastNonStudio(){
+  const stack=readNavStack();
+  for(let i=stack.length-1;i>=0;i--){
+    if(stack[i]?.page&&stack[i].page!=='studio'&&stack[i].page!=='share'&&pages[stack[i].page])return stack[i];
+  }
+  return {page:'new',filter:'all',tab:'preview'};
+}
+let lastNonStudioPage=readLastNonStudio().page;
+let shareTokenRoute='';
+function parseHashRoute(rawHash){
+  const clean=String(rawHash||'').replace(/^#/,'');
+  if(clean.startsWith('share/')){
+    shareTokenRoute=clean.slice(6).replace(/[^a-zA-Z0-9_-]/g,'');
+    return 'share';
+  }
+  shareTokenRoute='';
+  return resolvePage(clean);
+}
+function syncDocumentTitle(page){
+  const label=pages[page]||'Scoping Studio';
+  document.title=`${label} — BriefRead`;
+}
+function go(page,opts={}){
+  if(typeof page==='string'&&page.startsWith('share/')){
+    shareTokenRoute=page.slice(6).replace(/[^a-zA-Z0-9_-]/g,'');
+    page='share';
+  }
   if(legacyComposerPages.has(page))page='new';
   if(!pages[page])return;
-  if(state.page&&state.page!=='studio'&&page==='studio')lastNonStudioPage=state.page;
-  if(state.page!==page)history.pushState({page},'', '#'+page);
-  state.page=page;closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
+  const prev=state.page;
+  const stack=readNavStack();
+  if(prev&&prev!==page){
+    if(prev!=='studio'&&prev!=='share'){
+      lastNonStudioPage=prev;
+      const entry={page:prev,filter:evidenceFilter,galleryTab:typeof galleryTab==='string'?galleryTab:'samples',studioTab:window.briefreadStudioPreview?.state?.tab||'preview',briefId:state.brief?.request_id||''};
+      const top=stack[stack.length-1];
+      if(!top||top.page!==entry.page||top.filter!==entry.filter)stack.push(entry);
+      writeNavStack(stack);
+    }
+  }
+  const hashStr=page==='share'&&shareTokenRoute?'#share/'+shareTokenRoute:'#'+page;
+  if(!opts.skipPush&&(prev!==page||location.hash!==hashStr)){
+    history.pushState({page,shareToken:shareTokenRoute||''},'',hashStr);
+  }
+  state.page=page;
+  syncDocumentTitle(page);
+  closeMenu();
+  if($('commandDialog')?.open)$('commandDialog').close();
+  render();
+  window.scrollTo(0,0);
+  $('content')?.scrollTo(0,0);
+}
+function goBackFromStudio(){
+  const origin=readLastNonStudio();
+  if(origin.filter)evidenceFilter=origin.filter;
+  if(origin.galleryTab&&typeof galleryTab!=='undefined')galleryTab=origin.galleryTab;
+  const target=origin.page&&origin.page!=='studio'&&pages[origin.page]?origin.page:'new';
+  go(target);
 }
 function closeMenu(){$('sidebar').classList.remove('open');$('scrim').classList.remove('open');$('scrim').hidden=true;$('menuToggle').setAttribute('aria-expanded','false');}
 function render(){
@@ -204,12 +259,21 @@ async function api(path,options={}){
     }catch{}
   }
   let response;
-  try{response=await fetch(origin+path,{cache:'no-store',...options,headers});}
-  catch{throw new Error('Cannot reach the analysis service. Check your connection or API origin in Settings.');}
+  try{response=await fetch(origin+path,{cache:'no-store',signal:options.signal||AbortSignal.timeout(25000),...options,headers});}
+  catch(fetchErr){
+    const timedOut=fetchErr?.name==='TimeoutError'||fetchErr?.name==='AbortError';
+    const e=new Error(timedOut?'Request timed out. Please try again.':'Cannot reach the analysis service. Check your connection.');
+    e.status=timedOut?408:0;e.code=timedOut?'TIMEOUT':'NETWORK_ERROR';throw e;
+  }
   const type=response.headers.get('content-type')||'';
-  if(!type.includes('application/json'))throw new Error('The analysis service returned an unexpected response.');
+  if(!type.includes('application/json')){
+    const e=new Error('Unexpected response from service (HTTP '+response.status+').');e.status=response.status;throw e;
+  }
   const data=await response.json();
-  if(!response.ok)throw new Error(data.error?.message||data.message||'The service returned HTTP '+response.status+'.');
+  if(!response.ok){
+    const e=new Error(data.error?.message||data.message||'The service returned HTTP '+response.status+'.');
+    e.status=response.status;e.code=data.error?.code||'HTTP_'+response.status;throw e;
+  }
   return data;
 }
 function post(path,body){return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
@@ -322,6 +386,7 @@ function suggestedResearchQueries(b){
 function view(){
   const b=state.brief;
   if(state.page==='policies')return policyView();
+  if(state.page==='share')return window.briefreadStudioPreview?.renderSharedView?.(shareTokenRoute)||'<div class="card panel">Loading shared snapshot…</div>';
   if(state.page==='freelance')return freelanceView();
   if(state.page==='plugins')return clientPluginsView();
   if(state.page==='permissions')return window.briefreadChatAgent?window.briefreadChatAgent.permissionsView():'';
@@ -482,19 +547,25 @@ function download(name,content,type='text/plain'){
   const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));
   const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-// Store-only ZIP, using the standard ZIP record format.
+// Store-only ZIP preserving safe nested POSIX paths (zero traversal, zero secrets).
 function zip(files){
-  const encoder=new TextEncoder(),parts=[],central=[];let offset=0,centralSize=0;
+  const encoder=new TextEncoder(),parts=[],central=[],seen=new Set();let offset=0,centralSize=0;
   const crc32=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
   const record=(size,values)=>{const bytes=new Uint8Array(size),v=new DataView(bytes.buffer);for(const [pos,n,width] of values)width===2?v.setUint16(pos,n,true):v.setUint32(pos,n,true);return bytes;};
+  let count=0;
   for(const file of files){
-    const name=encoder.encode(file.name.replace(/[\\/]/g,'_')),data=encoder.encode(file.content),crc=crc32(data);
+    const rawPath=String(file.path||file.name||'file.txt');
+    const safePath=window.briefreadArtifacts?.sanitizeArchivePath?window.briefreadArtifacts.sanitizeArchivePath(rawPath):rawPath.replace(/\\/g,'/').replace(/^\/+/,'').split('/').filter(s=>s&&s!=='.'&&s!=='..').join('/');
+    if(!safePath||seen.has(safePath))continue;
+    seen.add(safePath);
+    const body=window.briefreadArtifacts?.stripSecrets?window.briefreadArtifacts.stripSecrets(file.content):String(file.content??'');
+    const name=encoder.encode(safePath),data=encoder.encode(body),crc=crc32(data);
     const local=record(30,[[0,0x04034b50,4],[4,20,2],[6,0x800,2],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,name.length,2]]);
     parts.push(local,name,data);
     const entry=record(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x800,2],[16,crc,4],[20,data.length,4],[24,data.length,4],[28,name.length,2],[42,offset,4]]);
-    central.push(entry,name);centralSize+=46+name.length;offset+=30+name.length+data.length;
+    central.push(entry,name);centralSize+=46+name.length;offset+=30+name.length+data.length;count++;
   }
-  const end=record(22,[[0,0x06054b50,4],[8,files.length,2],[10,files.length,2],[12,centralSize,4],[16,offset,4]]);
+  const end=record(22,[[0,0x06054b50,4],[8,count,2],[10,count,2],[12,centralSize,4],[16,offset,4]]);
   return new Blob([...parts,...central,end],{type:'application/zip'});
 }
 async function copy(text){
@@ -509,7 +580,12 @@ function exportBrief(format){
   if(format==='exportJson')download('briefread-brief.json',JSON.stringify(data,null,2),'application/json');
   if(format==='exportZip')download('briefread-brief.zip',zip([{name:'brief.md',content:md},{name:'brief.json',content:JSON.stringify(data,null,2)}]));
   if(format==='exportAgent')download('README.md',agentReadme(state.brief),'text/markdown');
-  if(format==='exportPack')download('briefread-project-handoff.zip',zip(handoffFiles(state.brief,include)));
+  if(format==='exportPack'){
+    const entries=window.briefreadArtifacts?.buildUnifiedManifest
+      ? window.briefreadArtifacts.buildUnifiedManifest(state.brief,{includeSource:include}).map(f=>({path:f.path,content:f.content}))
+      : handoffFiles(state.brief,include);
+    download('briefread-project-handoff.zip',zip(entries));
+  }
   toast('Export prepared.');
 }
 function normalizeBriefForApi(brief){
@@ -672,10 +748,15 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Escape')closeMenu();
 });
 window.addEventListener('popstate',()=>{
-  const page=location.hash.slice(1);
-  state.page=resolvePage(page);if(legacyComposerPages.has(page))history.replaceState({page:'new'},'', '#new');closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
+  const raw=location.hash.slice(1);
+  const resolved=parseHashRoute(raw);
+  state.page=resolved;
+  syncDocumentTitle(resolved);
+  if(legacyComposerPages.has(raw))history.replaceState({page:'new'},'', '#new');
+  closeMenu();if($('commandDialog').open)$('commandDialog').close();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
 });
 const initialPage=location.hash.slice(1);
-state.page=resolvePage(initialPage);
+state.page=parseHashRoute(initialPage);
+syncDocumentTitle(state.page);
 if(legacyComposerPages.has(initialPage))history.replaceState({page:'new'},'', '#new');
 render();

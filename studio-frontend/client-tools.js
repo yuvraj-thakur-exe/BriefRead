@@ -12,6 +12,12 @@ function clientTools() {
     clientToolState = {
       contacts: readLocal('briefread.client.contacts.v1', []),
       replies: readLocal('briefread.client.replies.v1', {}),
+      pluginConfigs: readLocal('briefread.plugin.configs.v1', {}),
+      pluginHistory: readLocal('briefread.plugin.history.v1', {}),
+      selectedPlugin: 'whatsapp',
+      pluginMode: 'edit', // edit | preview
+      pluginDirty: false,
+      pluginDraftCfg: null,
       editing: null,
       formOpen: false,
       channel: 'whatsapp',
@@ -113,6 +119,74 @@ function channelNote(type) {
     : 'Draft copies to clipboard first, then opens the chat so you can review and paste manually.';
 }
 
+function defaultPluginConfig(id) {
+  const t = channelTypes[id] || channelTypes.whatsapp;
+  return {
+    channel: id,
+    label: t.name,
+    greeting: `Hello! I reviewed your request for {{project}} and have a few quick questions to finalize scope.`,
+    closing: 'Reply whenever convenient — happy to clarify in a short call if easier.',
+    signature: activeLocalProfileName?.() || '',
+    includePriorityTags: true,
+    updatedAt: null,
+  };
+}
+
+function getPluginConfig(c, id) {
+  const saved = c.pluginConfigs?.[id];
+  return { ...defaultPluginConfig(id), ...(saved && typeof saved === 'object' ? saved : {}) };
+}
+
+function renderPluginEditorPanel(c) {
+  const pid = c.selectedPlugin || 'whatsapp';
+  const t = channelTypes[pid] || channelTypes.whatsapp;
+  const saved = getPluginConfig(c, pid);
+  const cfg = c.pluginDraftCfg && c.pluginDraftCfg.channel === pid ? c.pluginDraftCfg : saved;
+  const history = Array.isArray(c.pluginHistory?.[pid]) ? c.pluginHistory[pid] : [];
+  const sampleQs = active(state.brief?.client_questions).slice(0, 3);
+  const previewBody = [
+    cfg.greeting.replace('{{project}}', state.brief && typeof generateSmartBriefTitle === 'function' ? generateSmartBriefTitle(state.brief) : 'your project'),
+    '',
+    ...(sampleQs.length
+      ? sampleQs.map((q, i) => `${i + 1}. ${cfg.includePriorityTags ? `[${String(q.priority || 'medium').toUpperCase()}] ` : ''}${q.question}`)
+      : ['1. What is your target launch date?', '2. Do you have a budget range in mind?']),
+    '',
+    cfg.closing,
+    ...(cfg.signature ? ['', '— ' + cfg.signature] : []),
+  ].join('\n');
+
+  return `<section class="card panel stack plugin-editor-card" style="margin-top:16px">
+    <div class="row" style="flex-wrap:wrap;gap:10px">
+      <div class="row grow" style="gap:10px">${channelIcon(pid)}<div><h2>${esc(t.name)} Integration Template</h2><small class="muted">${c.pluginDirty ? 'Unsaved edits' : (saved.updatedAt ? 'Saved ' + new Date(saved.updatedAt).toLocaleString() : 'Default template')}</small></div></div>
+      <div class="sp-seg" role="tablist" aria-label="Plugin view mode">
+        <button type="button" class="${c.pluginMode === 'edit' ? 'active' : ''}" data-plugin-mode="edit">Edit</button>
+        <button type="button" class="${c.pluginMode === 'preview' ? 'active' : ''}" data-plugin-mode="preview">Preview</button>
+      </div>
+    </div>
+    ${c.pluginMode === 'edit'
+      ? `<form id="pluginConfigForm" class="stack">
+          <label class="field">Opening greeting<textarea name="greeting" data-plugin-field="greeting" rows="2" maxlength="500" required>${esc(cfg.greeting)}</textarea></label>
+          <label class="field">Closing line<input name="closing" data-plugin-field="closing" maxlength="300" value="${esc(cfg.closing)}"></label>
+          <label class="field">Signature<input name="signature" data-plugin-field="signature" maxlength="100" value="${esc(cfg.signature)}" placeholder="Your name or studio"></label>
+          <label class="check-line"><input type="checkbox" data-plugin-field="includePriorityTags" ${cfg.includePriorityTags ? 'checked' : ''}> Include [HIGH]/[MEDIUM] priority tags in drafts</label>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button type="submit" class="primary">Save Template</button>
+            <button type="button" class="secondary" data-plugin-mode="preview">Preview ${c.pluginDirty ? 'Unsaved Changes' : 'Template'}</button>
+            ${c.pluginDirty ? '<button type="button" class="secondary" data-client-action="cancelPluginEdit">Cancel</button>' : ''}
+          </div>
+        </form>`
+      : `<div class="stack">
+          ${c.pluginDirty ? '<div class="notice">Previewing unsaved changes. Return to Edit and click Save Template to persist.</div>' : ''}
+          <pre class="sp-markdown-view">${esc(previewBody)}</pre>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button type="button" class="secondary" data-plugin-mode="edit">Back to Edit</button>
+            <button type="button" class="primary" data-client-action="loadPluginIntoComposer">Use in Composer</button>
+          </div>
+        </div>`}
+    ${history.length ? `<details class="plugin-history"><summary>Version history (${history.length})</summary><div class="stack" style="margin-top:8px">${history.slice(0, 5).map((h, i) => `<div class="row"><small class="grow muted">v${history.length - i} · ${esc(new Date(h.savedAt).toLocaleString())} — ${esc((h.greeting || '').slice(0, 60))}</small><button type="button" class="secondary sp-sm-btn" data-plugin-restore="${i}">Restore</button></div>`).join('')}</div></details>` : ''}
+  </section>`;
+}
+
 function clientPluginsView() {
   const c = clientTools();
   const contacts = c.contacts;
@@ -122,13 +196,14 @@ function clientPluginsView() {
   const editing = contacts.find((x) => x.id === c.editing);
 
   return heading('Client plugins', 'Prepare messages for WhatsApp, Email, Instagram, or Telegram and match client replies back to open decisions.') + `
-    <div class="notice" style="margin-bottom:16px">Drafts open in your chosen app so you always review before sending.</div>
+    <div class="notice" style="margin-bottom:16px">Drafts open in your chosen app so you always review before sending. No fake live connections or auto-sending.</div>
     <div class="client-tools-layout">
       <section class="tools-section">
-        <div class="row"><div class="grow"><h2>Contact channels</h2><p class="muted">Save client routes locally for one-click drafting.</p></div><button class="secondary" data-client-action="add">${icon('plus', 16)} Add contact</button></div>
+        <div class="row"><div class="grow"><h2>Contact channels</h2><p class="muted">Select a plugin below to edit and preview its template.</p></div><button class="secondary" data-client-action="add">${icon('plus', 16)} Add contact</button></div>
         <div class="channel-grid">${Object.entries(channelTypes).map(([id, t]) => {
           const count = contacts.filter((x) => x.type === id).length;
-          return `<article class="card channel-card"><div class="row">${channelIcon(id)}<div class="grow"><strong>${t.name}</strong><small class="muted">${count ? count + ' saved' : 'Ready to add'}</small></div></div><button class="secondary" data-client-type="${id}">Add ${t.name}</button></article>`;
+          const isSel = c.selectedPlugin === id;
+          return `<article class="card channel-card ${isSel ? 'plugin-selected' : ''}"><div class="row">${channelIcon(id)}<div class="grow"><strong>${t.name}</strong><small class="muted">${count ? count + ' saved' : 'Ready to configure'}</small></div></div><div class="row" style="gap:6px"><button type="button" class="${isSel ? 'primary' : 'secondary'} grow" data-plugin-select="${id}">${isSel ? 'Selected' : 'Edit'}</button><button type="button" class="secondary" data-client-type="${id}">+ Contact</button></div></article>`;
         }).join('')}</div>
         ${c.formOpen ? `<form id="contactForm" class="card panel stack"><h3>${editing ? 'Edit contact' : 'Add client contact'}</h3>
           <label class="field">Channel<select id="contactType" name="type">${Object.entries(channelTypes).map(([id, t]) => `<option value="${id}" ${(editing?.type || c.channel) === id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>
@@ -153,6 +228,7 @@ function clientPluginsView() {
         <p class="muted" id="channelNote">${channelNote(type)}</p>
       </section>
     </div>
+    ${renderPluginEditorPanel(c)}
     ${replyMatcherSection(c, qs)}
     <section class="card panel stack" style="margin-top:16px">
       <div class="row"><div class="grow"><h2>Import Message into Client Inbox Queue</h2><p class="muted">Queue a pasted client WhatsApp, Email, Instagram, or Telegram message so AI Chat can fetch it on request with your explicit permission. BriefReady never scrapes private accounts.</p></div>${tag('Permission-gated', false)}</div>
@@ -213,6 +289,38 @@ document.addEventListener('click', async (event) => {
   const el = event.target.closest('button');
   if (!el) return;
   const d = el.dataset;
+  if (d.pluginSelect) {
+    const c = clientTools();
+    if (c.pluginDirty && !confirm('Discard unsaved edits on the current plugin template?')) return;
+    c.selectedPlugin = d.pluginSelect;
+    c.pluginDraftCfg = null;
+    c.pluginDirty = false;
+    c.pluginMode = 'edit';
+    if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+    else render();
+    return;
+  }
+  if (d.pluginMode) {
+    const c = clientTools();
+    c.pluginMode = d.pluginMode;
+    if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+    else render();
+    return;
+  }
+  if (d.pluginRestore !== undefined) {
+    const c = clientTools();
+    const pid = c.selectedPlugin || 'whatsapp';
+    const snap = c.pluginHistory?.[pid]?.[+d.pluginRestore];
+    if (snap) {
+      c.pluginDraftCfg = { ...snap, channel: pid };
+      c.pluginDirty = true;
+      c.pluginMode = 'edit';
+      if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+      else render();
+      toast('Version loaded into editor — click Save Template to persist.');
+    }
+    return;
+  }
   if (d.clientType) { const c = clientTools(); c.channel = d.clientType; c.editing = null; c.formOpen = true; render(); return; }
   if (d.clientEdit) { const c = clientTools(); c.editing = d.clientEdit; c.formOpen = true; render(); return; }
   if (d.clientDelete) {
@@ -242,6 +350,29 @@ document.addEventListener('click', async (event) => {
   if (!d.clientAction) return;
   const c = clientTools();
   switch (d.clientAction) {
+    case 'cancelPluginEdit':
+      c.pluginDraftCfg = null;
+      c.pluginDirty = false;
+      if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+      else render();
+      break;
+    case 'loadPluginIntoComposer': {
+      const pid = c.selectedPlugin || 'whatsapp';
+      const cfg = c.pluginDraftCfg || getPluginConfig(c, pid);
+      const activeQs = active(state.brief?.client_questions);
+      c.draft = [
+        cfg.greeting.replace('{{project}}', state.brief && typeof generateSmartBriefTitle === 'function' ? generateSmartBriefTitle(state.brief) : 'your project'),
+        '',
+        ...(activeQs.length ? activeQs.map((q, i) => `${i + 1}. ${cfg.includePriorityTags ? `[${String(q.priority || 'medium').toUpperCase()}] ` : ''}${q.question}`) : ['1. Please share your target deadline and budget range.']),
+        '',
+        cfg.closing,
+        ...(cfg.signature ? ['', '— ' + cfg.signature] : []),
+      ].join('\n');
+      if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+      else render();
+      toast('Template loaded into composer.');
+      break;
+    }
     case 'add': c.editing = null; c.formOpen = true; render(); break;
     case 'cancel': c.formOpen = false; c.editing = null; render(); break;
     case 'build': if (await buildClientDraft()) { render(); toast('Questionnaire generated.'); } break;
@@ -312,6 +443,15 @@ document.addEventListener('input', (event) => {
     if (button) button.disabled = !c.contactId || !c.draft.trim();
   }
   if (el.id === 'matchReplyInput') clientTools().matchInput = el.value;
+  if (el.dataset.pluginField) {
+    const c = clientTools();
+    const pid = c.selectedPlugin || 'whatsapp';
+    if (!c.pluginDraftCfg || c.pluginDraftCfg.channel !== pid) {
+      c.pluginDraftCfg = { ...getPluginConfig(c, pid), channel: pid };
+    }
+    c.pluginDraftCfg[el.dataset.pluginField] = el.type === 'checkbox' ? el.checked : el.value;
+    c.pluginDirty = true;
+  }
 });
 
 document.addEventListener('change', (event) => {
@@ -327,6 +467,37 @@ document.addEventListener('change', (event) => {
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
+  if (form.id === 'pluginConfigForm') {
+    event.preventDefault();
+    const c = clientTools();
+    const pid = c.selectedPlugin || 'whatsapp';
+    const nextCfg = {
+      ...getPluginConfig(c, pid),
+      ...(c.pluginDraftCfg || {}),
+      channel: pid,
+      updatedAt: new Date().toISOString(),
+    };
+    if (!nextCfg.greeting || !nextCfg.greeting.trim()) {
+      toast('Opening greeting cannot be empty.');
+      return;
+    }
+    const prevSaved = c.pluginConfigs?.[pid];
+    if (prevSaved) {
+      const list = Array.isArray(c.pluginHistory[pid]) ? c.pluginHistory[pid] : [];
+      c.pluginHistory[pid] = [{ ...prevSaved, savedAt: prevSaved.updatedAt || new Date().toISOString() }, ...list].slice(0, 10);
+      persistClient('briefread.plugin.history.v1', c.pluginHistory);
+    }
+    c.pluginConfigs[pid] = nextCfg;
+    if (!persistClient('briefread.plugin.configs.v1', c.pluginConfigs)) return;
+    c.pluginDraftCfg = null;
+    c.pluginDirty = false;
+    c.pluginMode = 'preview';
+    log('Saved ' + channelTypes[pid].name + ' plugin template');
+    if (state.page === 'studio' && window.briefreadStudioPreview) window.briefreadStudioPreview.paint();
+    else render();
+    toast(channelTypes[pid].name + ' template saved.');
+    return;
+  }
   if (form.id === 'contactForm') {
     event.preventDefault();
     const c = clientTools(), data = new FormData(form), type = data.get('type'), name = data.get('name').trim();

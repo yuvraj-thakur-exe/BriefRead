@@ -608,11 +608,6 @@ export function Workspace() {
             setStudioShellOpen(false);
             setActiveView('brief');
           }}
-          onRemix={(text) => {
-            setSourceDraft(text);
-            setStudioShellOpen(false);
-            setActiveView('home');
-          }}
           onSubmitFollowup={(msg) => {
             const base = (brief?.original_request ?? sourceDraft).trim();
             const combined = `${base}\n\nFollow-up note: ${msg}`;

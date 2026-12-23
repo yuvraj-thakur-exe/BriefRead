@@ -145,12 +145,14 @@ function pushAssistantReply(text,opts={}){
   const msg={
     id:'m'+(++msgSeq),
     role:'assistant',
+    kind:opts.kind||'analysis',
     text:opts.stream===false||reduceMotionOn()?text:'',
     fullText:text,
     meta:opts.meta||'',
     checklist:opts.checklist||null,
     actionId:opts.actionId||null,
     permPrompt:opts.permPrompt||null,
+    retryText:opts.retryText||'',
     streaming:opts.stream!==false&&!reduceMotionOn(),
     feedback:null
   };
@@ -233,7 +235,7 @@ function landingScreen(){
           <h1>Turn freelance requests into <span>clear project briefs.</span></h1>
           <p>BriefRead helps freelancers, agencies and product teams prepare client proposals, detailed AI prompts and delivery checks for websites, videos, software and design projects.</p>
           <div class="landing-cta"><button class="landing-primary" data-setup-action="signin-page">Get started ${icon('arrow',18)}</button></div>
-          <div class="landing-hero-points"><span>✓ Source evidence</span><span>✓ Open decisions</span><span>✓ Delivery handoff</span></div>
+          <div class="landing-hero-points"><span>${icon('check',14)} Source evidence</span><span>${icon('check',14)} Open decisions</span><span>${icon('check',14)} Delivery handoff</span></div>
           <div class="landing-note">Designed for client discovery, scope review and project delivery.</div>
         </div>
         <div class="landing-visual" aria-label="Illustration of a sample brief overview">
@@ -246,8 +248,8 @@ function landingScreen(){
               <div class="landing-preview-label">SAMPLE PROJECT</div>
               <h2>E-commerce website</h2>
               <div class="landing-preview-stats"><div><small>Evidence</small><strong>05</strong></div><div><small>Open decisions</small><strong>03</strong></div></div>
-              <div class="landing-preview-row"><span>✓</span> Requirements captured</div>
-              <div class="landing-preview-row"><span>✓</span> Questions ready to review</div>
+              <div class="landing-preview-row"><span>${icon('check',13)}</span> Requirements captured</div>
+              <div class="landing-preview-row"><span>${icon('check',13)}</span> Questions ready to review</div>
               <div class="landing-preview-meter" aria-hidden="true"><i></i></div>
             </div>
           </div>
@@ -426,7 +428,9 @@ function studioShell(){
       </section>
     </div>
     <dialog id="spShareDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Share brief snapshot</strong><button type="button" data-xaction="closeShare" aria-label="Close">Close</button></div><div id="spShareBody"></div></dialog>
-    <dialog id="spReportDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Executive scope report</strong><button type="button" data-xaction="closeReport" aria-label="Close">Close</button></div><div id="spReportBody"></div></dialog>
+    <dialog id="spReportDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Report an issue</strong><button type="button" data-xaction="closeReport" aria-label="Close">Close</button></div><div id="spReportBody"></div></dialog>
+    <dialog id="spScopeReportDialog" class="sp-dialog"><div class="sp-dialog-head"><strong>Executive scope report</strong><button type="button" data-xaction="closeScopeReport" aria-label="Close">Close</button></div><div id="spScopeReportBody"></div></dialog>
+    <dialog id="spSyncDialog" class="sp-dialog sp-dialog-wide"><div class="sp-dialog-head"><strong>Review AI edit proposals</strong><button type="button" data-xaction="closeSync" aria-label="Close">Close</button></div><div id="spSyncBody"></div></dialog>
     <div class="split-toast" id="splitToast" role="status" hidden></div>
   </div>`;
 }
@@ -519,10 +523,12 @@ function paintStudioMessages(){
     }else if(m.permPrompt==='allow_client_fetch'){
       extra='<div class="chat-perm-card"><button type="button" class="approve" data-chat-grant-inbox="1">Allow & Fetch Inbox</button><button type="button" data-chat-deny-inbox="1">Deny</button></div>';
     }
-    const metaHtml=m.meta?`<div class="chat-meta">${esc(m.meta)}</div>`:'';
+    const kindLabel=m.kind==='error'?'Error':m.kind==='applied'?'Applied Change':m.kind==='proposal'?'Proposed Edit':m.kind==='note'?'Note':m.actionId?'Proposed Edit':m.permPrompt?'Permission Needed':'AI Analysis';
+    const metaHtml=`<div class="chat-meta-row"><span class="chat-kind-badge kind-${esc(m.actionId?'proposal':m.kind||'analysis')}">${esc(kindLabel)}</span>${m.meta?`<span class="chat-meta">${esc(m.meta)}</span>`:''}</div>`;
     const bodyHtml=m.text||m.streaming?`<p class="chat-body">${esc(m.text)}${m.streaming?'<span class="chat-caret" aria-hidden="true"></span>':''}</p>`:'';
-    const feedbackHtml=!m.streaming&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
-    return `<div class="split-message assistant" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${extra}${feedbackHtml}</div>`;
+    const retryHtml=m.retryText?`<div class="chat-perm-card"><button type="button" class="secondary" data-chat-retry="${esc(m.retryText)}">Retry</button></div>`:'';
+    const feedbackHtml=!m.streaming&&m.kind!=='error'&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
+    return `<div class="split-message assistant ${m.kind==='error'?'is-error':''}" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${extra}${retryHtml}${feedbackHtml}</div>`;
   }).join('');
   log.scrollTop=log.scrollHeight;
 }
@@ -763,13 +769,26 @@ function sendStudioMessage(text){
 
   studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});paintStudioMessages();
 
+  const describeChatHttpError=(err)=>{
+    const st=Number(err?.status||0);
+    if(st===400)return 'Invalid request payload (HTTP 400). Please shorten or clarify your message.';
+    if(st===401)return 'Authentication required (HTTP 401). Sign in and try again.';
+    if(st===403)return 'Permission denied (HTTP 403). This action is restricted.';
+    if(st===408||err?.code==='TIMEOUT')return 'Request timed out. Your message was preserved — click Retry.';
+    if(st===409)return 'Version conflict (HTTP 409). Refresh the brief before retrying.';
+    if(st===422)return 'AI returned an invalid structured response (HTTP 422). Nothing was modified.';
+    if(st===429)return 'Rate limit reached (HTTP 429). Wait a few seconds and click Retry.';
+    if(st>=500)return `Server error (HTTP ${st}). No changes were applied — try again shortly.`;
+    return err?.message||'Could not reach the AI service. Your message was kept.';
+  };
+
   const runConversationalChat=async()=>{
-    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',meta:'BriefRead AI · Thinking…',text:'',streaming:true,feedback:null};
+    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:'BriefRead AI · Thinking…',text:'',streaming:true,feedback:null};
     studioMessages.push(pendingMsg);paintStudioMessages();
     if(state.api){
       try{
         const history=studioMessages
-          .filter(m=>m.id!==pendingMsg.id&&(m.text||m.fullText))
+          .filter(m=>m.id!==pendingMsg.id&&m.kind!=='error'&&(m.text||m.fullText))
           .slice(-8)
           .map(m=>({role:m.role==='user'?'user':'assistant',text:String(m.fullText||m.text||'').slice(0,2000)}));
         const res=await post('/api/ai/chat',{
@@ -779,15 +798,35 @@ function sendStudioMessage(text){
           ...(currentBrief?{brief_context:buildChatBriefContext(currentBrief)}:{}),
         });
         if(res?.reply){
-          pendingMsg.meta=`BriefRead AI · ${res.model||res.provider||'Gemini'} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          pendingMsg.kind='analysis';
+          pendingMsg.meta=`${res.model||res.provider||'Gemini'} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
           streamMessageText(pendingMsg,res.reply);
           return;
         }
-      }catch{}
+        throw Object.assign(new Error('Assistant returned an empty reply.'),{status:422});
+      }catch(err){
+        pendingMsg.streaming=false;
+        pendingMsg.kind='error';
+        pendingMsg.retryText=text;
+        pendingMsg.meta=`HTTP ${err?.status||'ERR'} · Failed after ${formatElapsed(performance.now()-startedAt)}`;
+        pendingMsg.text=describeChatHttpError(err);
+        paintStudioMessages();
+        return;
+      }
     }
     const localAnswer=briefChatAnswer(text,currentBrief);
-    pendingMsg.meta=`Smart Router · Local Rules · Ran for ${formatElapsed(performance.now()-startedAt)}`;
-    streamMessageText(pendingMsg,localAnswer||(quoted?`About "${quoted.slice(0,120)}": clarify any unstated scope, acceptance criteria, or deadline before marking it approved.`:'I can discuss any line from your brief, propose edits, or analyze a pasted client request.'));
+    if(localAnswer){
+      pendingMsg.kind='analysis';
+      pendingMsg.meta=`Local Rules (offline) · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+      streamMessageText(pendingMsg,localAnswer);
+      return;
+    }
+    pendingMsg.streaming=false;
+    pendingMsg.kind='error';
+    pendingMsg.retryText=text;
+    pendingMsg.meta='Offline · No AI provider configured';
+    pendingMsg.text='No live AI backend is connected. Your message was kept — connect a service or ask a local summary query.';
+    paintStudioMessages();
   };
 
   if(window.briefreadChatAgent){
@@ -820,6 +859,8 @@ document.addEventListener('click',async e=>{
     startTipTimer();
     return;
   }
+  const retryBtn=e.target.closest('[data-chat-retry]');
+  if(retryBtn){sendStudioMessage(retryBtn.dataset.chatRetry);return;}
   const fbBtn=e.target.closest('[data-msg-feedback]');
   if(fbBtn){
     const target=studioMessages.find(m=>m.id===fbBtn.dataset.msgTarget);
@@ -868,6 +909,7 @@ document.addEventListener('click',async e=>{
     return;
   }
   if(a==='back'){
+    if(typeof goBackFromStudio==='function'){goBackFromStudio();return;}
     const target=typeof lastNonStudioPage==='string'&&lastNonStudioPage&&lastNonStudioPage!=='studio'?lastNonStudioPage:'new';
     go(target);
     return;
@@ -883,6 +925,8 @@ document.addEventListener('click',async e=>{
   if(a==='edit'){window.briefreadStudioPreview?.toggleEdit();return;}
   if(a==='report'){window.briefreadStudioPreview?.openReport();return;}
   if(a==='closeReport'){$('spReportDialog')?.close();return;}
+  if(a==='closeScopeReport'){$('spScopeReportDialog')?.close();return;}
+  if(a==='closeSync'){$('spSyncDialog')?.close();return;}
   if(a==='share'){window.briefreadStudioPreview?.openShare();return;}
   if(a==='closeShare'){$('spShareDialog')?.close();return;}
   if(a==='export'){window.briefreadStudioPreview?.openTab('code');return;}

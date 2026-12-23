@@ -62,7 +62,7 @@ function studioHome(){
   const headingText='Turn client requests into clear project scope.';
   return `<div class="studio-home">
     <section class="studio-center">
-      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefReady logo"><img class="studio-emblem" src="mark.svg" alt=""></button><span class="br-track-kicker">BRIEFREADY STUDIO</span></div>
+      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefReady logo"><svg class="studio-emblem br-logo-trace" width="26" height="26" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect class="br-trace-a" x="6" y="6" width="24" height="30" rx="5" stroke="currentColor" stroke-width="3.2"/><rect class="br-trace-b" x="18" y="12" width="24" height="30" rx="5" stroke="var(--br-accent)" stroke-width="3.2"/><path class="br-trace-c" d="M24 23h12M24 29h8" stroke="var(--br-accent)" stroke-width="2.8" stroke-linecap="round"/></svg></button><span class="br-track-kicker">BRIEFREADY STUDIO</span></div>
       <h1 data-br-text-reveal="words">${headingText}</h1>
       <p class="composer-intro">Bring conversations, documents, and ideas together. Build evidence-backed briefs and reliable project handoffs.</p>
       <div class="studio-prompt">

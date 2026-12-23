@@ -328,7 +328,23 @@ async function analyse(){
 function resetResults(){state.research=null;state.change=null;state.blueprint=null;state.gate=null;if(typeof deliveryState!=='undefined'){deliveryState.planKey='';deliveryState.planData=null;}}
 function preview(){state.brief=demoBrief();state.demo=true;state.text=state.brief.original_request;state.context='';state.files=[];resetResults();log('Opened curated sample');go('overview');toast('Curated sample loaded.');}
 function active(items){return (items||[]).filter(x=>!x.dismissed);}
-function heading(name,description,action=''){return `<div class="view-head"><div><div class="eyebrow">${independent.has(state.page)?'WORKSPACE':'BRIEF WORKSPACE'}</div><h1>${name}</h1><p>${description}</p></div>${action}</div>`;}
+let openSavedMenuIndex=null;
+function renderSavedMenu(i){
+  const isOpen=openSavedMenuIndex===i;
+  return `<div class="saved-menu-wrap">
+    <button type="button" class="saved-dots-btn ${isOpen?'is-open':''}" data-saved-menu="${i}" aria-haspopup="menu" aria-expanded="${isOpen}" aria-label="Project actions" title="More actions">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+    </button>
+    ${isOpen?`<div class="saved-menu-pop" role="menu">
+      <button type="button" role="menuitem" data-open="${i}">Open brief</button>
+      <button type="button" role="menuitem" data-rename-saved="${i}">Rename</button>
+      <button type="button" role="menuitem" data-dup="${i}">Duplicate</button>
+      <button type="button" role="menuitem" data-export-saved="${i}">Export JSON</button>
+      <button type="button" role="menuitem" class="is-danger" data-delete="${i}">Delete</button>
+    </div>`:''}
+  </div>`;
+}
+function heading(name,description,action=''){return `<div class="view-head"><div><div class="eyebrow br-track-kicker">${independent.has(state.page)?'WORKSPACE':'BRIEF WORKSPACE'}</div><h1 data-br-text-reveal="words">${name}</h1><p>${description}</p></div>${action}</div>`;}
 function btn(label,action,ic='arrow',extra=''){return `<button type="button" class="secondary" data-action="${action}" ${extra}>${icon(ic,15)} ${label}</button>`;}
 function tag(label,warn=false){return `<span class="tag ${warn?'warn':''}">${esc(label)}</span>`;}
 function friendlyRouteLabel(route){
@@ -542,13 +558,11 @@ function view(){
           return `<article class="showcase-card">
             ${typeof galleryArt==='function'?galleryArt(i,{cat:pType,level:isDraft?'Draft':'Reviewed'}):''}
             <div class="showcase-card-body">
-              <h3>${esc(s.title)}</h3>
-              <p class="muted" style="font-size:12.5px;margin:0">${reqCount} requirement(s) · ${esc(new Date(s.savedAt).toLocaleDateString())}</p>
-              <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:8px">
-                <button type="button" class="primary sp-sm-btn grow" data-open="${i}">Open</button>
-                <button type="button" class="secondary sp-sm-btn" data-rename-saved="${i}">Rename</button>
-                <button type="button" class="secondary sp-sm-btn" data-delete="${i}">Delete</button>
+              <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+                <button type="button" class="saved-row-link" data-open="${i}"><h3>${esc(s.title)}</h3></button>
+                ${renderSavedMenu(i)}
               </div>
+              <p class="muted" style="font-size:12.5px;margin:0">${reqCount} ${reqCount===1?'requirement':'requirements'} · ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
             </div>
           </article>`;
         }).join('')}</div>`
@@ -562,11 +576,7 @@ function view(){
               <p class="muted">${reqCount} ${reqCount===1?'requirement':'requirements'} · Updated ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
             </div>
             <div class="saved-list-actions">
-              <button type="button" class="primary sp-sm-btn" data-open="${i}">Open</button>
-              <button type="button" class="secondary sp-sm-btn" data-rename-saved="${i}">Rename</button>
-              <button type="button" class="secondary sp-sm-btn" data-dup="${i}">Duplicate</button>
-              <button type="button" class="secondary sp-sm-btn" data-export-saved="${i}">JSON</button>
-              <button type="button" class="secondary sp-sm-btn" data-delete="${i}" aria-label="Delete saved project">Delete</button>
+              ${renderSavedMenu(i)}
             </div>
           </article>`;
         }).join('')}</div>`)
@@ -907,8 +917,10 @@ function commandResults(rawQ=''){
   box.innerHTML=items.length?items.map(it=>`<button type="button" class="command-result" data-cmd-act="${esc(it.act)}" data-cmd-val="${esc(it.val)}"><span><strong>${esc(it.label)}</strong><small>${esc(it.sub)}</small></span><span class="tag">${esc(it.kind)}</span></button>`).join(''):'<div class="empty" style="padding:20px;text-align:center">No matching briefs, templates, or pages.</div>';
 }
 document.addEventListener('click',async event=>{
+  if(openSavedMenuIndex!==null&&!event.target.closest('.saved-menu-wrap')){openSavedMenuIndex=null;if(state.page==='saved')render();}
   const el=event.target.closest('button');if(!el)return;
   const d=el.dataset;
+  if(d.savedMenu!==undefined){const idx=+d.savedMenu;openSavedMenuIndex=openSavedMenuIndex===idx?null:idx;render();return;}
   if(d.settingsTab){window.__brSettingsTab=d.settingsTab;render();return;}
   if(d.sampleCat){sampleCategoryFilter=d.sampleCat;render();return;}
   if(d.savedScope){savedScopeTab=d.savedScope;render();return;}
@@ -1059,7 +1071,7 @@ document.addEventListener('keydown',event=>{
       results[next].focus();
     }
   }
-  if(event.key==='Escape'){closeMenu();$('commandDialog')?.close();}
+  if(event.key==='Escape'){closeMenu();$('commandDialog')?.close();if(openSavedMenuIndex!==null){openSavedMenuIndex=null;if(state.page==='saved')render();}}
 });
 window.addEventListener('popstate',()=>{
   const raw=location.hash.slice(1);

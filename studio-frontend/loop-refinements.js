@@ -1,26 +1,18 @@
 /* Layout and interaction details derived from the supplied reference frames. */
 const price=document.querySelector('.price-card');
-price.innerHTML='<div><h3 id="planLabel">Monthly plan</h3><div class="price-value"><span id="priceNumber">$12</span><small> / month</small></div></div><div><h3>What’s included</h3><ul><li>Projects, clients & time tracking</li><li>Meeting notes and project context</li><li>Voice input for briefs</li><li>Tasks and client management</li><li>AI-assisted brief review</li></ul></div><a class="price-link" href="sign-up.html">Get started <b>↗</b></a>';
-price.insertAdjacentHTML('beforebegin','<div class="billing"><span>Monthly</span><button id="billingSwitch" role="switch" aria-label="Yearly billing" aria-checked="false"></button><span>Yearly</span><em>Save 17%</em></div><p class="price-note">Reference pricing illustration</p>');
-document.querySelector('#billingSwitch').onclick=e=>{
- const b=e.currentTarget,year=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',String(year));
- document.querySelector('#planLabel').textContent=year?'Yearly plan':'Monthly plan';
- document.querySelector('#priceNumber').textContent=year?'$10':'$12';
- if(!reduced)gsap.fromTo('.price-value',{y:8,opacity:.4},{y:0,opacity:1,duration:.3});
-};
+price.innerHTML='<div><em>Workspace access</em><h3>Plans and pricing have not been announced.</h3><p class="price-value">Stay tuned</p></div><div><h3>Start with a clear brief</h3><ul><li>Preserve the original client request</li><li>Review evidence beside each requirement</li><li>Resolve open decisions and questions</li><li>Organize tasks and prepare a handoff</li></ul></div><a class="price-link" href="sign-up.html">Create an account <b>↗</b></a>';
+price.insertAdjacentHTML('beforebegin','<p class="price-note">Subscription terms and plan availability will be published here when confirmed.</p>');
 document.querySelectorAll('.folder').forEach((el,i)=>{
  el.style.setProperty('--tab',[12,45,72][i%3]+'%');
  el.style.top=(i*34+12)+'px';el.style.height='52px';
 });
 document.querySelectorAll('.feature-card').forEach((card,i)=>{
  const inner=card.querySelector('.widget-inner');
- const headings=['Month income','Chapters','Projects timeline','Change requests','Claude · BriefReady context','Dictation'];
+ const headings=['Source evidence','Open decisions','Task board','Handoff outputs','Client message drafts','Voice and calendar'];
  inner.insertAdjacentHTML('afterbegin','<div class="widget-heading">'+headings[i]+'</div>');
- if(i===0)inner.insertAdjacentHTML('beforeend','<div class="widget-legend">● Paid &nbsp; ● Invoiced &nbsp; ● Unbilled &nbsp; ● Gap</div>');
- if(i===1)inner.innerHTML='<div class="widget-heading">Chapters</div><div class="kanban-mini">'+['Not started','In progress','Client approval','Done'].map((n,j)=>'<div><b style="background:'+palette[[1,2,0,3][j]]+'">'+n+'</b><i></i><i></i></div>').join('')+'<span class="cursor-mini">You ↗</span></div>';
- if(i===2)inner.innerHTML='<div class="widget-heading">Projects timeline</div><div class="gantt">'+['Rebrand · Project 001','Landing · Project 002','App icons','Brand book · 004'].map((n,j)=>'<p style="--j:'+j+'">'+n+'</p>').join('')+'</div>';
- if(i===3)inner.querySelectorAll('p').forEach((p,j)=>p.insertAdjacentHTML('beforeend',' <small>'+['Review','Included','Billable','Logged'][j]+'</small>'));
- if(i===5){inner.querySelectorAll('.wave i').forEach((el,j)=>el.style.setProperty('--i',j));}
+ if(i===1)inner.innerHTML='<div class="widget-heading">Open decisions</div><div class="decision-sample"><b>Still to confirm</b><p>Launch date</p><p>Budget range</p><p>Primary audience</p></div>';
+ if(i===2)inner.innerHTML='<div class="widget-heading">Task board</div><div class="kanban-mini">'+['To Do','In Progress','In Review','Done'].map(n=>'<div><b>'+n+'</b><i></i></div>').join('')+'</div><small>Backlog is also available.</small>';
+ if(i===3)inner.querySelectorAll('.handoff-sample p').forEach((p,j)=>p.insertAdjacentHTML('beforeend',' <small>'+['Review','Review','Review','Review'][j]+'</small>'));
 });
 const icons=[
  '<circle cx="12" cy="40" r="10"/><circle cx="26" cy="40" r="10"/><circle cx="40" cy="40" r="10"/><circle cx="54" cy="40" r="10"/><circle cx="68" cy="40" r="10"/>',
@@ -44,7 +36,7 @@ const icons=[
 ];
 document.querySelectorAll('.stage-card').forEach((el,i)=>{
  const svg=el.querySelector('svg');svg.innerHTML=icons[i];svg.style.setProperty('--n',i);
- const descriptions=['Every client and project, organized by stage.','Build proposals with line-item estimates.','Keep agreements with the project.','Share progress and approvals.','Keep recordings organized.','Review answers with project context.','Review meeting notes and tasks.','Connect time entries to projects.','See schedules and milestones.','Dictate and review a draft.','Track extra requests.','Review tracked time.','Prepare invoices from work.','Organize final files.','Prepare for client meetings.','Review opportunities by stage.','Track progress toward goals.','See available time.'];
+ const descriptions=['Paste or upload a client request.','Keep the original wording available.','Start a project brief from the request.','Review the intake before analysis.','Link requirements to source quotes.','Track what is confirmed or pending.','Keep unresolved scope decisions visible.','Draft questions about missing details.','Organize work on a project task board.','Move work through five task statuses.','Filter tasks by project and priority.','Review the next actionable step.','Prepare a prompt from reviewed scope.','Create a client questionnaire.','Generate an AI README for handoff.','Export reviewed project files as ZIP.'];
  el.querySelector('h4').insertAdjacentHTML('afterend','<p>'+descriptions[i]+'</p>');
 });
 const quotes=document.querySelector('#quotes');
@@ -55,7 +47,7 @@ function selectQuote(n){quoteIndex=(n+5)%5;quotes.querySelectorAll('.quote').for
 quotes.innerHTML=highlights.map(([t,d])=>'<article class="quote"><div><small>Workflow highlight</small><h3>'+t+'</h3><p>'+d+'</p></div><span>BriefReady</span></article>').join('');
 document.querySelector('#quotePrev').onclick=()=>selectQuote(quoteIndex-1);
 document.querySelector('#quoteNext').onclick=()=>selectQuote(quoteIndex+1);selectQuote(0);
-document.querySelector('.showcase').insertAdjacentHTML('beforeend','<div class="demo-toast">Recording notes ready<br><small>Review the source in your workspace</small></div>');
+document.querySelector('.showcase').insertAdjacentHTML('beforeend','<div class="demo-toast">Illustrative workspace view<br><small>Example content · review your own project details</small></div>');
 document.querySelector('.demo-cta').insertAdjacentHTML('beforeend',' <a class="pill" href="workspace.html#dashboard">Open workspace ↗</a>');
 if(!reduced){
  gsap.utils.toArray('.feature-card').forEach((card,i)=>{
@@ -97,10 +89,10 @@ if(!reduced){
  window.addEventListener('pagehide',()=>ctx.revert(),{once:true});
 }
 const featureDetails=[
- ['Client directory','Project stages','Linked project records'],
- ['Line-item estimates','Reusable proposal structure','Review before sharing'],
- ['Agreement documents','Client review','Approval history'],
- ['Project progress','Shared deliverables','Client feedback']
+ ['Original request text','Evidence-linked requirements','Human review before confirmation'],
+ ['Open decisions','Client questions','Review missing scope details'],
+ ['Project task board','Five task statuses','Project and priority filters'],
+ ['Prompt and questionnaire','AI README','Code / ZIP handoff']
 ];
 document.querySelectorAll('.stage-card').forEach((card,i)=>{
  const summary=card.querySelector('p');

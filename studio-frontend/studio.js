@@ -182,7 +182,8 @@ function taskProjectChoices(){
 function taskProjectLabel(id){return taskProjectChoices().find(([key])=>key===id)?.[1]||'No project';}
 function taskCard(task){
   const statusOptions=taskStatuses.map(([id,label])=>`<option value="${id}" ${task.status===id?'selected':''}>${label}</option>`).join('');
-  return `<article class="task-card"><div class="task-card-head"><strong>${esc(task.title)}</strong><span class="task-priority priority-${esc(task.priority)}">${taskPriorities.find(([id])=>id===task.priority)?.[1]||'Normal'}</span></div>${task.description?`<p>${esc(task.description)}</p>`:''}<div class="task-card-meta">${task.project_id?`<span>${esc(taskProjectLabel(task.project_id))}</span>`:''}${task.due_date?`<time datetime="${esc(task.due_date)}">Due ${esc(new Date(task.due_date+'T12:00:00').toLocaleDateString())}</time>`:''}${task.localOnly?'<span class="task-local-badge">On this device</span>':''}</div><label class="task-move"><span>Move to</span><select data-task-status="${esc(task.id)}" aria-label="Move ${esc(task.title)} to a status">${statusOptions}</select></label></article>`;
+  const priorityOptions=taskPriorities.map(([id,label])=>`<option value="${id}" ${task.priority===id?'selected':''}>${label}</option>`).join('');
+  return `<article class="task-card"><div class="task-card-head"><strong>${esc(task.title)}</strong><select class="task-priority priority-${esc(task.priority)}" data-task-priority="${esc(task.id)}" aria-label="Change priority for ${esc(task.title)}">${priorityOptions}</select></div>${task.description?`<p>${esc(task.description)}</p>`:''}<div class="task-card-meta">${task.project_id?`<span>${esc(taskProjectLabel(task.project_id))}</span>`:''}${task.due_date?`<time datetime="${esc(task.due_date)}">Due ${esc(new Date(task.due_date+'T12:00:00').toLocaleDateString())}</time>`:''}${task.localOnly?'<span class="task-local-badge">On this device</span>':''}</div><div class="row" style="gap:6px;align-items:center"><label class="task-move grow"><span>Move to</span><select data-task-status="${esc(task.id)}" aria-label="Move ${esc(task.title)} to a status">${statusOptions}</select></label><button type="button" class="secondary" data-task-delete="${esc(task.id)}" aria-label="Delete ${esc(task.title)}">Delete</button></div></article>`;
 }
 function workspaceTasksView(){
   requestWorkspaceTasks();
@@ -242,18 +243,21 @@ function calendarPageView(){
     </div>`;
 }
 function mcpPageView(){
-  const endpoint=(state.api||location.origin).replace(/\/+$/,'')+'/api/mcp';
+  const origin=(state.api||location.origin).replace(/\/+$/,'');
+  const endpoint=origin+'/api/mcp';
+  const discovery=origin+'/.well-known/oauth-protected-resource';
   const status=mcpConnectionStatus==='connected'?'<span class="integration-state is-ready">Connected for this session</span>':mcpConnectionStatus==='checking'?'<span class="integration-state is-manual">Checking connection…</span>':mcpConnectionStatus==='error'?'<span class="integration-state is-error">Connection check failed</span>':'<span class="integration-state is-manual">Sign-in required to test</span>';
   return heading('Connect MCP','Give a compatible AI client permissioned access to BriefReady projects and tasks.',status)+`
     <div class="integration-layout">
       <section class="card panel integration-form">
         <div class="integration-card-heading"><div><span class="workspace-kicker">MODEL CONTEXT PROTOCOL</span><h2>BriefReady MCP</h2><p>Authenticated tools for reading projects and tasks, plus explicitly confirmed task staging.</p></div>${icon('plug',24)}</div>
         <div class="mcp-endpoint-block"><label for="mcpEndpoint">Server address</label><div class="mcp-endpoint-line"><code id="mcpEndpoint">${esc(endpoint)}</code><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy address</button></div></div>
+        <div class="mcp-endpoint-block"><label for="mcpMetadataUrl">RFC 9728 protected-resource metadata</label><div class="mcp-endpoint-line"><code id="mcpMetadataUrl">${esc(discovery)}</code><button type="button" class="secondary" data-action="copyMcpMeta">Copy metadata URL</button></div></div>
         <div class="integration-status-row"><span>Session check</span><strong>${mcpConnectionStatus==='connected'?'Ready':mcpConnectionStatus==='error'?'Needs attention':'Not checked'}</strong></div>
         ${mcpConnectionMessage?`<p class="task-sync-message" role="status">${esc(mcpConnectionMessage)}</p>`:''}
         <div class="integration-form-actions"><button type="button" class="primary" data-action="testMcpConnection">Test signed-in connection</button></div>
       </section>
-      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>What a connected client can do</h2><ul><li>Read projects and task lists in your workspace.</li><li>Create a task only when the tool call includes human confirmation.</li><li>Use your current authenticated session for the in-app check, or inspect <code>/.well-known/oauth-protected-resource</code> for RFC 9728 metadata.</li></ul><p>One-click interactive OAuth 2.1 authorization-code consent for external ChatGPT or Claude clients is not implemented yet, so this page does not claim they are auto-connected.</p><a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization" target="_blank" rel="noreferrer">MCP authorization requirements ${icon('up',13)}</a></aside>
+      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>What a connected client can do</h2><ul><li>Read projects and task lists in your workspace.</li><li>Create a task only when the tool call includes human confirmation.</li><li>Use your current authenticated Bearer session token for protected MCP access or inspect the RFC 9728 metadata URL above.</li></ul><p>Interactive external OAuth 2.1 consent &amp; token issuance are not active yet, so third-party clients are not marked automatically connected.</p><a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization" target="_blank" rel="noreferrer">MCP authorization requirements ${icon('up',13)}</a></aside>
     </div>`;
 }
 async function createWorkspaceTask(form){
@@ -274,11 +278,27 @@ async function createWorkspaceTask(form){
 async function updateWorkspaceTaskStatus(id,status){
   if(!taskStatuses.some(([value])=>value===status))return;
   const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
-  const previous=task.status;task.status=status;saveWorkspaceTasks();render();
+  task.status=status;saveWorkspaceTasks();render();
   const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
   try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});if(taskOwnerKey===key){taskSyncStatus='connected';taskSyncMessage='';saveWorkspaceTasks();}}
-  catch{if(taskOwnerKey===key){task.status=status;task.localOnly=true;taskSyncStatus='device';taskSyncMessage='Status saved on this device because workspace sync is unavailable.';saveWorkspaceTasks();toast('Status saved on this device.');}}
+  catch{if(taskOwnerKey===key){task.localOnly=true;taskSyncStatus='device';taskSyncMessage='Status saved on this device because workspace sync is unavailable.';saveWorkspaceTasks();toast('Status saved on this device.');}}
   if(state.page==='tasks')render();
+}
+async function updateWorkspaceTaskPriority(id,priority){
+  if(!taskPriorities.some(([value])=>value===priority))return;
+  const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
+  task.priority=priority;saveWorkspaceTasks();render();
+  const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
+  try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({priority})});if(taskOwnerKey===key){taskSyncStatus='connected';taskSyncMessage='';saveWorkspaceTasks();}}
+  catch{if(taskOwnerKey===key){task.localOnly=true;taskSyncStatus='device';taskSyncMessage='Priority saved on this device because workspace sync is unavailable.';saveWorkspaceTasks();toast('Priority saved on this device.');}}
+}
+async function deleteWorkspaceTask(id){
+  const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
+  if(!confirm(`Delete task "${task.title}"?`))return;
+  workspaceTasks=workspaceTasks.filter(item=>item.id!==id);saveWorkspaceTasks();render();
+  const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
+  try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'DELETE'});if(taskOwnerKey===key){taskSyncStatus='connected';toast('Task deleted from workspace.');}}
+  catch{if(taskOwnerKey===key){taskSyncStatus='device';toast('Task deleted locally; workspace API deletion unavailable.');}}
 }
 let toastTimer;
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
@@ -1090,8 +1110,12 @@ document.addEventListener('click',async event=>{
       const clean=String(next||'').trim().replace(/\s+/g,' ').slice(0,80);
       if(clean&&clean!==src.title){
         const previous=src.title;src.title=clean;
-        if(saveProjects()){render();toast('Brief renamed.');}
-        else{src.title=previous;render();}
+        if(saveProjects()){
+          if(src.opsProjectId&&typeof activeGoogleUser==='function'&&activeGoogleUser()&&typeof api==='function'){
+            void api('/api/ops/projects/'+encodeURIComponent(src.opsProjectId),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:clean})}).catch(()=>{});
+          }
+          render();toast('Brief renamed.');
+        }else{src.title=previous;render();}
       }else render();
     }
     return;
@@ -1105,6 +1129,14 @@ document.addEventListener('click',async event=>{
   if(d.researchChip){const inp=$('researchQueryInput');if(inp){inp.value=d.researchChip;$('researchForm')?.requestSubmit();}return;}
   if(d.nav){go(d.nav);return;}
   if(d.sample!==undefined){state.text=samples[+d.sample].text;state.files=[];go('dashboard');toast('Sample request loaded.');return;}
+  if(d.taskDelete){void deleteWorkspaceTask(d.taskDelete);return;}
+  if(d.opsAction==='refreshClients'){void requestOpsClients?.(true);return;}
+  if(d.opsAction==='refreshDocs'){void requestOpsDocuments?.(true);return;}
+  if(d.opsAction==='saveDocSnapshot'){void saveActiveBriefDocumentSnapshot?.();return;}
+  if(d.opsDocFilter){if(typeof opsDocsState!=='undefined'){opsDocsState.filter=d.opsDocFilter;render();}return;}
+  if(d.opsDocView){if(typeof opsDocsState!=='undefined'){opsDocsState.previewId=opsDocsState.previewId===d.opsDocView?'':d.opsDocView;render();}return;}
+  if(d.opsDocCopy){const doc=opsDocsState?.docs?.find(x=>x.id===d.opsDocCopy);if(doc){await copy(doc.content||'');toast('Document Markdown copied.');}return;}
+  if(d.opsDocDownload){const doc=opsDocsState?.docs?.find(x=>x.id===d.opsDocDownload);if(doc){download(String(doc.title||'document').toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.md',doc.content||'','text/markdown');}return;}
   if(d.remove!==undefined){state.files.splice(+d.remove,1);renderFiles();return;}
   if(d.openCloud){
     try{
@@ -1168,6 +1200,11 @@ document.addEventListener('click',async event=>{
         if(endpoint){await copy(endpoint);toast('MCP endpoint copied.');}
         break;
       }
+      case 'copyMcpMeta':{
+        const metaUrl=$('mcpMetadataUrl')?.textContent?.trim();
+        if(metaUrl){await copy(metaUrl);toast('MCP metadata URL copied.');}
+        break;
+      }
       case 'resetShowcase':sampleCategoryFilter='All';sampleSearchQuery='';render();break;
       case 'copyDocPage':{const pre=document.querySelector('.docs-article')?.innerText||'';await copy(pre);toast('Documentation page copied.');break;}
       case 'copyDocCode':{const pre=document.querySelector('.docs-pre')?.textContent||'';await copy(pre);toast('Code snippet copied.');break;}
@@ -1198,8 +1235,12 @@ document.addEventListener('click',async event=>{
       case 'save':{const smartName=generateSmartBriefTitle(state.brief);const name=prompt('Project name',smartName);if(name===null)return;
         const cleanTitle=name.trim()||smartName;
         const cloudSaved=await window.briefreadPersistence?.saveBriefToCloud?.(state.brief,cleanTitle);
-        const old=state.saved;state.saved=[{title:cleanTitle,savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo,storage:cloudSaved?'cloud':'browser'},...old].slice(0,60);
-        if(!saveProjects()){state.saved=old;return;}log(cloudSaved?'Saved project to cloud DB':'Saved project locally');renderNav();toast(cloudSaved?'Saved to cloud DB & browser.':'Saved in this browser (auto-sync ready once DB env is set).');break;}
+        let opsProjectId='';
+        if(typeof activeGoogleUser==='function'&&activeGoogleUser()&&typeof api==='function'){
+          try{const pr=await api('/api/ops/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:cleanTitle,stage:'planning',brief_id:state.brief?.request_id||null})});opsProjectId=pr?.data?.id||'';}catch{}
+        }
+        const old=state.saved;state.saved=[{title:cleanTitle,savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo,opsProjectId,storage:cloudSaved||opsProjectId?'cloud':'browser'},...old].slice(0,60);
+        if(!saveProjects()){state.saved=old;return;}log(cloudSaved||opsProjectId?'Saved project to workspace':'Saved project locally');renderNav();toast(cloudSaved||opsProjectId?'Saved to workspace & browser.':'Saved in this browser (auto-sync ready once DB env is set).');break;}
       case 'copyQuestions':await copy(active(state.brief.client_questions).map((q,i)=>(i+1)+'. '+q.question).join('\n')||'No open questions.');break;
       case 'copyBrief':await copy(markdown(!!$('includeSource')?.checked));break;
       case 'copyAgent':await copy(agentReadme(state.brief));break;
@@ -1215,6 +1256,7 @@ document.addEventListener('input',event=>{
   if(el.id==='sampleSearchInput'){sampleSearchQuery=el.value;render();setTimeout(()=>{const n=$('sampleSearchInput');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},0);return;}
   if(el.id==='commandInput'){commandResults(el.value);return;}
   if(el.id==='savedFilterInput'){savedSearchQuery=el.value;render();setTimeout(()=>{const n=$('savedFilterInput');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},0);return;}
+  if(el.id==='opsClientSearch'){if(typeof opsClientsState!=='undefined'){opsClientsState.search=el.value;render();setTimeout(()=>{const n=$('opsClientSearch');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},0);}return;}
   if(el.id==='evidenceSearch'){const q=el.value.toLowerCase();document.querySelectorAll('.evidence-entry').forEach(card=>card.hidden=!card.dataset.search.includes(q));}
   if(el.dataset.decision){const item=state.brief.missing_decisions.find(x=>x.id===el.dataset.decision);if(item){item.resolved_value=el.value;item.human_edited=true;}}
 });
@@ -1225,6 +1267,7 @@ document.addEventListener('change',event=>{
   if(el.id==='taskProjectFilter'){taskProjectFilter=el.value;render();return;}
   if(el.id==='taskPriorityFilter'){taskPriorityFilter=el.value;render();return;}
   if(el.dataset.taskStatus){void updateWorkspaceTaskStatus(el.dataset.taskStatus,el.value);return;}
+  if(el.dataset.taskPriority){void updateWorkspaceTaskPriority(el.dataset.taskPriority,el.value);return;}
   if(el.dataset.dod){const item=state.brief.definition_of_done.find(x=>x.id===el.dataset.dod);if(item)item.checked=el.checked;}
 });
 document.addEventListener('submit',async event=>{

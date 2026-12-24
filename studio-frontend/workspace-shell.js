@@ -105,30 +105,128 @@ document.addEventListener('click',event=>{
 });
 setInterval(()=>{if(workspaceClock.started)updateWorkspaceClock();},1000);
 document.addEventListener('DOMContentLoaded',()=>{if(typeof mountWorkspaceShell==='function')mountWorkspaceShell();});
+let opsClientsState={ownerKey:'',loading:false,loaded:false,sync:'device',error:'',search:''};
+let opsDocsState={ownerKey:'',loading:false,loaded:false,sync:'device',error:'',docs:[],filter:'all',search:'',previewId:''};
+function currentOpsOwnerKey(){
+  const user=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+  return {user,key:user?.uid?'google:'+user.uid:'guest'};
+}
+async function requestOpsClients(force=false){
+  const {user,key}=currentOpsOwnerKey();
+  if(opsClientsState.ownerKey!==key){
+    opsClientsState={ownerKey:key,loading:false,loaded:false,sync:user?'checking':'device',error:'',search:opsClientsState.search};
+  }
+  if(!user||opsClientsState.loading||(opsClientsState.loaded&&!force))return;
+  opsClientsState.loading=true;opsClientsState.sync='checking';opsClientsState.error='';
+  try{
+    const res=await api('/api/ops/clients');
+    if(currentOpsOwnerKey().key!==key)return;
+    const remote=Array.isArray(res?.data)?res.data:[];
+    const c=clientTools();
+    const byOpsId=new Map(c.contacts.filter(x=>x.opsId).map(x=>[x.opsId,x]));
+    const localOnly=c.contacts.filter(x=>!x.opsId);
+    const mergedRemote=remote.map(r=>{
+      const existing=byOpsId.get(r.id);
+      let channelType=existing?.type||'email';
+      let address=r.email||existing?.address||'';
+      const chMatch=String(r.notes||'').match(/^Channel:\s*(WhatsApp|Instagram|Telegram|Email)\s*·\s*(.+)$/i);
+      if(chMatch){
+        const rawT=chMatch[1].toLowerCase();
+        if(channelTypes[rawT])channelType=rawT;
+        address=chMatch[2].trim();
+      }
+      return {id:existing?.id||r.id,opsId:r.id,type:channelType,name:r.name,address:address||r.company||r.name,company:r.company||'',notes:r.notes||''};
+    });
+    c.contacts=[...mergedRemote,...localOnly];
+    persistClient('briefread.client.contacts.v1',c.contacts);
+    opsClientsState.sync='connected';opsClientsState.loaded=true;
+  }catch(e){
+    if(currentOpsOwnerKey().key!==key)return;
+    opsClientsState.sync='device';opsClientsState.loaded=true;
+    opsClientsState.error=e?.status===401?'Sign in with Google to sync workspace clients.':'Workspace client sync unavailable; changes stay saved on this device.';
+  }finally{
+    opsClientsState.loading=false;
+    if(state.page==='workspace-clients'&&currentOpsOwnerKey().key===key)render();
+  }
+}
+async function requestOpsDocuments(force=false){
+  const {user,key}=currentOpsOwnerKey();
+  if(opsDocsState.ownerKey!==key){
+    opsDocsState={ownerKey:key,loading:false,loaded:false,sync:user?'checking':'device',error:'',docs:[],filter:'all',search:opsDocsState.search,previewId:''};
+  }
+  if(!user||opsDocsState.loading||(opsDocsState.loaded&&!force))return;
+  opsDocsState.loading=true;opsDocsState.sync='checking';opsDocsState.error='';
+  try{
+    const res=await api('/api/ops/documents');
+    if(currentOpsOwnerKey().key!==key)return;
+    opsDocsState.docs=Array.isArray(res?.data)?res.data:[];
+    opsDocsState.sync='connected';opsDocsState.loaded=true;
+  }catch(e){
+    if(currentOpsOwnerKey().key!==key)return;
+    opsDocsState.sync='device';opsDocsState.loaded=true;
+    opsDocsState.error=e?.status===401?'Sign in with Google to load saved server documents.':'Server document storage unavailable; quick brief exports remain active.';
+  }finally{
+    opsDocsState.loading=false;
+    if(state.page==='workspace-documents'&&currentOpsOwnerKey().key===key)render();
+  }
+}
+async function saveActiveBriefDocumentSnapshot(){
+  const b=state.brief;if(!b){toast('Open or analyze a brief first.');return;}
+  const {user}=currentOpsOwnerKey();
+  if(!user){toast('Sign in with Google to save snapshots to workspace Documents.');return;}
+  const title=typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'Project Brief';
+  const content=typeof markdown==='function'?markdown(true):(b.original_request||'');
+  try{
+    const res=await api('/api/ops/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:b.request_id||null,doc_type:'brief',title,status:'draft',content})});
+    if(res?.data){opsDocsState.docs=[res.data,...opsDocsState.docs];opsDocsState.sync='connected';opsDocsState.error='';}
+    toast('Brief snapshot saved to workspace Documents.');
+    render();
+  }catch(e){
+    toast(e?.message||'Could not save snapshot to workspace Documents.');
+  }
+}
 function briefWorkspaceClients(){
+  void requestOpsClients();
   const c=clientTools(),editing=c.contacts.find(x=>x.id===c.editing);
   const channel=editing?.type||c.channel;
+  const q=opsClientsState.search.trim().toLowerCase();
+  const visible=c.contacts.filter(x=>!q||`${x.name} ${x.address} ${x.company||''}`.toLowerCase().includes(q));
+  const syncBadge=opsClientsState.sync==='connected'?'Synced to workspace':opsClientsState.sync==='checking'?'Checking workspace…':'Saved on this device';
   return `<div class="ws-dashboard ws-directory">
-    <div class="ws-section-heading"><div><h1>Clients</h1><p>Your saved client contacts.</p></div>
-      <button class="primary" data-client-action="add">${icon('plus',16)} Add contact</button></div>
+    <div class="ws-section-heading"><div><h1>Clients</h1><p>Keep client records linked to your workspace and projects.</p></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncBadge)}</span><button type="button" class="secondary" data-ops-action="refreshClients">Refresh</button><button class="primary" data-client-action="add">${icon('plus',16)} Add contact</button></div></div>
+    ${opsClientsState.error?`<p class="task-sync-message" role="status">${esc(opsClientsState.error)}</p>`:''}
     ${c.formOpen?`<form id="contactForm" class="card panel stack"><h3>${editing?'Edit contact':'Add client contact'}</h3>
       <label class="field">Channel<select id="contactType" name="type">${Object.entries(channelTypes).map(([id,t])=>`<option value="${id}" ${channel===id?'selected':''}>${t.name}</option>`).join('')}</select></label>
       <label class="field">Client name<input name="name" required maxlength="80" value="${esc(editing?.name||'')}" placeholder="Client or company name"></label>
       <label class="field"><span id="contactHint">${channelTypes[channel].hint}</span><input name="address" required maxlength="150" value="${esc(editing?.address||'')}" placeholder="${esc(channelTypes[channel].example)}"></label>
       <p class="form-error" id="contactError" role="alert"></p><div class="row"><button class="primary" type="submit">Save contact</button><button type="button" class="secondary" data-client-action="cancel">Cancel</button></div></form>`:''}
-    <section class="ws-recent"><div class="ws-section-heading"><h2>Contact directory</h2><span>${c.contacts.length} contacts</span></div>
-    ${c.contacts.length?c.contacts.map(x=>`<article class="ws-contact-row">${channelIcon(x.type)}<div><strong>${esc(x.name)}</strong><p>${esc(channelTypes[x.type].name)} · ${esc(x.address)}</p></div>
+    <section class="ws-recent"><div class="ws-section-heading"><h2>Contact directory</h2><input id="opsClientSearch" type="search" value="${esc(opsClientsState.search)}" placeholder="Search clients…" aria-label="Search clients" style="max-width:220px"><span>${visible.length} contacts</span></div>
+    ${visible.length?visible.map(x=>`<article class="ws-contact-row">${channelIcon(x.type)}<div><strong>${esc(x.name)}</strong><p>${esc(channelTypes[x.type]?.name||'Client')} · ${esc(x.address)}${x.opsId?' · Synced':' · On device'}</p></div>
       <button data-client-edit="${esc(x.id)}">Edit</button><button data-client-delete="${esc(x.id)}">Remove</button></article>`).join(''):
-    '<div class="ws-recent-empty">No contacts yet. Add a contact to prepare a client message.</div>'}</section>
+    '<div class="ws-recent-empty">No matching contacts yet. Add a contact to prepare a client message.</div>'}</section>
     <button class="secondary" data-nav="plugins">Open client messaging tools</button>
   </div>`;
 }
 function briefWorkspaceDocuments(){
+  void requestOpsDocuments();
   const b=state.brief;
+  const {user}=currentOpsOwnerKey();
   const docs=[['Project prompt','Copy the implementation prompt','copyPrompt','file'],['Questionnaire','Copy client questions','copyQuestionnaire','chat'],['AI README','Copy the project handoff','copyAgent','layers'],['Project ZIP','Download the document package','exportPack','download']];
+  const types=[['all','All'],['brief','Brief'],['proposal','Proposal'],['agreement','Agreement'],['invoice','Invoice'],['deliverables','Deliverables']];
+  const q=opsDocsState.search.trim().toLowerCase();
+  const filteredRemote=opsDocsState.docs.filter(d=>(opsDocsState.filter==='all'||d.doc_type===opsDocsState.filter)&&(!q||`${d.title} ${d.doc_type}`.toLowerCase().includes(q)));
+  const previewDoc=opsDocsState.previewId?opsDocsState.docs.find(d=>d.id===opsDocsState.previewId):null;
+  const syncLabel=opsDocsState.sync==='connected'?'Synced to workspace':opsDocsState.sync==='checking'?'Checking documents…':user?'Device mode':'Sign in for cloud docs';
   return `<div class="ws-dashboard ws-directory">
-    <div class="ws-section-heading"><div><h1>Documents</h1><p>Documents from your active brief.</p></div><button data-nav="saved">Brief library</button></div>
+    <div class="ws-section-heading"><div><h1>Documents</h1><p>Active brief exports and workspace documents.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncLabel)}</span>${b&&user?'<button type="button" class="primary" data-ops-action="saveDocSnapshot">Save brief snapshot</button>':''}<button class="secondary" data-nav="saved">Brief library</button></div></div>
+    ${opsDocsState.error?`<p class="task-sync-message" role="status">${esc(opsDocsState.error)}</p>`:''}
     ${b?`<section class="ws-recent"><h2>${esc(generateSmartBriefTitle(b))}</h2><div class="ws-doc-grid">${docs.map(([name,desc,action,ic])=>`<article class="ws-doc-card">${icon(ic,24)}<h3>${name}</h3><p>${desc}</p><button data-action="${action}">${action==='exportPack'?'Download':'Copy'}</button></article>`).join('')}</div></section>`:
-    '<section class="ws-recent"><div class="ws-recent-empty">Open a saved brief or start a new one to access its documents.</div><div class="row"><button class="primary" data-action="freshBrief">New brief</button><button data-nav="saved">Open library</button></div></section>'}
+    '<section class="ws-recent"><div class="ws-recent-empty">Open a saved brief or start a new one to access its quick exports.</div><div class="row"><button class="primary" data-action="freshBrief">New brief</button><button data-nav="saved">Open library</button></div></section>'}
+    <section class="ws-recent" style="margin-top:16px">
+      <div class="ws-section-heading"><h2>Saved workspace documents</h2><div class="row" style="gap:6px;flex-wrap:wrap">${types.map(([id,lbl])=>`<button type="button" class="${opsDocsState.filter===id?'primary':'secondary'}" data-ops-doc-filter="${id}">${lbl}</button>`).join('')}<button type="button" class="secondary" data-ops-action="refreshDocs">Refresh</button></div></div>
+      ${user?(filteredRemote.length?filteredRemote.map(d=>`<article class="ws-recent-row" style="cursor:default">${icon('file',18)}<div class="grow"><strong>${esc(d.title)}</strong><small style="display:block;opacity:.75">${esc(d.doc_type)} · ${esc(d.status)}${d.updated_at?' · '+esc(new Date(d.updated_at).toLocaleDateString()):''}</small></div><div class="row" style="gap:6px"><button type="button" class="secondary" data-ops-doc-view="${esc(d.id)}">${opsDocsState.previewId===d.id?'Hide':'Preview'}</button><button type="button" class="secondary" data-ops-doc-download="${esc(d.id)}">Download</button></div></article>`).join(''):'<div class="ws-recent-empty">No saved workspace documents yet. Click "Save brief snapshot" to store one.</div>'):'<div class="ws-recent-empty">Guest mode: quick exports stay in your browser. Sign in with Google to sync saved server documents.</div>'}
+      ${previewDoc?`<div class="card panel stack" style="margin-top:10px"><div class="row" style="justify-content:space-between"><strong>${esc(previewDoc.title)}</strong><button type="button" class="secondary" data-ops-doc-copy="${esc(previewDoc.id)}">Copy Markdown</button></div><pre style="white-space:pre-wrap;font-size:12px;max-height:280px;overflow:auto">${esc(previewDoc.content||'')}</pre></div>`:''}
+    </section>
   </div>`;
 }

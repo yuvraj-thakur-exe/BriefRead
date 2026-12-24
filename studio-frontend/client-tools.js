@@ -346,9 +346,23 @@ document.addEventListener('click', async (event) => {
   if (d.clientEdit) { const c = clientTools(); c.editing = d.clientEdit; c.formOpen = true; render(); return; }
   if (d.clientDelete) {
     const c = clientTools();
-    if (!confirm('Remove this saved contact from this browser?')) return;
+    const target = c.contacts.find((x) => x.id === d.clientDelete);
+    if (!confirm('Remove this saved contact?')) return;
     const next = c.contacts.filter((x) => x.id !== d.clientDelete);
-    if (persistClient('briefread.client.contacts.v1', next)) { c.contacts = next; if (c.contactId === d.clientDelete) c.contactId = ''; render(); }
+    if (persistClient('briefread.client.contacts.v1', next)) {
+      c.contacts = next;
+      if (c.contactId === d.clientDelete) c.contactId = '';
+      render();
+    }
+    const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
+    if (gUser && target?.opsId && typeof api === 'function') {
+      try {
+        await api('/api/ops/clients/' + encodeURIComponent(target.opsId), { method: 'DELETE' });
+        toast('Contact removed from workspace.');
+      } catch {
+        toast('Removed locally; workspace API deletion unavailable.');
+      }
+    }
     return;
   }
   if (d.applyProposal !== undefined) {
@@ -524,10 +538,34 @@ document.addEventListener('submit', (event) => {
     const c = clientTools(), data = new FormData(form), type = data.get('type'), name = data.get('name').trim();
     const address = normalizeContact(type, data.get('address'));
     if (!name || !address) { $('contactError').textContent = 'Enter a valid ' + channelTypes[type].hint.toLowerCase() + '.'; return; }
-    const contact = { id: c.editing || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), type, name, address };
+    const prev = c.editing ? c.contacts.find((x) => x.id === c.editing) : null;
+    const contact = { id: c.editing || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), opsId: prev?.opsId || '', type, name, address };
     const next = [...c.contacts.filter((x) => x.id !== contact.id), contact];
     if (!persistClient('briefread.client.contacts.v1', next)) return;
     c.contacts = next; c.contactId = contact.id; c.formOpen = false; c.editing = null; render();
+    const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
+    if (gUser && typeof api === 'function') {
+      const payload = {
+        name: contact.name,
+        email: type === 'email' ? contact.address : '',
+        notes: `Channel: ${channelTypes[type].name} · ${contact.address}`,
+      };
+      try {
+        const res = contact.opsId
+          ? await api('/api/ops/clients/' + encodeURIComponent(contact.opsId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+          : await api('/api/ops/clients', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (res?.data?.id) {
+          contact.opsId = res.data.id;
+          persistClient('briefread.client.contacts.v1', c.contacts);
+          if (typeof opsClientsState !== 'undefined') opsClientsState.sync = 'connected';
+          render();
+        }
+        toast('Contact saved to workspace.');
+      } catch {
+        toast('Contact saved on this device; workspace sync unavailable.');
+      }
+      return;
+    }
     toast('Contact saved in this browser.');
   }
 });

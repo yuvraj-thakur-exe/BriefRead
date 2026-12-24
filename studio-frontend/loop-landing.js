@@ -21,7 +21,7 @@ for(let i=0;i<33;i++){
  $('#mosaic').append(el);tiles.push(el);
  el.addEventListener('pointerenter',()=>{if(i===16)return;gsap.fromTo(el.querySelector('svg g'),{rotation:0,scale:.93},{rotation:90,scale:1,duration:.5,transformOrigin:'50% 50%',ease:'back.out(1.5)',overwrite:true});});
 }
-const words=['invoices','time tracking','client calls','proposals','QA rounds','recordings','contracts','follow-ups','clients','deliverables','projects'];
+const words=['briefs','client requests','project scope','decisions','handoffs','projects'];
 let wi=0;
 function wordMarkup(w){return '<span class="word">'+[...w].map(c=>'<i>'+ (c===' '?'&nbsp;':c) +'</i>').join('')+'</span>'}
 $('#cycleWord').innerHTML=wordMarkup(words[0]);
@@ -39,7 +39,7 @@ if(!reduced){
  const lenis=new Lenis({lerp:.09,anchors:true});
  lenis.on('scroll',ScrollTrigger.update);
  gsap.ticker.add(t=>lenis.raf(t*1000));gsap.ticker.lagSmoothing(0);
- gsap.from(tiles,{scale:.4,opacity:0,duration:.6,stagger:{amount:.45,from:'center'},ease:'power2.out',delay:.5});
+ gsap.from(tiles,{scale:.4,opacity:0,duration:.6,stagger:{amount:.45,from:'center'},ease:'power2.out',delay:.45});
  setInterval(cycle,2400);
  gsap.to('.tile:not(:nth-child(17))',{y:18,scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:true}});
 }else{$('#loader').hidden=true}
@@ -51,46 +51,45 @@ $('#orbit').innerHTML='<div class="orbit-core">'+mark+'</div><div class="orbit-r
  const a=i*Math.PI*2/7;return '<span class="orbit-node" style="left:'+(50+47*Math.cos(a))+'%;top:'+(50+47*Math.sin(a))+'%;background:'+palette[c]+'">'+['▤','◆','◉','◷','▥','■','◌'][i]+'</span>';
 }).join('')+'</div>';
 if(!reduced)gsap.to('.orbit-ring',{rotation:360,duration:28,repeat:-1,ease:'none'});
-$('#pills').innerHTML=["Forgot to start the timer","Where’s that file?","How long was that call?","Did I send that invoice?","What changed last round?","Following up. Again.","Is this profitable?","Just one more change","Where’s that client task?","Chasing feedback","Did I log those hours?"].map(x=>'<span>'+x+'</span>').join('');
+$('#pills').innerHTML=["What did the client ask for?","Which details still need a decision?","Where is the approved scope?","What changed in the request?","What should the client confirm?","Which tasks come next?","Where is the source quote?","What belongs in the handoff?","Is this requirement confirmed?","Which details are out of scope?"].map(x=>'<span>'+x+'</span>').join('');
 if(!reduced){
  gsap.to('#pills span',{y:i=>i%2?12:-12,rotation:i=>i%2?2:-2,stagger:.025,scrollTrigger:{trigger:'.problem',start:'top bottom',end:'bottom top',scrub:1}});
  document.querySelectorAll('.reveal-words').forEach(el=>{el.innerHTML=el.textContent.split(' ').map(w=>'<span>'+w+' </span>').join('');gsap.from(el.children,{opacity:.2,stagger:.05,scrollTrigger:{trigger:el,start:'top 85%',end:'bottom 45%',scrub:true}})});
 }
-const demoNames=['Home','Activity','Tasks','Projects','Clients','Recordings','Documents'];
-let demoTimer=0,demoStart=0,demoInterval;
-function demoTime(){return new Date((demoTimer+(demoStart?Date.now()-demoStart:0))).toISOString().slice(11,19)}
+const demoNames=['Home','Brief Studio','Tasks','Projects','Clients','Documents'];
 function demo(page=0){
  $('#demoNav').innerHTML=demoNames.map((n,i)=>'<button class="'+(i===page?'active':'')+'" data-demo="'+i+'">'+n+'</button>').join('');
- $('#demoContent').innerHTML=page===0?'<h3>Quiet hours, Maya</h3><div class="demo-grid"><div class="mini">Time tracker<strong id="demoTime">'+demoTime()+'</strong><button id="demoToggle">'+(demoStart?'Stop':'Start')+'</button></div><div class="mini">Upcoming meetings<strong>24 Thu</strong><p>Component workshop</p><p>Weekly sync</p></div><div class="mini">Total this month<strong>93 activities</strong><div class="heat">'+'<i></i>'.repeat(35)+'</div></div></div><h4>Recent recordings</h4><div class="recent-grid">'+['Design system kickoff','Booking flow walkthrough','Logo review','Feedback board refresh'].map(n=>'<div class="doc-mini"><div class="thumb"></div><p>'+n+'</p></div>').join('')+'</div>':
- '<h3>'+demoNames[page]+'</h3><div class="mini"><strong>'+['','Weekly activity','Task board','Project workspace','Client directory','Recent recordings','Project documents'][page]+'</strong><p>Explore your connected workspace.</p></div>';
+ const panels=[
+  ['Example workspace',[['Active brief','Client request ready for review'],['Open decisions','Review unresolved scope details'],['Next step','Check the source evidence']]],
+  ['Brief Studio',[['Source evidence','Requirements linked to client wording'],['Decisions','Open scope questions for review'],['Handoff','Prepare outputs after approval']]],
+  ['Tasks',[['To Do','Clarify launch date'],['In Progress','Review requirements'],['In Review','Confirm deliverables']]],
+  ['Projects',[['Project brief','Draft · sample workspace'],['Review status','Needs human review'],['Updated','Example data']]],
+  ['Clients',[['Client record','Linked to a project brief'],['Questions','Keep follow-ups with the scope'],['Sharing','Review before sending']]],
+  ['Documents',[['Source request','Original wording stays available'],['Handoff files','Review exports before sharing'],['Storage','Depends on account setup']]]
+ ];
+ const [title,cards]=panels[page]||panels[0];
+ $('#demoContent').innerHTML='<h3>'+title+'</h3><p class="demo-caption">Illustrative workspace view · sample content</p><div class="demo-grid">'+cards.map(([name,body])=>'<div class="mini"><strong>'+name+'</strong><p>'+body+'</p></div>').join('')+'</div>';
 }
 demo();
 document.addEventListener('click',e=>{
  const d=e.target.closest('[data-demo]');if(d)demo(Number(d.dataset.demo));
- if(e.target.closest('#demoToggle')){
-  if(demoStart){demoTimer+=Date.now()-demoStart;demoStart=0;clearInterval(demoInterval)}
-  else{demoStart=Date.now();demoInterval=setInterval(()=>{if($('#demoTime'))$('#demoTime').textContent=demoTime()},250)}
-  demo(0);
- }
 });
-const costs=[['Notion','Docs & task lists','$120/yr'],['Loom','Screen recordings','$180/yr'],['Bonsai','Invoices & contracts','$228/yr'],['Toggl Track','Time tracking','$108/yr'],['Granola','AI meeting notes','$168/yr'],['Wispr Flow','Voice dictation','$144/yr']];
-$('#costGrid').innerHTML=costs.map(([n,d,p],i)=>'<article class="cost"><small>'+d+'</small><b>'+n+'</b>'+p+'<span class="note">'+['copy the scope into the contract','pick the client & project again','log the call time by hand','re-type the hours on the invoice','',''][i]+'</span></article>').join('');
 const features=[
- ['Know where your money stands',"See what’s paid, invoiced, and still unbilled.",['Paid & outstanding income','Income goals','Project profitability','Unbilled work']],
- ['Keep clients in the loop','Give clients one place to follow progress and share feedback.',['Project progress','Deliverables & files','Feedback & approvals','Shared updates']],
- ['Know when you can take on more','See projects and availability together.',['Project schedules','Workload & availability','Timeline overlaps','Future capacity']],
- ['Make sure extra work gets counted','Capture change requests as they happen.',['Change requests','Included vs billable work','Scope history','Extra work tracking']],
- ['Put your AI to work','Review answers alongside your project context.',['Meetings & transcripts','Tasks, time & clients','Workspace context','Review suggestions']],
- ['Talk instead of typing','Dictate a draft and review the transcription.',['Voice input','Editable text','Clear drafts','Review before sending']]
+ ['Keep every requirement traceable','Review extracted scope beside the client’s original wording.',['Verbatim source quotes','Requirement review','Clear approval state','Human confirmation']],
+ ['Surface decisions and questions','See what is still unclear before work moves ahead.',['Open scope decisions','Client questions','Missing details','Review before sharing']],
+ ['Turn scope into a task plan','Organize work through the project’s delivery stages.',['To Do','In Progress','In Review','Done and Backlog']],
+ ['Prepare a clear project handoff','Collect the reviewed details in useful export formats.',['Prompt','Questionnaire','AI README','Code / ZIP']],
+ ['Draft client communications','Prepare messages that a person can review and send.',['Email draft','WhatsApp format','Instagram format','Telegram format']],
+ ['Capture notes and schedule work','Use available browser tools and review each draft yourself.',['Voice input in supported browsers','Calendar event draft','Downloadable ICS file','Manual review before use']]
 ];
 function widget(i){
  const bodies=[
- '<svg viewBox="0 0 240 120"><path d="M20 105 A100 100 0 0 1 220 105" fill="none" stroke="#ddd" stroke-width="20"/><path class="gauge" d="M20 105 A100 100 0 0 1 220 105" fill="none" stroke="#c8ee3f" stroke-width="20" stroke-dasharray="230 320"/><text x="120" y="96" text-anchor="middle" font-size="28">$8,450</text></svg>',
- '<div class="demo-grid">'+['To do','In progress','Approval'].map((n,j)=>'<div class="mini">'+n+'<p>'+['Brief','Design','Review'][j]+'</p></div>').join('')+'</div>',
- '<div class="gantt">'+['Rebrand','Landing','App icons','Brand book'].map((n,j)=>'<p style="--j:'+j+'">'+n+'</p>').join('')+'</div>',
- ['Can the logo be a bit bigger?','One more pass on the homepage?','Can we add a pricing page?','Also add a dark theme'].map(n=>'<p>'+n+'</p>').join(''),
- '<p>What did we agree about the pricing page?</p><p>Search project → Review source</p><p>Anna signed off on three tiers.</p>',
- '<div class="wave">'+('<i></i>'.repeat(14))+'</div><p>Hi Anna, the pricing page is ready for review.</p>'
+ '<div class="evidence-sample"><b>Source quote</b><p>“The first release should work well on mobile.”</p><small>Requirement · Pending review</small></div><div class="evidence-sample"><b>Source quote</b><p>“The client will provide product photos.”</p><small>Dependency · Pending review</small></div>',
+ '<div class="decision-sample"><b>Still to confirm</b><p>Launch date</p><p>Budget range</p><p>Primary audience</p></div>',
+ '<div class="kanban-mini">'+['To Do','In Progress','In Review','Done'].map((n,j)=>'<div><b>'+n+'</b><i></i></div>').join('')+'</div><p class="widget-footnote">Backlog is available as a fifth status.</p>',
+ '<div class="handoff-sample">'+['Prompt','Questionnaire','AI README','Code / ZIP'].map(n=>'<p><span>↗</span>'+n+'</p>').join('')+'</div>',
+ '<div class="message-sample"><small>Draft · review before sending</small><p>Hello, here are the scope questions we still need to confirm.</p><span>Email · WhatsApp · Instagram · Telegram</span></div>',
+ '<div class="calendar-sample"><b>Calendar draft</b><p>Review the date and time before adding it to your calendar.</p><span>Google Calendar · ICS download</span></div>'
  ];return bodies[i];
 }
 $('#featureDeck').innerHTML=features.map(([t,d,bul],i)=>'<article class="feature-card" style="--idx:'+i+'"><div><small>0'+(i+1)+' / 06</small><h3>'+t+'</h3><p>'+d+'</p><ul>'+bul.map(x=>'<li>'+x+'</li>').join('')+'</ul></div><div class="widget" style="background:'+palette[[1,0,2,3,2,1][i]]+'"><div class="widget-inner">'+widget(i)+'</div></div></article>').join('');
@@ -98,10 +97,10 @@ $('#folderStack').className='folder-stack';
 $('#folderStack').innerHTML=Array.from({length:14},(_,i)=>'<div class="folder" style="top:'+(i*27)+'px;left:'+(10+(i%3)*5)+'%;background:'+palette[[0,1,3][i%3]]+'">Project</div>').join('');
 
 const stages=[
- ['NEGOTIATION','Turn a conversation into a project',['Clients & projects','Proposal builder','Agreements','Client portal']],
- ['WORKING','Keep every project moving',['Screen recordings','Ask BriefReady','AI Meeting Assistant','Time tracking','Gantt timeline & milestones','Dictation','Change requests']],
- ['CLOSURE','Wrap up, deliver, and get paid',['Time reports','Invoices','Deliverables page']],
- ['PLANNING','Know what’s coming next',['Pre-meeting briefs','Pipeline','Income goals','Capacity check']]
+ ['CAPTURE','Start from the client request',['Paste or upload a request','Keep original wording','Create a project brief','Review the intake']],
+ ['REVIEW','Check scope against its source',['Linked evidence','Requirement status','Open decisions','Client questions']],
+ ['PLAN','Make the next work visible',['Task board','Five task statuses','Project priorities','Review the next step']],
+ ['HANDOFF','Prepare reviewed project outputs',['Prompt','Questionnaire','AI README','Code / ZIP']]
 ];
 function symbol(i){
  const s=['<circle cx="16" cy="40" r="10"/><circle cx="40" cy="40" r="10"/><circle cx="64" cy="40" r="10"/>','<path d="M40 5v70M10 22l60 36M10 58l60-36" stroke="currentColor" stroke-width="10"/>','<path d="M5 65a35 35 0 0 1 70 0z"/>','<rect x="5" y="20" width="70" height="40" rx="20"/>','<path d="M5 40h70" stroke="currentColor" stroke-width="8"/><circle cx="42" cy="40" r="12"/>'][i%5];
@@ -111,7 +110,15 @@ let si=0;
 $('#stages').innerHTML=stages.map(([tag,t,items])=>'<div class="stage"><div class="stage-title"><small>'+tag+'</small><h3>'+t+'</h3></div><div class="stage-grid">'+items.map(n=>{const i=si++;return '<article class="stage-card" style="background:'+palette[[1,0,2,3][i%4]]+'"><h4>'+n+'</h4>'+symbol(i)+'</article>'}).join('')+'</div></div>').join('');
 $('#quotes').innerHTML=['Evidence stays close to the brief','Decisions remain visible','Review before handoff','Keep client context together','One workspace for your scope'].map(n=>'<article class="quote"><small>Workflow highlight</small><h3>'+n+'</h3></article>').join('');
 $('#roadCards').innerHTML=['Capture','Review','Decide','Handoff'].map((n,i)=>'<article class="road-card"><div style="background:'+palette[[1,2,3,0][i]]+';padding:16px;border-radius:12px"><h3>LOOP 0'+(i+1)+'</h3></div><h3>'+n+'</h3></article>').join('');
-const faq=[['How does BriefReady use source quotes?','Requirements retain verbatim source quotes for human review.'],['Can I use it on mobile?','The workspace adapts to modern mobile browsers.'],['How much does it cost?','Pricing is To be confirmed.'],['What happens to my brief?','Review the available save and export controls in your workspace.'],['Can I use AI tools with BriefReady?','Review and export a handoff from the workspace.'],['Can I dictate instead of typing?','Use the microphone in a supported browser and review the result.'],['Can my studio use BriefReady?','The workspace supports project brief review and handoff.']];
+const faq=[
+ ['How does BriefReady use source quotes?','Extracted requirements stay linked to verbatim wording from the request so you can review the evidence before confirming scope.'],
+ ['Does BriefReady approve scope automatically?','No. AI suggestions are drafts. Review the source, resolve open questions and confirm changes yourself.'],
+ ['Can I use BriefReady on mobile?','The workspace is designed to adapt to modern mobile browsers. Some browser features, including voice input, depend on browser support.'],
+ ['What does BriefReady cost?','Public pricing and subscription terms have not been announced yet.'],
+ ['Where are my briefs saved?','Guest work is stored in this browser. Cross-device storage depends on the account and cloud services configured for the workspace.'],
+ ['Does BriefReady send client messages or calendar events?','It can prepare message drafts and calendar files for review. You choose whether and where to send or add them.'],
+ ['What can I export?','The Studio includes Prompt, Questionnaire, AI README and Code / ZIP handoff views. Review the output before sharing it.']
+];
 $('#faq').innerHTML=faq.map(([q,a],i)=>'<details '+(i===0?'open':'')+'><summary>'+q+'</summary><p>'+a+'</p></details>').join('');
 window.mountBriefPixels(document.getElementById('pixels'));
 $('#cookie').hidden=localStorage.getItem('briefready.cookie-ok')==='1';

@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect width="32" height="32" rx="8" fill="#315bd6"/>
-  <path d="M10 8.5h8l4.5 4.5V23a1.5 1.5 0 0 1-1.5 1.5H10A1.5 1.5 0 0 1 8.5 23V10A1.5 1.5 0 0 1 10 8.5Z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
-  <path d="M12.5 18.2l2.1 2.1 4.9-5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="16" fill="#18362a"/>
+  <rect x="3" y="3" width="58" height="58" rx="13" fill="none" stroke="#c8ee3f" stroke-opacity="0.35" stroke-width="1.5"/>
+  <circle cx="50" cy="14" r="4.5" fill="#c8ee3f"/>
+  <g transform="translate(18 11) scale(0.32)" fill="#f5f5f3">
+    <path fill-rule="evenodd" d="M0 0h42c23 0 42 19 42 42 0 9-3 18-8 25 5 7 8 16 8 25 0 22-19 40-42 40H0V70h24v-8H0V0Zm14 14v34h10V24h18c12 0 20 9 20 19 0 4-1 7-3 11l7 4c3-5 4-10 4-16 0-15-13-28-28-28H14Zm24 24v10h5c8 0 8-10 0-10h-5ZM14 83v35h28c16 0 28-12 28-27 0-16-14-29-32-29v7c14 0 24 10 24 22 0 10-9 17-20 17H24V83H14Zm24 0v11h5c8 0 8-11 0-11h-5Z"/>
+  </g>
 </svg>

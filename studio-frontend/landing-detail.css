@@ -1,0 +1,54 @@
+/* Keep animated artwork inside its stage without creating nested scrollbars. */
+#roadCards.road-wheel{display:block;overflow:hidden;overflow:clip;scroll-snap-type:none;isolation:isolate}
+#roadCards.road-static{display:block;overflow:hidden;padding:12px;height:340px}
+#roadCards.road-static .road-card{position:absolute;left:50%;top:12px;width:min(340px,85%);height:calc(100% - 24px);transform:translateX(-50%);display:none}
+#roadCards.road-static .road-card.is-current{display:flex}
+.road-controls{display:flex;justify-content:center;align-items:center;gap:12px;margin:10px auto 0;font-size:13px}
+.road-controls button{width:40px;height:40px;border:1px solid #555;border-radius:50%;background:transparent}
+.road-controls button:hover{background:#111;color:#fff}
+.road-detail-card>div{position:relative;min-height:43%;overflow:hidden}
+.road-detail-card>div h3{position:relative;z-index:1;font-size:clamp(20px,2vw,30px)}
+.road-detail-card>div em{position:relative;z-index:1}
+.road-art{position:absolute;top:8%;right:6%;width:46%;height:65%;fill:none;stroke:#171717;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:roadFloat 3s ease-in-out infinite alternate}
+.road-detail-card p{font-size:15px;line-height:1.4;color:#454540}
+@keyframes roadFloat{to{transform:translateY(-3px) rotate(-4deg)}}
+.tax .cost-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(110px,1fr));gap:0;position:relative;background-image:linear-gradient(#c8c8c5 1px,transparent 1px),linear-gradient(90deg,#c8c8c5 1px,transparent 1px);background-size:12.5% 33.333%;padding:1px}
+.tax .cost-grid .cost{grid-column:auto;grid-row:auto;min-width:0;min-height:0;margin:2px;border-radius:12px;background:#fafaf8;padding:clamp(9px,1.2vw,18px);display:flex;flex-direction:column;gap:5px;justify-content:start;transition:transform .25s,box-shadow .25s}
+.tax .cost-grid .cost:hover{transform:translateY(-3px);box-shadow:0 8px 18px #0002;z-index:1}
+.cost .cost-dot{width:24px;height:24px;border-radius:7px;background:var(--tone);margin-bottom:5px}
+.cost b{font-size:clamp(14px,1.3vw,20px);line-height:1.1}.cost small{font-size:clamp(11px,.95vw,14px);color:#555}.cost strong{margin-top:auto;font-size:clamp(17px,1.8vw,28px);letter-spacing:-.05em}
+.tax .cost-grid .cost-stat{align-self:end;padding:8px;line-height:1.1;min-width:0}.cost-stat strong{display:block;font-size:clamp(24px,3vw,48px);letter-spacing:-.06em}.cost-stat small{font-size:clamp(12px,1.4vw,22px);font-weight:600}.cost-caption{font-size:13px;color:#555;margin-top:12px;text-align:center}
+@media(min-width:801px){.tax .cost-grid .cost{grid-column:var(--col);grid-row:var(--row)}.cost-sum{grid-column:6/8;grid-row:2}.cost-logins-new{grid-column:8;grid-row:2}}
+.stage-card{min-width:0;display:flex;flex-direction:column;gap:8px;min-height:245px;padding:clamp(14px,1.5vw,24px);overflow:hidden}
+.stage-card h4{font-size:clamp(18px,1.6vw,26px);line-height:1.1}.stage-card p{font-size:clamp(13px,1.1vw,16px);line-height:1.4}
+.stage-card{position:relative;padding-bottom:84px;min-height:230px}
+.stage-card:nth-child(4n+2){background:#c8ee3f!important}
+.stage-card:nth-child(4n+3){background:#ffa068!important}
+.stage-card:nth-child(4n+4){background:#d4dcd4!important}
+.stage-card svg.stage-glyph{position:absolute;bottom:12px;right:12px;width:66px;height:66px;padding:9px;background:#ffffff70;border:1px solid #1113;border-radius:15px;overflow:visible;fill:none;stroke:#141414;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;animation:none!important;transform:none!important}
+.stage-glyph .glyph-accent{fill:#ffffff70;stroke:#141414}.stage-glyph .glyph-detail{transform-box:fill-box;transform-origin:center;animation:glyphMove 3s ease-in-out infinite alternate;animation-delay:calc(var(--glyph-index)*-.17s)!important}
+@keyframes glyphMove{to{transform:translateY(-3px) rotate(8deg)}}
+.stage-card:hover .glyph-detail,.stage-card:focus-within .glyph-detail{animation-duration:.8s!important}
+.stage-card .stage-toggle{position:absolute;bottom:18px;left:clamp(14px,1.5vw,24px);margin:0;min-height:34px}
+@media(max-width:800px){.tax .cost-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;background-size:33.333% 130px}.tax .cost-grid .cost{min-height:125px}.cost-stat{min-height:75px}}
+@media(max-width:480px){.tax .cost-grid{grid-template-columns:repeat(2,minmax(0,1fr));background-size:50% 130px}.stage-card{min-height:220px}.stage-card svg.stage-glyph{width:56px;height:56px}}
+@media(prefers-reduced-motion:reduce){.stage-glyph .glyph-detail,.road-art{animation:none!important}.tax .cost-grid .cost{transition:none}}
+.stage-card svg.stage-glyph{width:86px;height:86px;padding:12px}
+.stage-glyph .loop-mark{stroke-width:5;fill:none;transform-box:fill-box;transform-origin:center;animation:loopMarkDrift 4s ease-in-out infinite alternate;animation-delay:calc(var(--glyph-index)*-.19s)}
+@keyframes loopMarkDrift{to{transform:rotate(-5deg) scale(.96)}}
+.stage-glyph .loop-dot{fill:#141414;stroke:none;transform-box:fill-box;transform-origin:center;animation:loopDot 2.8s ease-in-out infinite alternate;animation-delay:calc(var(--glyph-index)*-.16s)}
+@keyframes loopDot{to{transform:scale(.55)}}
+.stage-card:hover .loop-mark,.stage-card:focus-within .loop-mark{stroke-width:6}
+.stage-card:hover .loop-mark,.stage-card:focus-within .loop-mark{animation-duration:.9s}
+.stage-glyph .loop-mark{transition:stroke-width .25s}
+.quote-wheel .quote-panel{height:calc(100% - 24px)}
+.quote-panel-sign em{font-size:clamp(20px,2vw,28px)}
+.quote-portrait svg{display:block;width:100%;aspect-ratio:1;overflow:hidden}
+.quote-panel h3{font-size:clamp(18px,1.7vw,24px)}
+.quote-panel p{line-height:1.4}
+.quote-source{margin-top:7px}
+.quote-portrait img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.quote-wheel{height:clamp(275px,24vw,350px)}
+.quote-panel-top{grid-template-columns:30% 1fr}
+@media(max-width:480px){.stage-card svg.stage-glyph{width:56px;height:56px;padding:7px}}
+@media(prefers-reduced-motion:reduce){.stage-glyph .loop-dot,.stage-glyph .loop-mark{animation:none}}

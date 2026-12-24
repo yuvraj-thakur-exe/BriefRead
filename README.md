@@ -7,7 +7,7 @@ Evidence-linked, zero-assumption project scoping & specification platform built 
 - **Repository:** [`https://github.com/yuvraj-thakur-exe/BriefRead`](https://github.com/yuvraj-thakur-exe/BriefRead)
 - **Live Frontend (Firebase Spark):** [`https://briefready-unitycodes.web.app`](https://briefready-unitycodes.web.app) (project `briefready-6356c`, default site `briefready-6356c.web.app`)
 - **Live Server API (Vercel):** [`https://briefread-api.vercel.app`](https://briefread-api.vercel.app)
-- **Docs:** [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Three Improvements](docs/04-quality/THREE_IMPROVEMENTS.md) · [Planned vs Built](docs/04-quality/PLANNED_VS_BUILT.md) · [Eval Report](docs/04-quality/EVAL_REPORT.md) · [Disclosures & Contributions](docs/04-quality/DISCLOSURE_AND_CONTRIBUTIONS.md) · [Accessibility & Responsible Design](docs/04-quality/ACCESSIBILITY_AND_RESPONSIBLE_DESIGN.md) · [User Testing Log](docs/04-quality/USER_TESTING_LOG.md)
+- **Docs:** [Product Audit](docs/PRODUCT_AUDIT.md) · [Design System](docs/DESIGN_SYSTEM.md) · [UX Flows](docs/UX_FLOWS.md) · [Implementation Report](docs/IMPLEMENTATION_REPORT.md) · [QA Checklist](docs/QA_CHECKLIST.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Hackathon Rubric & Problem](docs/04-quality/DEMO_AND_HACKATHON.md)
 
 ## Key Capabilities
 
@@ -46,7 +46,7 @@ npm run dev
 Open `http://127.0.0.1:3000`. Project memory, decisions, architecture notes, and handoff docs live inside `memory/obsidian-vault/` (read `00-dashboard/PROJECT_MEMORY.md`, `CURRENT_STATE.md`, `SESSION_HANDOFF.md`, and `01-decisions/DECISION_LOG.md` before coding).
 
 ```bash
-npm run check           # security:scan + lint + typecheck + test (21 suites, 122 tests)
+npm run check           # security:scan + lint + typecheck + test (26 suites, 146 tests)
 npm run eval:corpus     # Deterministic 12-case guardrail evaluation harness
 npm run test:e2e        # Zero-dependency headless Chrome E2E & security-header smoke check
 npm run build           # Next.js production server build

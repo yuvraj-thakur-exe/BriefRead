@@ -93,7 +93,7 @@ export function polishCompletedSentence(raw: string, ensureTrailingPeriod = true
   text = text.trim();
 
   // 7. Add a trailing period when a completed sentence lacks terminal punctuation.
-  if (ensureTrailingPeriod && text.length > 0 && !/[.!?:\n;]$/.test(text)) {
+  if (ensureTrailingPeriod && text.length > 0 && !/[.!?:\n;।॥。？！؟]$/.test(text)) {
     text = `${text}.`;
   }
 

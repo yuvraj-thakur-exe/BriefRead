@@ -39,7 +39,9 @@ export function resolveIdempotencyKey(request: Request): string | undefined {
 
 /**
  * Resolves an authenticated user ONLY when an `Authorization` header is present.
- * Allows guest routes to stay transient while rejecting malformed/expired bearer tokens strictly.
+ * Allows stateless guest AI routes to keep working even when persistence/Auth backend
+ * env vars are not yet provisioned (returns null on PERSISTENCE_UNAVAILABLE), while
+ * still rejecting invalid/revoked tokens strictly on configured deployments.
  */
 export async function tryResolveAuthenticatedUser(
   request: Request
@@ -47,7 +49,14 @@ export async function tryResolveAuthenticatedUser(
   if (!request.headers.get('authorization')?.trim()) {
     return null;
   }
-  return requireAuthenticatedUser(request);
+  try {
+    return await requireAuthenticatedUser(request);
+  } catch (err) {
+    if (err instanceof BriefReadyError && err.code === 'PERSISTENCE_UNAVAILABLE') {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export function applyStandardSecurityAndTraceHeaders<T extends Response>(

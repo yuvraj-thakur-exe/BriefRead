@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeCacheKey, normalizeText } from '@/lib/domain/normalize';
+import { computeCacheKey, countSemanticWords, normalizeText } from '@/lib/domain/normalize';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 import { verifyExtractionOutput, verifySourceQuote } from '@/lib/domain/quote-verifier';
 import { ModelExtractionOutputSchema } from '@/lib/schemas/brief';
@@ -214,5 +214,31 @@ describe('verifyExtractionOutput', () => {
     expect(codes).toContain('EMPTY_QUOTE');
     expect(codes).toContain('OVERBROAD_CLAIM');
     expect(codes).toContain('INVALID_DOD_REF');
+  });
+});
+
+describe('multi-language and non-plan text processing', () => {
+  it('verifies Hindi/Devanagari verbatim quotes and NFC/NFD accented Latin quotes', () => {
+    const hindiReq = 'हमें अपने डेंटल क्लिनिक के लिए वेबसाइट चाहिए। बजट ₹50,000 है और 2 हफ्ते में तैयार करनी है।';
+    const hindiMatch = verifySourceQuote(hindiReq, 'डेंटल क्लिनिक के लिए वेबसाइट');
+    expect(hindiMatch.matched).toBe(true);
+    expect(hindiReq.slice(hindiMatch.span!.start, hindiMatch.span!.end)).toBe('डेंटल क्लिनिक के लिए वेबसाइट');
+
+    const nfdSpanish = 'Necesitamos un disen\u0303o moderno para nuestra tienda.';
+    const nfcMatch = verifySourceQuote(nfdSpanish, 'diseño moderno');
+    expect(nfcMatch.matched).toBe(true);
+  });
+
+  it('detects multilingual cues and tokenizes non-spaced CJK scripts accurately', () => {
+    const hindiPre = runLocalPrecheck('हमें दुकान के लिए मॉडर्न वेबसाइट जल्दी चाहिए, बजट ₹५०,००० है और 2 हफ्ते में देनी है।');
+    expect(hindiPre.project_type_hint).toBe('website');
+    expect(hindiPre.has_clear_budget).toBe(true);
+    expect(hindiPre.has_hard_deadline).toBe(true);
+    expect(hindiPre.has_deliverables).toBe(true);
+    expect(hindiPre.matched_terms).toContain('जल्दी');
+
+    const jaText = '歯科クリニックの予約サイトを作りたいです。予算は未定です。';
+    expect(countSemanticWords(jaText)).toBeGreaterThanOrEqual(8);
+    expect(runLocalPrecheck(jaText).word_count).toBeGreaterThanOrEqual(8);
   });
 });

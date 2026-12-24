@@ -1,0 +1,24 @@
+/* Unified surfaces and entry presentation */
+.google-entry-button{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:13px;margin-top:22px;border:1px solid #dedee8;border-radius:12px;background:#fff;color:#242536;font-size:15px;font-weight:650;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.google-entry-button:hover{transform:translateY(-2px);box-shadow:0 8px 24px #0003}
+.google-letter{font-size:21px;font-weight:800;background:conic-gradient(#4285f4 0 90deg,#34a853 90deg 160deg,#fbbc05 160deg 220deg,#ea4335 220deg 290deg,#4285f4 290deg);background-clip:text;color:transparent}
+.entry-card #googleStatus[hidden]{display:none}
+.entry-card .entry-text-action{width:100%;border:1px solid #645a86;background:#36304c;padding:12px;margin-top:10px;color:#e0d7ff}
+.entry-card .entry-switch{margin-top:15px}
+.app{--bg:#101522;--sidebar:#171e2d;--surface:#202a3b;--raised:#29354a;--inset:#151d2c;--line:#35445b;--line-soft:#28364a;--text:#f0f4fc;--muted:#b2c1d5;--dim:#91a4bc;--lime:#a9a7ff;--lime-ink:#18172e;background:radial-gradient(ellipse at 75% 0%,#28334c 0%,transparent 43%),#101522}
+.app .sidebar{background:linear-gradient(165deg,#1d283a,#151c2b);border-color:#344157}
+.app .topbar{background:#182233d9;border-color:#344157}
+.app .studio-prompt,.app .studio-gallery,.app .card,.app .panel,.app .metric{background:linear-gradient(135deg,#253147dc,#1b2535e8);border-color:#3a4961;box-shadow:inset 0 1px 0 #ffffff0b,0 8px 25px #070c1426}
+.app .studio-center h1{font-size:clamp(30px,3.7vw,54px);letter-spacing:-.06em}
+.app .studio-emblem{filter:drop-shadow(0 8px 22px #867aff45)}
+.app .studio-prompt:focus-within{border-color:#a99bff;box-shadow:0 0 0 3px #a99bff24}
+.app .nav-item,.app .secondary,.app .suggestion{transition:background .18s,border-color .18s,transform .18s}
+.app .nav-item.active{background:#3b3c69;border-color:#6865a1;color:#e4dcff}
+.app .primary,.landing-primary{transition:transform .2s,box-shadow .2s,background .2s}
+.app .primary:hover,.landing-primary:hover{transform:translateY(-2px);box-shadow:0 8px 22px #9c8cff40}
+.workspace-welcome{display:grid;gap:3px;max-width:700px;margin:16px auto;padding:14px 18px;text-align:left;border:1px solid #425371;border-radius:14px;background:linear-gradient(110deg,#34416a88,#1c3c4688)}
+.workspace-welcome span{font-size:10px;letter-spacing:.14em;color:#b4a7ff;font-weight:700}
+.workspace-welcome strong{font-size:20px}.workspace-welcome small{color:#b2c1d5}
+.landing-page .landing-hero{min-height:clamp(480px,68vh,760px)}
+.landing-page .landing-visual{box-shadow:0 30px 80px #05091466,inset 0 1px 0 #ffffff25}
+@media(prefers-reduced-motion:reduce){.google-entry-button,.app .primary,.landing-primary{transition:none!important}}

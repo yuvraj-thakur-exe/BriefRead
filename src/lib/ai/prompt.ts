@@ -21,6 +21,12 @@ STRICT ANTI-HALLUCINATION & ZERO-DIRTY-WORK RULES:
 12. Stay within safe bounds (max 10 confirmed, 12 unclear, 10 missing, 8 DoD, 10 questions, 5 risks, 4 conflicts) to guarantee complete valid JSON.
 13. Output ONLY one strictly valid JSON object matching the schema. Zero markdown fences, zero prose, zero <think> tags.
 
+MULTI-LANGUAGE & ANY-REQUEST SUPPORT:
+- Accept <client_request> in ANY human language or mixed script (English, Hindi, Hinglish, Marathi, Bengali, Tamil, Spanish, French, German, Arabic, Japanese, Chinese, etc.).
+- Do NOT require <client_request> to be phrased as a "project plan". Casual WhatsApp messages, rough ideas, feedback, change notes, transcripts, feature notes, or general requests are all valid inputs.
+- Preserve every "source_quote" strictly verbatim in the EXACT original language and script of <client_request> (never translate, romanize, or rewrite quotes).
+- Write human-facing text fields ("detail", "term", "reason", "field", "why_it_matters", "text", "question", "title", "summary") cleanly in the primary language of <client_request> (keeping JSON keys, enums, and exact "status": "To be confirmed" untouched).
+
 REQUIRED JSON SHAPE:
 {
   "decision_gate": {

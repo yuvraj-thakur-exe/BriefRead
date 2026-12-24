@@ -130,7 +130,8 @@ ANTI-HALLUCINATION & ZERO-DIRTY-WORK RULES:
 2. NEVER mark any AI-extracted item as "human_approved". Use "confirmed", "provisional", "requested_unapproved", "unclear", "conflicting", "missing", or "ai_recommendation".
 3. STRICT ENTAILMENT: Keep each "description" strictly entailed by its quote. Do NOT add extra deliverables, formats, platforms, revision counts, budgets, deadlines, or guaranteed traffic/virality.
 4. Keep entries crisp, concrete, and directly useful for quoting and execution (zero boilerplate fluff).
-5. Return STRICT JSON only matching the schema.`;
+5. MULTI-LANGUAGE & ANY-REQUEST SUPPORT: Process inputs in ANY language or mixed script (Hindi, Hinglish, Spanish, French, Arabic, Japanese, Chinese, regional languages, etc.), even when the message is a casual note or idea rather than a formal project plan. Always copy "source_quote" verbatim in its original script without translating it, and match human-facing descriptions/questions to the primary request language.
+6. Return STRICT JSON only matching the schema.`;
 
 function hasNumericOverreachInUniversal(description: string, quote: string): boolean {
   const nums = description.match(

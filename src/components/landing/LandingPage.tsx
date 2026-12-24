@@ -1,337 +1,94 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  FileCode2,
-  GitBranch,
-  HelpCircle,
-  LayoutGrid,
-  Lock,
-  Mic,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
-import { GoogleBrandIcon } from '@/components/GoogleBrandIcon';
+import { ArrowRight, Menu } from 'lucide-react';
+import { useState } from 'react';
+import styles from './LandingPage.module.css';
 
-const FEATURES = [
-  {
-    icon: ShieldCheck,
-    title: 'Verbatim Quote Verifier',
-    description:
-      'Every confirmed requirement must match an exact substring in the client request. Unstated details stay labeled To be confirmed.',
-  },
-  {
-    icon: GitBranch,
-    title: 'Decision Gate & Conflicts',
-    description:
-      'Surface contradictions, missing payment or delivery choices, and vague terms. Human decisions override AI suggestions and version history.',
-  },
-  {
-    icon: FileCode2,
-    title: '17-File IDE Blueprint Pack',
-    description:
-      'Export README.md, MEMORY.md, AGENTS.md, DECISIONS.md, TASKS.md, TESTING.md, .env.example, and 11 architecture docs as one clean .zip.',
-  },
-  {
-    icon: LayoutGrid,
-    title: 'Universal Freelancer V2',
-    description:
-      'Multi-workstream detection across 10+ dynamic categories — YouTube thumbnails, video editing, graphic design, branding, AI, and web apps.',
-  },
-  {
-    icon: Mic,
-    title: 'Voice Dictation & Attachments',
-    description:
-      'Dictate briefs hands-free with automatic post-sentence grammar correction, or drop PDF, DOCX, TXT, image, and audio files in memory.',
-  },
-  {
-    icon: AlertTriangle,
-    title: 'Baseline Lock & Change-Order',
-    description:
-      'Freeze approved scope snapshots and catch later client scope creep with zero invented pricing, fees, or delivery dates.',
-  },
+const features = [
+  { title: 'Evidence', heading: 'Trace every requirement to its source.', text: 'Review the original wording alongside each requirement. Approve, reject or edit the interpretation before using it in your scope.', steps: ['Client request', 'Verbatim quote', 'Human review'] },
+  { title: 'Decisions', heading: 'Keep open decisions visible.', text: 'Prepare focused questions for missing details. Unstated budgets, dates and revision limits remain To be confirmed.', steps: ['Missing detail', 'Client question', 'Your decision'] },
+  { title: 'Studio', heading: 'Review the brief in one place.', text: 'Work through the preview, discuss a line and edit the handoff in the Studio workspace.', steps: ['Preview', 'Discuss', 'Edit'] },
+  { title: 'Chat', heading: 'Discuss a line with your assistant.', text: 'Ask questions about the active brief and review suggested edits before applying them.', steps: ['Select a line', 'Ask a question', 'Review reply'] },
+  { title: 'Library', heading: 'Return to your saved briefs.', text: 'Find saved briefs in your library and open, rename, duplicate or export them.', steps: ['Save a brief', 'Find in library', 'Open again'] },
+  { title: 'Handoff', heading: 'Prepare a handoff you can review.', text: 'Review the prompt, questionnaire, AI README and code package before exporting.', steps: ['Reviewed scope', 'Handoff files', 'Export'] },
 ];
 
-const WORKFLOW_STEPS = [
-  { step: '01', title: 'Paste or Speak', detail: 'Drop raw client messages, PDFs, screenshots, or voice notes.' },
-  { step: '02', title: 'Extract & Verify', detail: 'AI extracts scope while deterministic checks verify exact quotes.' },
-  { step: '03', title: 'Decision Gate', detail: 'Resolve conflicts, missing choices, and subjective phrasing.' },
-  { step: '04', title: 'Approve Scope', detail: 'Edit requirements, add custom items, and lock the baseline.' },
-  { step: '05', title: 'Export Blueprint', detail: 'Download 30-section prompts, 17-file IDE packs, or PDFs.' },
-];
+function BrandMark() {
+  return <svg viewBox="0 0 40 30" aria-hidden="true"><path d="M20 15c-3.4-5.2-6-8-10-8a8 8 0 0 0 0 16c4 0 6.6-2.8 10-8s6-8 10-8a8 8 0 0 1 0 16c-4 0-6.6-2.8-10-8" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" /></svg>;
+}
+
+function Artwork() {
+  const colors = ['#bfe83d', '#a7bea8', '#a9ddf0', '#fa895f', '#f3bb71', '#e9e9e7'];
+  const rows = [[2,0,5,3,5,0,1,0,3,4,5,1],[1,0,4,3,2,3,2,1,1,0,5,2],[1,0,1,1,3,1,0,2,4,0,5,0]];
+  return <svg className={styles.art} viewBox="0 0 1200 300" aria-hidden="true">
+    {rows.flatMap((row, y) => row.map((color, x) => {
+      const n = y * 12 + x;
+      const shape = n % 9 === 1 ? 'M50 0a50 50 0 1 0 0 100A50 50 0 0 0 50 0z' :
+        n % 13 === 6 ? 'm50 0 50 50-50 50L0 50z' :
+        n % 11 === 4 ? 'M0 0h100v38a62 62 0 0 1-62 62H0z' :
+        color === 3 ? 'M0 100 100 0v100z' : 'M0 0h100v100H0z';
+      return <g key={n} transform={`translate(${x * 100} ${y * 100})`} fill={colors[color]}><path d={shape} /></g>;
+    }))}
+  </svg>;
+}
 
 export function LandingPage() {
-  return (
-    <div className="min-h-screen" style={{ background: '#121212', color: '#fcfcfc' }}>
-      {/* Top Header */}
-      <header
-        className="sticky top-0 z-30 border-b backdrop-blur"
-        style={{ borderColor: '#242424', background: 'rgba(18, 18, 18, 0.9)' }}
-      >
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/welcome" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight" style={{ color: '#ffffff' }}>
-            <span
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border"
-              style={{ borderColor: '#333333', background: '#1f1f1f' }}
-            >
-              <ShieldCheck className="h-4 w-4" style={{ color: '#8ab4f8' }} aria-hidden="true" />
-            </span>
-            BriefReady
-          </Link>
-
-          <nav className="hidden items-center gap-6 text-xs font-medium md:flex" style={{ color: '#9ca3af' }} aria-label="Primary navigation">
-            <a href="#features" className="transition-colors hover:text-white">Features</a>
-            <a href="#workflow" className="transition-colors hover:text-white">Workflow</a>
-            <a href="#security" className="transition-colors hover:text-white">Security</a>
-            <Link href="/freelancer" className="transition-colors hover:text-white">Freelancer Studio</Link>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/signin"
-              className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
-              style={{ borderColor: '#333333', background: '#1a1a1a', color: '#e5e7eb' }}
-            >
-              <GoogleBrandIcon className="h-3.5 w-3.5" />
-              Sign In
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
-              style={{ background: 'var(--color-primary-solid)' }}
-            >
-              Open App
-            </Link>
-          </div>
+  const [active, setActive] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tour, setTour] = useState<'overview' | 'workflow'>('overview');
+  const feature = features[active] ?? features[0]!;
+  return <div className={styles.page}>
+    <header className={styles.header}>
+      <Link href="/welcome" className={styles.brand}><BrandMark /> BriefReady</Link>
+      <nav className={menuOpen ? styles.navOpen : styles.nav} aria-label="Product navigation">
+        {[['#why','Why BriefReady'],['#features','Features'],['#workflow','Workflow'],['#pricing','Pricing'],['#faq','FAQ']].map(([href, label]) =>
+          <a key={href} href={href} onClick={() => setMenuOpen(false)}>{label}</a>)}
+      </nav>
+      <div className={styles.actions}>
+        <Link href="/signin" className={styles.outline}>Sign in</Link>
+        <Link href="/#new" className={styles.dark}>Open studio <ArrowRight size={16} /></Link>
+        <button className={styles.menu} type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Menu size={20} /></button>
+      </div>
+    </header>
+    <main>
+      <section className={styles.hero}>
+        <div className={styles.heroHead}><h1>One workspace for<br />your project briefs.</h1><p>Turn client conversations into evidence-linked scope, clear decisions and a handoff you can review.</p></div>
+        <div className={styles.artFrame}><div className={styles.artLabels}><span>Evidence</span><span>Decisions</span></div><Artwork /><div className={styles.artLabels}><span>Handoff</span><span>Review</span></div></div>
+      </section>
+      <section id="why" className={styles.section}><small>01 / Why BriefReady</small><div className={styles.split}><h2>Less time piecing together a scope.</h2><p>Keep the original request, requirements and open questions together while you review the brief.</p></div></section>
+      <section id="features" className={styles.section}><small>02 / Features</small><h2>Everything around the brief.</h2>
+        <div className={styles.tabs} role="group" aria-label="Explore features">{features.map((f, i) => <button key={f.title} type="button" aria-pressed={active === i} onClick={() => setActive(i)}>{f.title}</button>)}</div>
+        <div className={styles.feature}><div><small>0{active + 1} / 06</small><h3>{feature.heading}</h3><p>{feature.text}</p><Link href="/#new" className={styles.dark}>Open studio <ArrowRight size={16} /></Link></div>
+          <div className={styles.diagram}>{feature.steps.map((step, i) => <div key={step}><small>0{i + 1}</small><strong>{step}</strong></div>)}</div>
         </div>
-      </header>
-
-      <main>
-        {/* Hero */}
-        <section className="mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
-            <div className="space-y-6 lg:col-span-7">
-              <div
-                className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium"
-                style={{ borderColor: '#2a2a2a', background: '#1a1a1a', color: '#8ab4f8' }}
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Zero-Assumption Project Scoping Platform
-              </div>
-
-              <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl" style={{ color: '#ffffff' }}>
-                Stop quoting ambiguous client requests.
-              </h1>
-
-              <p className="max-w-xl text-sm leading-relaxed sm:text-base" style={{ color: '#9ca3af' }}>
-                Turn messy emails, PDFs, voice notes, and WhatsApp briefs into verbatim-quoted requirements, Decision Gate approvals, change-order deltas, and 17-file IDE starter packs before writing a single line of code.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
-                  style={{ background: 'var(--color-primary-solid)' }}
-                >
-                  Start Scoping Free
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-                <Link
-                  href="/signin"
-                  className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition-colors hover:brightness-95"
-                  style={{ background: '#f1f3f5', color: '#141416' }}
-                >
-                  <GoogleBrandIcon className="h-4 w-4" />
-                  Continue with Google
-                </Link>
-                <Link
-                  href="/freelancer"
-                  className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-medium transition-colors hover:bg-white/5"
-                  style={{ borderColor: '#333333', color: '#e5e7eb' }}
-                >
-                  Freelancer Studio V2
-                </Link>
-              </div>
-            </div>
-
-            {/* Live Evidence Card Preview */}
-            <div className="lg:col-span-5">
-              <div
-                className="space-y-3 rounded-2xl border p-5 shadow-2xl"
-                style={{ borderColor: '#2c2c2c', background: '#1a1a1a' }}
-              >
-                <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#262626' }}>
-                  <span className="font-mono text-[11px]" style={{ color: '#9ca3af' }}>
-                    Evidence Preview · Zero Assumptions
-                  </span>
-                  <span className="rounded-full px-2 py-0.5 font-mono text-[10px]" style={{ background: '#242424', color: '#34d399' }}>
-                    Verified
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-confirmed-border)', background: 'var(--color-confirmed-soft)' }}>
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-confirmed)' }} aria-hidden="true" />
-                  <div>
-                    <p className="font-semibold" style={{ color: '#ffffff' }}>5-page marketing website</p>
-                    <p className="mt-1 font-mono text-[11px]" style={{ color: '#d1d5db' }}>
-                      &ldquo;Home, Services, Doctors, Insurance, and Contact&rdquo;
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-unclear-border)', background: 'var(--color-unclear-soft)' }}>
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-unclear)' }} aria-hidden="true" />
-                  <div>
-                    <p className="font-semibold" style={{ color: '#ffffff' }}>Unclear term: &ldquo;modern &amp; premium&rdquo;</p>
-                    <p className="mt-0.5 text-[11px]" style={{ color: '#d1d5db' }}>
-                      Flagged for concrete visual direction in Decision Gate.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-2.5 rounded-xl border p-3 text-xs" style={{ borderColor: '#3a3a3a', background: '#222222' }}>
-                  <HelpCircle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: '#9ca3af' }} aria-hidden="true" />
-                  <div>
-                    <p className="font-semibold" style={{ color: '#ffffff' }}>Budget &amp; Hosting Ownership</p>
-                    <p className="mt-0.5 font-mono text-[11px]" style={{ color: '#9ca3af' }}>
-                      [OPEN DECISION — ASK BEFORE CODING]
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Feature Grid */}
-        <section id="features" className="border-t py-16" style={{ borderColor: '#222222' }}>
-          <div className="mx-auto max-w-6xl space-y-10 px-4 sm:px-6">
-            <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: '#8ab4f8' }}>
-                Built for Real Delivery Teams
-              </p>
-              <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: '#ffffff' }}>
-                Everything needed to move from messy brief to build-ready spec
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <article
-                    key={f.title}
-                    className="space-y-3 rounded-2xl border p-5 transition-colors hover:border-[#3a3a3a]"
-                    style={{ borderColor: '#262626', background: '#181818' }}
-                  >
-                    <span
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border"
-                      style={{ borderColor: '#303030', background: '#222222' }}
-                    >
-                      <Icon className="h-4 w-4" style={{ color: '#8ab4f8' }} aria-hidden="true" />
-                    </span>
-                    <h3 className="text-sm font-semibold" style={{ color: '#ffffff' }}>
-                      {f.title}
-                    </h3>
-                    <p className="text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
-                      {f.description}
-                    </p>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Workflow */}
-        <section id="workflow" className="border-t py-16" style={{ borderColor: '#222222', background: '#151515' }}>
-          <div className="mx-auto max-w-6xl space-y-10 px-4 sm:px-6">
-            <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: '#8ab4f8' }}>
-                End-to-End Lifecycle
-              </p>
-              <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: '#ffffff' }}>
-                Five explicit gates from intake to code
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {WORKFLOW_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="rounded-2xl border p-4"
-                  style={{ borderColor: '#282828', background: '#1a1a1a' }}
-                >
-                  <span className="font-mono text-xs font-semibold" style={{ color: '#8ab4f8' }}>
-                    {item.step}
-                  </span>
-                  <h3 className="mt-2 text-sm font-semibold" style={{ color: '#ffffff' }}>
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
-                    {item.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Security & Privacy */}
-        <section id="security" className="border-t py-16" style={{ borderColor: '#222222' }}>
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div
-              className="grid grid-cols-1 gap-6 rounded-2xl border p-7 md:grid-cols-12 md:items-center"
-              style={{ borderColor: '#2c2c2c', background: '#181818' }}
-            >
-              <div className="space-y-2 md:col-span-8">
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: '#34d399' }}>
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  Privacy-First Architecture
-                </div>
-                <h2 className="text-xl font-semibold" style={{ color: '#ffffff' }}>
-                  Transient by default. Server-only API keys. Human-reviewed output.
-                </h2>
-                <p className="text-xs leading-relaxed" style={{ color: '#9ca3af' }}>
-                  Drafts stay strictly in memory until you choose to save them. BriefReady never exposes LLM credentials to the browser, never logs raw client messages, and never sends outbound emails or quotes automatically.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-3 md:col-span-4 md:justify-end">
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-semibold text-white hover:brightness-110"
-                  style={{ background: 'var(--color-primary-solid)' }}
-                >
-                  Launch Workspace
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t py-8" style={{ borderColor: '#222222' }}>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs sm:px-6" style={{ color: '#9ca3af' }}>
-          <p>BriefReady · Team We Code Coders (Unity Code)</p>
-          <div className="flex flex-wrap items-center gap-4">
-            <Link href="/" className="hover:text-white">Workspace</Link>
-            <Link href="/freelancer" className="hover:text-white">Freelancer Studio</Link>
-            <Link href="/signin" className="hover:text-white">Sign In</Link>
-            <a
-              href="https://github.com/yuvraj-thakur-exe/BriefRead"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-white"
-            >
-              GitHub
-            </a>
-          </div>
-        </div>
-      </footer>
-    </div>
-  );
+      </section>
+      <section id="workflow" className={styles.section}><small>03 / Workflow</small><h2>From request to review.</h2>
+        <div className={styles.steps}>{[['Capture','Paste the request or attach source material.'],['Review','Check the source quotes and edit each interpretation.'],['Decide','Resolve open questions with the client.'],['Export','Prepare the reviewed brief and handoff.']].map(([title, text], i) => <article key={title}><small>0{i + 1}</small><h3>{title}</h3><p>{text}</p></article>)}</div>
+      </section>
+      <section id="tour" className={styles.section}><small>04 / Product tour</small><h2>See the workflow in action.</h2>
+        <div className={styles.tabs}>{(['overview','workflow'] as const).map(t => <button key={t} type="button" aria-pressed={tour === t} onClick={() => setTour(t)}>{t === 'overview' ? 'Overview tour' : 'Workflow tour'}</button>)}</div>
+        <video key={tour} className={styles.video} controls playsInline preload="metadata" poster={`/media/briefread-${tour}.png`} aria-label="BriefReady product tour">
+          <source src={`/media/briefread-${tour}.mp4`} type="video/mp4" /><track kind="captions" src={`/media/briefread-${tour}.vtt`} srcLang="en" label="English" />
+        </video>
+      </section>
+      <section id="examples" className={styles.section}><small>05 / Examples</small><h2>Explore a project brief.</h2>
+        <div className={styles.steps}>{['E-commerce website','Promotional video','Student hostel app','SaaS brand identity'].map((name, i) => <article key={name}><small>0{i + 1}</small><h3>{name}</h3></article>)}</div>
+        <Link href="/#samples" className={styles.dark}>Browse samples <ArrowRight size={16} /></Link>
+      </section>
+      <section id="pricing" className={styles.section}><small>06 / Pricing</small><h2>Plan details.</h2><p>Pricing and subscription terms are To be confirmed.</p><Link href="/signin" className={styles.outline}>Sign in</Link></section>
+      <section id="guide" className={styles.section}><small>07 / Product guide</small><h2>Explore the workspace.</h2>
+        <div className={styles.steps}>{[['Capture','/#new'],['Review','/#new'],['Studio','/#studio'],['Library','/#saved']].map(([name,href]) => <article key={name}><h3>{name}</h3><Link href={href!}>Explore</Link></article>)}</div>
+      </section>
+      <section id="faq" className={styles.section}><small>08 / FAQ</small><h2>Good questions.</h2>
+        <details><summary>What happens when a detail is missing?</summary><p>Unstated details remain To be confirmed until you resolve them.</p></details>
+        <details><summary>Can I review the source of a requirement?</summary><p>Yes. Confirmed requirements retain their source quotes and can be reviewed and edited.</p></details>
+        <details><summary>Can I export my brief?</summary><p>Use the Studio handoff tools to review and export available artifacts.</p></details>
+        <details><summary>How does voice input work?</summary><p>Use the microphone in a supported browser, review the transcription, then send it yourself.</p></details>
+        <details><summary>Can I start without signing in?</summary><p>Yes. You can begin a brief as a guest.</p></details>
+      </section>
+    <section className={styles.cta}><small>BriefReady Studio</small><h2>Ready to scope your next project?</h2><Link href="/#new" className={styles.dark}>Open studio <ArrowRight size={16} /></Link></section>
+    </main>
+    <footer className={styles.footer}><strong>BriefReady</strong><div><Link href="/policies">Policies</Link><a href="#why">Why BriefReady</a><a href="#features">Features</a><a href="#faq">FAQ</a></div></footer>
+  </div>;
 }

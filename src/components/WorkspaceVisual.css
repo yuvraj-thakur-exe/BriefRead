@@ -1,0 +1,37 @@
+/* Workspace presentation shared by the React entry point and Studio. */
+[data-theme="obsidian"] .br-workspace {
+  --color-canvas: #121412;
+  --color-sidebar: #191c19;
+  --color-sidebar-border: #343b34;
+  --color-surface: #1c201c;
+  --color-surface-elevated: #252a25;
+  --color-surface-subtle: #161916;
+  --color-composer-bg: #202520;
+  --color-composer-btn: #2a302a;
+  --color-border: #343b34;
+  --color-border-strong: #485148;
+  --color-primary: #c4f041;
+  --color-primary-strong: #d4fa6c;
+  --color-primary-solid: #c4f041;
+  --color-primary-ink: #161a0d;
+  --color-primary-soft: rgba(196,240,65,.13);
+}
+.br-workspace :is(h1,h2,h3) {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  letter-spacing: -.045em;
+}
+.br-workspace h1 { font-weight: 600; }
+.br-workspace aside button { border-radius: 999px; }
+.br-workspace aside { border-right-width: 1px; }
+.br-workspace :is(button,a,input,textarea,select):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.br-workspace textarea, .br-workspace select {
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .br-workspace *, .br-workspace *::before, .br-workspace *::after {
+    scroll-behavior: auto !important;
+  }
+}

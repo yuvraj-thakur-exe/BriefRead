@@ -1,0 +1,62 @@
+.ws-workflow-bar {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px 18px;
+  padding:12px;
+  margin:0 0 20px;
+  background:var(--br-surface);
+  border:1px solid var(--br-border);
+  border-radius:14px;
+}
+.ws-workflow-bar button,.ws-next-action button {
+  font:inherit;
+  font-size:13px;
+  border:1px solid var(--br-border-strong);
+  border-radius:999px;
+  background:transparent;
+  color:var(--br-text);
+  padding:8px 12px;
+  cursor:pointer;
+}
+.ws-workflow-title {display:flex;align-items:center;gap:7px;max-width:100%}
+.ws-workflow-title span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-workflow-links {display:flex;gap:6px;flex-wrap:wrap}
+.ws-workflow-links button[aria-current=page],.ws-next-action button {
+  background:var(--br-accent);
+  color:var(--br-accent-ink);
+  border-color:transparent;
+}
+.ws-workflow-bar button:hover {border-color:var(--br-accent)}
+.ws-next-action {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  padding:20px;
+  margin:14px 0 22px;
+  border:1px solid var(--br-border-strong);
+  border-radius:18px;
+  background:var(--br-accent-soft);
+}
+.ws-next-action small {color:var(--br-accent);font-weight:600}
+.ws-next-action h2 {font-size:22px;margin:5px 0}
+.ws-next-action p {color:var(--br-muted);margin:0}
+.ws-next-action button {flex-shrink:0;display:flex;align-items:center;gap:6px}
+.ws-workflow-bar button:focus-visible,.ws-next-action button:focus-visible {
+  outline:2px solid var(--br-accent);
+  outline-offset:3px;
+}
+@media(max-width:600px) {
+  .ws-next-action {align-items:flex-start;flex-direction:column}
+  .ws-workflow-links {width:100%}
+}
+.app .studio-brand .brand-home img {width:23px;height:36px;object-fit:contain}
+html:is([data-theme="obsidian"],[data-theme="midnight"]) .app .studio-brand .brand-home img {
+  filter:invert(1);
+}
+.studio-sidebar-foot .utility-row a {
+  display:inline-flex;align-items:center;justify-content:center;
+  width:34px;height:34px;color:var(--br-muted);border-radius:8px;
+}
+.studio-sidebar-foot .utility-row a:hover {background:var(--br-sidebar-hover);color:var(--br-text)}

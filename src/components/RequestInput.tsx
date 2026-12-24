@@ -46,7 +46,7 @@ function renderAttachmentIcon(file: File) {
   const classified = classifyFile(file.name, file.type);
   switch (classified?.category) {
     case 'image':
-      return <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[#315bd6]" aria-hidden="true" />;
+      return <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[#087F5B]" aria-hidden="true" />;
     case 'audio':
       return <Mic className="h-3.5 w-3.5 shrink-0 text-[#8a5106]" aria-hidden="true" />;
     case 'pdf':
@@ -143,7 +143,7 @@ export function RequestInput({
               disabled={disabled}
               onClick={() => onSelectSample(sample)}
               title={sample.description}
-              className="rounded-md border px-2 py-1 text-xs font-medium transition-colors hover:border-[#315bd6] hover:text-[#315bd6] disabled:opacity-50"
+              className="rounded-md border px-2 py-1 text-xs font-medium transition-colors hover:border-[#087F5B] hover:text-[#087F5B] disabled:opacity-50"
               style={{
                 borderColor: 'var(--color-border)',
                 background: 'var(--color-surface-subtle)',
@@ -205,7 +205,7 @@ export function RequestInput({
               type="button"
               disabled={disabled || attachments.length >= MAX_ATTACHMENTS}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border bg-white px-2.5 py-1.5 text-xs font-medium text-[#172033] transition-colors hover:border-[#315bd6] hover:text-[#315bd6] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border bg-white px-2.5 py-1.5 text-xs font-medium text-[#172033] transition-colors hover:border-[#087F5B] hover:text-[#087F5B] disabled:opacity-50"
               style={{ borderColor: 'var(--color-border-strong)' }}
             >
               <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />

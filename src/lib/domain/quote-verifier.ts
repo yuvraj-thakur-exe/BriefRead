@@ -6,7 +6,7 @@ import {
   type UnclearItem,
   type ValidationWarning,
 } from '@/lib/schemas/brief';
-import { normalizeWithOffsetMap } from './normalize';
+import { normalizeText, normalizeUnicodeDigits, normalizeWithOffsetMap } from './normalize';
 
 export interface QuoteCheckResult {
   matched: boolean;
@@ -50,21 +50,38 @@ export function verifySourceQuote(originalRequest: string, sourceQuote: string):
   }
 
   const normIdx = hay.normalized.indexOf(needle);
-  if (normIdx === -1) {
-    return { matched: false, reason: 'QUOTE_NOT_FOUND' };
+  if (normIdx !== -1) {
+    const origStart = hay.origStartIndices[normIdx] ?? 0;
+    const origEnd = hay.origEndIndices[normIdx + needle.length - 1] ?? originalRequest.length;
+
+    return {
+      matched: true,
+      span: {
+        start: origStart,
+        end: origEnd,
+        match_type: 'normalized',
+      },
+    };
   }
 
-  const origStart = hay.origStartIndices[normIdx] ?? 0;
-  const origEnd = hay.origEndIndices[normIdx + needle.length - 1] ?? originalRequest.length;
+  // NFC-normalized fallback for accented Latin, Devanagari combining signs, or Hangul Jamo composition mismatches
+  const nfcRequest = normalizeText(originalRequest.normalize('NFC'));
+  const nfcQuote = normalizeText(trimmedQuote.normalize('NFC'));
+  if (nfcQuote && nfcRequest.includes(nfcQuote)) {
+    const idx = originalRequest.normalize('NFC').toLowerCase().indexOf(trimmedQuote.normalize('NFC').toLowerCase());
+    const start = idx >= 0 ? Math.min(idx, Math.max(0, originalRequest.length - 1)) : 0;
+    const end = idx >= 0 ? Math.min(originalRequest.length, start + trimmedQuote.length) : originalRequest.length;
+    return {
+      matched: true,
+      span: {
+        start,
+        end,
+        match_type: 'normalized',
+      },
+    };
+  }
 
-  return {
-    matched: true,
-    span: {
-      start: origStart,
-      end: origEnd,
-      match_type: 'normalized',
-    },
-  };
+  return { matched: false, reason: 'QUOTE_NOT_FOUND' };
 }
 
 /**
@@ -72,12 +89,15 @@ export function verifySourceQuote(originalRequest: string, sourceQuote: string):
  * a confirmed claim asserts numbers/budgets/dates not present in the cited quote.
  */
 function hasUnsupportedNumericOrCommitmentOverreach(detail: string, quote: string): boolean {
-  const detailNumbers = detail.match(/(?:[$₹€£]\s*\d[\d,]*|\b\d+\s*(?:pages?|screens?|revisions?|days?|weeks?|months?|hours?|fps|seconds?|minutes?|k|usd|inr|eur|gbp)\b)/gi);
+  const canonicalDetail = normalizeUnicodeDigits(detail);
+  const detailNumbers = canonicalDetail.match(
+    /(?:[$₹€£¥]\s*\d[\d,]*|[\p{N}]+\s*(?:pages?|screens?|revisions?|days?|weeks?|months?|hours?|fps|seconds?|minutes?|k|usd|inr|eur|gbp|दिन|सप्ताह|हफ्ते|महीने|पृष्ठ|días|semanas|meses|páginas|jours|semaines|mois|日|週間|ヶ月|ページ))/giu
+  );
   if (!detailNumbers) {
     return false;
   }
 
-  const normalizedQuote = normalizeWithOffsetMap(quote).normalized;
+  const normalizedQuote = normalizeUnicodeDigits(normalizeWithOffsetMap(quote).normalized);
   for (const token of detailNumbers) {
     const normalizedToken = normalizeWithOffsetMap(token).normalized;
     const digitsOnly = normalizedToken.match(/\d[\d,]*/)?.[0];

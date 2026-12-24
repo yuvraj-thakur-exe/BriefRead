@@ -37,7 +37,7 @@ const SUBJECTIVE_TERM_RULES: Array<{ pattern: RegExp; term: string; reason: stri
 ];
 
 function extractSentenceQuote(text: string, matchIndex: number): string {
-  const sentences = text.split(/(?<=[.!?\n])\s+/);
+  const sentences = text.split(/(?<=[.!?।॥。？！؟\n])\s+|(?<=[。？！])/u);
   let cursor = 0;
   for (const s of sentences) {
     const end = cursor + s.length;

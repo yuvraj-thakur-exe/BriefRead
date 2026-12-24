@@ -571,6 +571,47 @@ export async function ensureMongoIndexesAndValidators(db: Db): Promise<void> {
     { key: { id: 1 }, name: 'api_key_rotation_events_id_uniq', unique: true },
     { key: { ts: -1 }, name: 'api_key_rotation_events_ts_idx' },
   ]);
+
+  await db.collection('shared_snapshots').createIndexes([
+    { key: { token_hash: 1 }, name: 'shared_snapshots_token_hash_uniq', unique: true },
+    { key: { brief_id: 1, created_at: -1 }, name: 'shared_snapshots_brief_created_idx' },
+    { key: { expires_at: 1 }, name: 'shared_snapshots_expires_ttl', expireAfterSeconds: 0 },
+  ]);
+
+  await db.collection('user_reports').createIndexes([
+    { key: { reference_id: 1 }, name: 'user_reports_reference_id_uniq', unique: true },
+    { key: { category: 1, created_at: -1 }, name: 'user_reports_category_created_idx' },
+  ]);
+
+  await db.collection('ops_clients').createIndexes([
+    { key: { id: 1 }, name: 'ops_clients_id_uniq', unique: true },
+    { key: { workspace_id: 1, created_at: -1 }, name: 'ops_clients_workspace_idx' },
+  ]);
+
+  await db.collection('ops_projects').createIndexes([
+    { key: { id: 1 }, name: 'ops_projects_id_uniq', unique: true },
+    { key: { workspace_id: 1, stage: 1, created_at: -1 }, name: 'ops_projects_workspace_stage_idx' },
+  ]);
+
+  await db.collection('ops_tasks').createIndexes([
+    { key: { id: 1 }, name: 'ops_tasks_id_uniq', unique: true },
+    { key: { workspace_id: 1, status: 1, priority: 1 }, name: 'ops_tasks_workspace_status_idx' },
+  ]);
+
+  await db.collection('ops_time_entries').createIndexes([
+    { key: { id: 1 }, name: 'ops_time_entries_id_uniq', unique: true },
+    { key: { workspace_id: 1, started_at: -1 }, name: 'ops_time_entries_workspace_started_idx' },
+  ]);
+
+  await db.collection('ops_documents').createIndexes([
+    { key: { id: 1 }, name: 'ops_documents_id_uniq', unique: true },
+    { key: { workspace_id: 1, doc_type: 1, created_at: -1 }, name: 'ops_documents_workspace_type_idx' },
+  ]);
+
+  await db.collection('ops_recordings').createIndexes([
+    { key: { id: 1 }, name: 'ops_recordings_id_uniq', unique: true },
+    { key: { workspace_id: 1, created_at: -1 }, name: 'ops_recordings_workspace_idx' },
+  ]);
 }
 
 async function main(): Promise<void> {

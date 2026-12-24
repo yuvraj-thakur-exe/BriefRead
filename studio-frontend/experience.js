@@ -504,12 +504,14 @@ function paintStudioMessages(){
     if(Array.isArray(m.checklist)&&m.checklist.length){
       const doneCount=m.checklist.filter(s=>s.status==='done').length;
       const allDone=doneCount===m.checklist.length;
-      checklistHtml=`<details class="chat-checklist" ${allDone?'':'open'} aria-label="Task checklist">
-        <summary class="chat-checklist-head"><span>${allDone?'Completed checklist':'Working checklist'}</span><small>${doneCount}/${m.checklist.length}</small></summary>
-        <div class="chat-checklist-steps">
+      checklistHtml=`<details class="chat-checklist" ${allDone?'':'open'} aria-label="Brief review progress">
+        <summary class="chat-checklist-head"><span>${allDone?'Completed checklist':'Working checklist'}</span><small aria-live="polite">${doneCount}/${m.checklist.length}</small></summary>
+        <div class="chat-checklist-steps" role="list">
         ${m.checklist.map((step,si)=>{
-          const mark=step.status==='done'?STUDIO_SVGS.check:step.status==='running'?'<span class="chat-spinner" aria-hidden="true"></span>':`<span>${si+1}</span>`;
-          return `<div class="chat-step ${esc(step.status||'pending')}"><span class="chat-step-mark">${mark}</span><div class="chat-step-copy"><strong>${esc(step.label)}</strong>${step.detail?`<small>${esc(step.detail)}</small>`:''}</div></div>`;
+          const status=step.status||'pending';
+          const mark=status==='done'?STUDIO_SVGS.check:status==='running'?'<span class="chat-spinner" aria-hidden="true"></span>':`<span>${si+1}</span>`;
+          const statusLabel=status==='done'?'Complete':status==='running'?'In progress':'Waiting';
+          return `<div class="chat-step ${esc(status)}" role="listitem"><span class="chat-step-mark" role="img" aria-label="${statusLabel}" title="${statusLabel}">${mark}</span><div class="chat-step-copy"><strong>${esc(step.label)}</strong>${step.detail?`<small>${esc(step.detail)}</small>`:''}</div></div>`;
         }).join('')}
         </div>
       </details>`;

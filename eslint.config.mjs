@@ -10,6 +10,7 @@ const eslintConfig = [
       'dist/**',
       'node_modules/**',
       'coverage/**',
+      'public/**',
       'studio-frontend/vendor/**',
       'next-env.d.ts',
     ],

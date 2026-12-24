@@ -47,6 +47,14 @@ const nextConfig: NextConfig = {
   ...(isStaticExport ? { output: 'export' as const, images: { unoptimized: true } } : {}),
   ...(!isStaticExport
     ? {
+        rewrites: async () => ({
+          beforeFiles: [
+            { source: '/', destination: '/studio-landing.html' },
+            { source: '/index.html', destination: '/studio-landing.html' },
+            { source: '/welcome', destination: '/studio-landing.html' },
+            { source: '/workspace', destination: '/workspace.html' },
+          ],
+        }),
         headers: async () => [
           {
             source: '/(.*)',

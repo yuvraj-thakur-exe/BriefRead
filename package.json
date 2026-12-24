@@ -5,7 +5,7 @@
   "description": "Evidence-linked, zero-assumption project brief workspace by Team We Code Coders (Unity Code).",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/sync-studio-public.mjs && next build",
     "build:firebase": "node scripts/build-firebase-static.mjs",
     "start": "next start",
     "lint": "eslint .",

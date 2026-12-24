@@ -8,11 +8,18 @@ const ALLOWED_LOCAL_ORIGINS = new Set([
 const FIREBASE_HOSTING_ORIGIN_RE =
   /^https:\/\/(?:briefready-unitycodes|briefready-6356c)(?:--[a-z0-9-]+)?\.(?:web\.app|firebaseapp\.com)$/i;
 
+const VERCEL_HOSTING_ORIGIN_RE =
+  /^https:\/\/briefread(?:-[a-z0-9-]+)?\.vercel\.app$/i;
+
 export function resolveAllowedOrigin(request: Request): string | null {
   const origin = request.headers.get('origin');
   if (!origin) return null;
 
-  if (ALLOWED_LOCAL_ORIGINS.has(origin) || FIREBASE_HOSTING_ORIGIN_RE.test(origin)) {
+  if (
+    ALLOWED_LOCAL_ORIGINS.has(origin) ||
+    FIREBASE_HOSTING_ORIGIN_RE.test(origin) ||
+    VERCEL_HOSTING_ORIGIN_RE.test(origin)
+  ) {
     return origin;
   }
 

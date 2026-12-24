@@ -107,9 +107,9 @@ try {
     }
   }
 
-  const publicDir = path.join(rootDir, 'public');
-  if (fs.existsSync(publicDir)) {
-    fs.cpSync(publicDir, path.join(tmpDir, 'public'), { recursive: true });
+  const publicMediaDir = path.join(rootDir, 'public', 'media');
+  if (fs.existsSync(publicMediaDir)) {
+    fs.cpSync(publicMediaDir, path.join(tmpDir, 'public', 'media'), { recursive: true });
   }
 
   fs.cpSync(path.join(rootDir, 'src'), path.join(tmpDir, 'src'), {

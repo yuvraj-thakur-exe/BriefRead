@@ -18,3 +18,5 @@ tsconfig.tsbuildinfo
 .firebase/
 .firebase-export-tmp/
 firebase-debug*.log
+public/*
+!public/media/

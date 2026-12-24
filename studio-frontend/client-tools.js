@@ -500,7 +500,7 @@ document.addEventListener('change', (event) => {
   }
 });
 
-document.addEventListener('submit', (event) => {
+document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (form.id === 'pluginConfigForm') {
     event.preventDefault();

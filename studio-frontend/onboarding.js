@@ -174,7 +174,9 @@ function enterWorkspace(isNewSignIn = false) {
   }
   const prefs = localSetup();
   setupDraft = null;
-  if(sessionStorage.getItem('briefready.new-workspace')==='1'){sessionStorage.removeItem('briefready.new-workspace');location.href='/app/';return;}
+  if (sessionStorage.getItem('briefready.new-workspace') === '1') {
+    sessionStorage.removeItem('briefready.new-workspace');
+  }
   go(prefs.destination || 'dashboard');
 }
 

@@ -59,3 +59,10 @@ Do not invent deadlines, budgets, prices, pages, integrations, assets, revisions
 - Keep the CMS owner-only and show whether key storage is durable or runtime memory. Never display or copy raw key material back to the browser after storage.
 - Keep the Studio comment queue local until delivery has a real authenticated transport and acknowledgement. Do not claim Anti-gravity received comments through the local UI.
 - Current review and remaining items: root anti-gravity.py.md and docs/PROJECT_REVIEW.md. Older test counts in this memory are historical.
+
+## Current verification and unified `main` release state — 2026-12-24
+
+- Atelier is the default workspace theme (`workspace-redesign.css` + `#f0efeb` paper, deep forest, brass accents), while valid Obsidian/Midnight theme preferences remain selectable.
+- Unified logo across web/Next (`src/app/icon.svg`, `public/media/mark.svg`, `studio-frontend/favicon.svg`), synced Codex landing copy (`loop-landing.js`, `index.html`), and removed unreferenced legacy `/app/`, `reference-sections.js`, and `example-brief.json`.
+- Operations views (`#tasks`, `#workspace-clients`, `#workspace-documents`, `#saved`) wire cleanly to `/api/ops/*` when signed in and stay explicitly badged local-only for guests.
+- Verified & deployed live (`https://briefread-api.vercel.app` & `https://briefready-unitycodes.web.app`): `npm run check` (`154/154` Vitest, `0` TS/ESLint errors), `build:firebase` (`9/9` routes), and live E2E (`31/31` routes + `10/10` workflows, `0` overflow, `failures: []`). Durable cloud DB/Redis env provisioning (`MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*`) remains the only cloud blocker.

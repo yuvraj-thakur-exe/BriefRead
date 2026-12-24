@@ -191,4 +191,9 @@ node --check passed for the changed workspace JavaScript and npm run build:fireb
 - Fixed live Chrome audit findings: sidebar Search input borders, fast `#loader` reveal, inline SVG team portraits without lazy stall.
 - Added [`docs/REVIEWER_GUIDE.md`](../../../docs/REVIEWER_GUIDE.md) and [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](../../../docs/07-audit/PUBLIC_RELEASE_AUDIT.md), and appended detailed merge + deployment steps to `anti-gravity.py.md`.
 - Verified: `npm run check` (`27/27` suites, `154/154` tests, `0` ESLint/TS errors), `npm run build:firebase` (`9/9` routes; requires `.env.local` Firebase keys on production build), and `74/74` headless Chrome desktop+mobile checks (`0` errors/overflow/broken images).
-- Next milestone: merge `feat/antigravity-sync`, provision Vercel cloud DB/Redis/migrations (`001–009` + Mongo indexes), rotate & load `/cms` keys, deploy Vercel + Firebase with `.env.local` populated, and run live signed-in + physical mic QA.
+
+## Latest handoff — Merged to `main` & Deployed Live (`2026-12-24`)
+
+- Completed final reconciliation between Codex (`docs/align-official-rubric-100pt`) and Antigravity (`feat/antigravity-sync`), removed legacy `/app/` + `reference-sections.js` + `example-brief.json`, updated unified BriefReady logo SVGs, wired `/api/ops/*` into Clients/Documents/Tasks/Projects, and merged into `main`.
+- Live deployments active & E2E verified (`31/31` routes, `10/10` workflows, `failures: []`): `https://briefread-api.vercel.app` and `https://briefready-unitycodes.web.app`.
+- Next milestone: sign in to `mongodb-atlas` and `supabase` plugins (or set `MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*` on Vercel), apply SQL `001–009` + `npx tsx scripts/mongo/indexes.ts`, rotate & load `/cms` keys, and verify signed-in cloud persistence + physical microphone QA.

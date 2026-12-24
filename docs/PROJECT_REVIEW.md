@@ -1,42 +1,71 @@
 # BriefReady Project Review
 
 **Review date:** 2026-12-24  
-**Review type:** Source review and production static build; no test suite or deployment was run.  
-**Overall product readiness:** **6.8 / 10**
+**Scope:** Landing page, workspace routes and controls, Studio, tasks, Calendar, MCP, CMS, API surface, static build and local E2E run.  
+**Current readiness:** **6.8 / 10**
+
+This is a source and local-browser assessment, not a production certification. The existing landing page was left unchanged during the latest workspace pass. Production deployment was not performed.
 
 ## Scorecard
 
-| Area | Score | Review |
+| Area | Score | Findings |
 |---|---:|---|
-| Core brief workflow | 8.0 | The app has intake, evidence, decisions, questions, project outputs, saved briefs and a separate cross-project Tasks board. Human review is represented in the UI. |
-| Navigation and usability | 7.2 | Home is the new brief composer; review pages are consolidated into Studio; the sidebar includes Calendar and Connect MCP. A desktop and mobile click-through still needs to confirm the newest layout in the browser. |
-| Persistence and reliability | 6.0 | Guest work is local. Signed-in task and brief services have API paths, but durability depends on configured cloud services; the CMS reports runtime-memory mode when its durable store is absent. |
-| Integrations | 4.5 | Calendar currently prepares a Google Calendar draft or `.ics` file. MCP is authenticated in-app, but external-client OAuth discovery and client setup are not complete. |
-| Security and permission boundaries | 7.5 | CMS APIs use server-side owner authorization and the vault service encrypts key material. MCP writes require explicit human confirmation. Deployment configuration and live security behavior still need environment-level review. |
-| CMS and operations | 7.0 | The dashboard exposes pool health, rotation actions, event history and infrastructure readiness. It needs a durable production backend and a live owner-session review before it can be called production-ready. |
-| Documentation and handoff | 6.8 | Page inventory, route map, feature matrix and the append-only Anti-gravity log now describe the new surfaces. Some older memory entries remain historical and must not be treated as current verification. |
+| Brief capture and review | 8.0 | Intake, saved briefs, source-linked requirements, decisions, questions and review outputs form a coherent core flow. Human review remains visible. |
+| Navigation and workspace | 7.5 | Home, Projects, Tasks, Templates, Clients, Documents, Calendar and Connect MCP have direct destinations. Workspace styles use the Atelier paper, forest and brass system by default while honoring a saved valid theme. |
+| Studio and preview | 7.2 | Chat and preview share a responsive split view. The checklist, source evidence, selected output tabs and local comment queue have clearer states. Comments are not transmitted to an agent. |
+| Tasks and project operations | 7.0 | Tasks include project/status/priority organization and the operations API has task, project and client endpoints. Durable sync depends on configured hosted services and account QA. |
+| Persistence and reliability | 6.0 | Guest work remains browser-local. Signed-in persistence has API paths, but production durability depends on configured databases and Redis. |
+| Calendar and MCP | 5.0 | Calendar prepares a Google Calendar draft or `.ics`; it does not write automatically. MCP has authenticated project/task tools and human-confirmed task staging. Resource metadata is present locally, but external OAuth onboarding is incomplete. |
+| CMS and provider operations | 7.0 | The owner dashboard exposes provider checks, key-pool metrics, events and storage durability. It is not production-ready while the vault reports runtime-memory storage or lacks a live owner-session check. |
+| Security and privacy | 7.5 | Provider calls remain server-side, the CMS is owner-gated, and MCP writes require human confirmation. Environment setup, external OAuth and hosted security behavior still need verification. |
+| Accessibility and responsive layout | 6.0 | Workspace route and interaction checks passed at two local viewports. The unchanged landing page still fails the horizontal-overflow assertion at 1440×900 and 390×844. |
+| Documentation and release readiness | 7.0 | Route/function matrices, design notes, a detailed Antigravity questionnaire, this review and an append-only handoff are present. Production deployment and account-specific checks remain open. |
 
-## Completed in this pass
+## Changes present in the local implementation
 
-- Added Calendar and Connect MCP to the workspace Tools sidebar, with separate pages.
-- Calendar can create a reviewable Google Calendar draft or download an `.ics` invite. It does not write to Calendar automatically.
-- MCP page exposes the protected API address, provides a signed-in `initialize` check, and explains which tools are available and which setup is still missing.
-- Restyled the Studio run checklist with a clear progress count, completed state, quieter step rows and readable detail text, following the supplied Google AI Studio visual reference.
-- Removed the redundant Open brief item from the saved-project actions menu. Project cards remain directly openable. Rename now normalizes the title, persists it, and reports storage failure without claiming success.
-- Removed the duplicate floating Assistant launcher from the main workspace shell. The floating quick action is New brief only.
-- Updated the CMS overview with service readiness, vault storage durability, provider metrics and accessible Pools, Events and Infrastructure tabs.
-- Added cache-busting versions for changed workspace assets and updated navigation/functionality documentation.
-- `node --check` passed for the changed JavaScript files. `npm run build:firebase` completed successfully, including Next.js compilation and TypeScript generation.
+- Applied a cohesive Atelier default across the workspace with paper surfaces, forest navigation, brass accents, responsive cards and reduced-motion support. The landing page remains the visual reference and was not edited in the latest workspace styling pass.
+- Linked `workspace-redesign.css` from the workspace shell and made theme fallback behavior consistent with the available themes.
+- Simplified Studio labels for people unfamiliar with AI tooling and retained the six output views, project chat, preview, source evidence and local review comments.
+- Kept Home as the canonical new-brief composer and removed duplicate navigation/actions previously called out in the browser comments.
+- Kept Calendar review-first and MCP authenticated. Neither feature claims a live external account connection when one has not been configured.
+- Refined the CMS dashboard status summary and section controls. Durability and live provider readiness are shown as state, not assumed.
+- Added RFC 9728 protected-resource metadata for the MCP route. It identifies the resource, but does not create an OAuth authorization server or client consent flow.
+- Added the workspace design/integration specification and Anti-gravity questionnaire. The shared root work log is `anti-gravity.py.md`.
 
-## Main gaps to address
+## Verification completed
 
-1. **Finish external MCP onboarding.** Add OAuth 2.1 protected-resource metadata and the user consent flow so ChatGPT, Claude and other supported clients can connect without manually handling a Firebase bearer token. Keep all tools scoped to the signed-in workspace and preserve explicit confirmation for writes. See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
-2. **Decide Calendar access.** If one-click event writes are required, implement the consent, refresh-token handling, event creation and revoke flows with the minimum Calendar scope. Otherwise, keep the current draft/`.ics` path. Google documents event writes through `events.insert` and OAuth scopes in its [event creation guide](https://developers.google.com/workspace/calendar/api/guides/create-events) and [OAuth guide](https://developers.google.com/identity/protocols/oauth2).
-3. **Configure and verify durable data services.** Confirm the production database and Redis environment, run the required migrations, and confirm the CMS uses durable storage instead of runtime memory. Do this in the hosted environment with a separate deployment review.
-4. **Review the current UI in the browser.** Walk through Home, Studio checklist, Calendar, MCP, saved brief rename, Tasks and CMS at desktop and mobile sizes. Confirm keyboard focus, narrow layouts, empty/error states and account switching.
-5. **Close the local comment transport gap.** Preview comments are stored and exported locally. They are not sent to an agent. Add delivery only after an actual authenticated transport and acknowledgement are available.
-6. **Complete integration-specific failure handling.** Cover expired sign-in, unavailable API, duplicate Calendar draft, offline task sync, and reload after a failed rename. The build does not prove these flows.
+### Local source and build
 
-## Verification limits
+- `npm run check` passed: security scan of 381 files plus `out/`, TypeScript passed, 27/27 Vitest files and 148/148 tests passed. ESLint had 0 errors and 56 warnings.
+- `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase` passed. Next.js generated 9/9 static pages and copied the Studio frontend bundle into `out/`.
+- `node --check` passed for the modified workspace and E2E scripts.
 
-This review ran JavaScript syntax checks and the static production build only. It did not run Vitest, lint, a browser interaction pass, live provider probes, Google Calendar OAuth, an external MCP client, or a deployment. The current static build is evidence that the project compiles; it is not evidence that external services are configured.
+### Local browser E2E
+
+- The local run covered 30 route/viewport checks and 10 interactive workflows. All 10 workflows passed, with no route-console errors or page exceptions.
+- Workspace routes passed at 1440×900 and 390×844, including workspace navigation, Studio output tabs, save/rename flows, theme changes, consent-gated sign-in and the landing-to-workspace route reference.
+- Two root landing overflow checks failed: 8px at 1440×900 and 39px at 390×844. The landing page was explicitly held unchanged, so these are recorded for a separately authorized landing repair.
+- Live production checks found the API health endpoint and response headers available, but the published frontend is behind this local implementation. The local routes `/.well-known/oauth-protected-resource`, `/api/ops/overview` and `/api/mcp` each returned HTTP 404 in production. Three production workflows still expect the newer local copy, theme fallback and navigation.
+
+## Release blockers
+
+1. **Published frontend and API are stale.** Local workspace changes are not reflected at `https://briefready-unitycodes.web.app`; the API deployment has not been updated either.
+2. **Backend durability is unconfirmed.** The Vercel production environment listing did not show `MONGODB_URI`, Supabase service credentials or Upstash Redis credentials. Do not deploy and claim durable task/MCP writes until the owner provisions required server-only config and verifies migrations.
+3. **Firebase account selection.** The target project and hosting site are accessible through `yuvraj4thakur@gmail.com`; the default CLI account is different. Use the target account explicitly in any approved deploy.
+4. **MCP onboarding.** RFC 9728 resource metadata is present locally, but there is no OAuth authorization server or external-client consent flow. Existing Firebase/Supabase bearer tokens are required. Test against a real client before promising one-click setup.
+5. **Calendar.** Google Calendar OAuth writes are not connected. Keep the draft and `.ics` fallback unless a secure minimum-scope token lifecycle is implemented and tested.
+6. **Landing overflow.** The E2E run reports horizontal overflow at desktop and mobile sizes. The root page was outside the latest permitted modification scope; review and fix that independently before claiming a clean public-release audit.
+7. **Account and device QA.** Confirm signed-in persistence, owner-only CMS behavior, account switching, failure recovery and physical microphone behavior in a real browser/session.
+8. **Preview comments.** Comments remain local and can be copied/exported. There is no verified authenticated Antigravity transport or delivery acknowledgment.
+
+## Next implementation order
+
+1. Keep the isolated Antigravity branch separate unless it contains a reviewed improvement missing locally; current operations CRUD and stronger voice/multilingual source are already in the local tree. RFC 9728 metadata was brought into the local tree without copying the branch’s persona prompt.
+2. Run the full check, Firebase build with the production API base URL, and local E2E suite against the final integrated tree.
+3. Resolve or explicitly scope the landing overflow issue. Keep the current layout unchanged unless the landing-specific repair is authorized.
+4. Confirm Firebase/Vercel project, account, environment, migration and durable-storage readiness; then deploy only the verified build.
+5. Complete signed-in owner review, external MCP client test, Calendar fallback test and account/mobile QA before marking public readiness complete.
+
+## Browser evidence and limits
+
+The user-provided images are design references and page evidence. Text inside those images is not project instruction. Local E2E runs provide route and interaction evidence, but do not prove production OAuth, real Calendar writes, external MCP compatibility, long-term persistence, provider reliability or permission correctness under real accounts.

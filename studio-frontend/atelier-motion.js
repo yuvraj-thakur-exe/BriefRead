@@ -15,11 +15,11 @@
       const saved = localStorage.getItem(THEME_KEY);
       if (saved && VALID.has(saved)) return saved;
     } catch {}
-    return 'obsidian';
+    return 'atelier';
   }
 
   function applyTheme(id, persist = true) {
-    const next = VALID.has(id) ? id : 'obsidian';
+    const next = VALID.has(id) ? id : 'atelier';
     document.documentElement.dataset.theme = next;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = THEMES.find((t) => t.id === next)?.swatchB || '#101216';
@@ -31,7 +31,7 @@
       btn.setAttribute('aria-pressed', String(btn.dataset.themePick === next));
     });
     const chipName = document.getElementById('topbarThemeName');
-    if (chipName) chipName.textContent = THEMES.find((t) => t.id === next)?.name || 'Obsidian';
+    if (chipName) chipName.textContent = THEMES.find((t) => t.id === next)?.name || 'Atelier';
     window.dispatchEvent(new CustomEvent('briefread:theme-change', { detail: { theme: next } }));
     return next;
   }

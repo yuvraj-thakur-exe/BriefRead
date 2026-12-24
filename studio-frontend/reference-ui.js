@@ -19,15 +19,15 @@ function renderStudioNav(){
   const accountSub=gUser?esc(gUser.email):'Guest session · Sign in';
   const startPage='dashboard';
   const lookup=Object.fromEntries([...groups.flatMap(([,items])=>items),...reviewNavItems,['workspace-clients','Clients','chat'],['workspace-documents','Documents','file']].map(item=>[item[0],item]));
-  const names={dashboard:'Home',saved:'Projects',samples:'Templates',plugins:'Client tools',exports:'Export center'};
+  const names={dashboard:'Home',saved:'Projects',samples:'Templates',plugins:'Client tools',exports:'Export center',calendar:'Calendar',mcp:'Connect MCP'};
   const item=id=>{const [,label,ic]=lookup[id],name=names[id]||label;return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
   const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
   const themeIcon='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
   $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefReady Studio home"><img src="mark.svg" alt=""><strong>BriefReady</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
   <button type="button" class="ws-sidebar-search" data-action="openCommand" aria-label="Search workspace">${icon('search',17)}<span>Search</span><kbd>⌘ K</kbd></button>
   <nav class="nav-scroll" aria-label="Workspace navigation">
-    <div class="nav-group"><div class="nav-label">Workspace</div>${['dashboard','saved','samples','workspace-clients','workspace-documents'].map(item).join('')}</div>
-    <div class="nav-group"><div class="nav-label">Tools</div>${['plugins','freelance'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">Workspace</div>${['dashboard','saved','tasks','samples','workspace-clients','workspace-documents'].map(item).join('')}</div>
+    <div class="nav-group"><div class="nav-label">Tools</div>${['plugins','freelance','calendar','mcp'].map(item).join('')}</div>
     <div class="nav-group"><div class="nav-label">Explore</div>
       <a class="nav-item" href="index.html" title="Product site">${icon('globe',17)}<span>Product site</span></a>
     </div>
@@ -38,13 +38,33 @@ function renderStudioNav(){
     <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
     <a href="policies.html" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</a>
     ${isOwner?`<button data-nav="cms" title="Owner Vault" aria-label="Owner Vault">${icon('shield',17)}</button>`:''}
-  </div><button class="studio-account account-button" data-xaction="login"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span></button></div>`;
+  </div><div class="studio-account-wrap"><button type="button" class="studio-account account-button" data-account-toggle aria-expanded="false" aria-controls="workspaceAccountMenu"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span><span class="account-menu-chevron" aria-hidden="true">⌄</span></button><div class="studio-account-menu" id="workspaceAccountMenu" role="menu" hidden>${gUser?'<button type="button" role="menuitem" data-setup-action="account">Profile &amp; preferences</button><button type="button" role="menuitem" data-setup-action="switch-account">Switch Google account</button><button type="button" role="menuitem" class="is-danger" data-setup-action="signout">Sign out</button>':'<button type="button" role="menuitem" data-setup-action="signin-page">Sign in with Google</button><button type="button" role="menuitem" data-setup-action="signup">Create account</button><button type="button" role="menuitem" data-nav="help">Help &amp; guide</button>'}</div></div></div>`;
   $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
 }
 const suggestions=[
   ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
   ['chat','Client plugins','plugins'],['file','Freelance toolkit','freelance'],['folder','My briefs','saved'],['grid','Dashboard','dashboard']
 ];
+document.addEventListener('click',event=>{
+  const toggle=event.target.closest?.('[data-account-toggle]');
+  const menu=document.getElementById('workspaceAccountMenu');
+  if(toggle&&menu){
+    const opening=menu.hidden;
+    menu.hidden=!opening;
+    toggle.setAttribute('aria-expanded',String(opening));
+    if(opening)menu.querySelector('[role="menuitem"]')?.focus();
+    return;
+  }
+  if(!event.target.closest?.('.studio-account-wrap')){
+    if(menu)menu.hidden=true;
+    document.querySelector('[data-account-toggle]')?.setAttribute('aria-expanded','false');
+  }
+});
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  const menu=document.getElementById('workspaceAccountMenu');
+  if(menu&&!menu.hidden){menu.hidden=true;document.querySelector('[data-account-toggle]')?.focus();document.querySelector('[data-account-toggle]')?.setAttribute('aria-expanded','false');}
+});
 function galleryArt(index, meta={}){
   const label=meta.cat||'Brief';
   const level=meta.level||'Template';
@@ -60,7 +80,7 @@ function galleryBody(){
     if(!state.saved.length)return '<div class="gallery-empty">No saved briefs yet. Save a project from its overview to see it here.</div>';
     return `<div class="studio-gallery-grid">${state.saved.slice(0,6).map((s,i)=>`<button type="button" class="gallery-card" data-open="${i}">${galleryArt(i,{cat:title(s.brief?.decision_gate?.project_type||'Project'),level:'Saved'})}<span class="gallery-card-copy"><strong>${esc(s.title)}</strong><small>Saved in this browser</small></span></button>`).join('')}</div>`;
   }
-  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Overview','overview','Step 01'],['Evidence review','evidence','Step 02'],['Decision Gate','decision','Step 03']].map(([name,page,step],i)=>`<button type="button" class="gallery-card" data-nav="${page}">${galleryArt(i,{cat:'Workflow',level:step})}<span class="gallery-card-copy"><strong>${name}</strong><small>Explore the active brief</small></span></button>`).join('')}</div>`;
+  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Review a brief','studio','Source evidence and open questions'],['Plan next actions','tasks','Organize work by status'],['Browse examples','samples','Start from a reusable template']].map(([name,page,step],i)=>`<button type="button" class="gallery-card" data-nav="${page}">${galleryArt(i,{cat:'Workspace',level:'Start here'})}<span class="gallery-card-copy"><strong>${name}</strong><small>${step}</small></span></button>`).join('')}</div>`;
   return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button type="button" class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i,{cat:s.cat||'Template',level:s.level||'Standard'})}<span class="gallery-card-copy"><strong>${esc(s.name)}</strong><small>${i===0?'Curated brief · Preview':esc(s.sub)}</small></span></button>`).join('')}</div>`;
 }
 function studioHome(){

@@ -174,3 +174,5 @@ body.light .app-mark{filter:none}
 .word-step{display:inline-block;transition:transform .22s,opacity .22s;transition-delay:calc(var(--step)*12ms)}
 .stage-card:hover .word-step,.stage-card:focus-within .word-step{transform:translateY(-2px)}
 @media(prefers-reduced-motion:reduce){.word-step{transition:none}}
+html,body,.section{overflow-x:clip;max-width:100%}
+@media(max-width:800px){.demo-shell aside{flex-wrap:wrap;max-width:100%}.stage-grid,.recent-grid{grid-template-columns:minmax(0,1fr)}}

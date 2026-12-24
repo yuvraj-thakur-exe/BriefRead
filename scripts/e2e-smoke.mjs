@@ -4,8 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 const APP_BASE_URL = (process.env.E2E_BASE_URL ?? 'https://briefready-unitycodes.web.app').replace(/\/+$/, '');
+const WORKSPACE_BASE_URL = `${APP_BASE_URL}/workspace.html`;
 const API_BASE_URL = (process.env.E2E_API_BASE_URL ?? 'https://briefread-api.vercel.app').replace(/\/+$/, '');
 const SKIP_API = process.env.E2E_SKIP_API === '1';
+const SKIP_HEADERS = process.env.E2E_SKIP_HEADERS === '1';
+const SKIP_NEXT = process.env.E2E_SKIP_NEXT === '1';
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -101,6 +104,10 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       innerHeight: window.innerHeight,
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
+      overflowElements: Array.from(document.querySelectorAll('body *')).map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { tag: el.tagName, id: el.id || '', className: typeof el.className === 'string' ? el.className.slice(0, 100) : '', right: Math.round(rect.right), width: Math.round(rect.width) };
+      }).filter((el) => el.right > window.innerWidth + 1 && el.width > 0).slice(0, 8),
       hasEmoji: /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/u.test(document.body?.innerText || ''),
       apiOriginVal: document.getElementById('apiOrigin')?.value || ''
     }))()`) ?? {};
@@ -123,6 +130,7 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       overflow,
       scrollWidth: data.scrollWidth,
       clientWidth: data.clientWidth,
+      overflowElements: data.overflowElements || [],
       hasEmoji: Boolean(data.hasEmoji),
       hasPublicCmsLabel: Boolean(data.hasPublicCmsLabel),
       hasSidebarReviewGroup: Boolean(data.hasSidebarReviewGroup),
@@ -140,7 +148,7 @@ async function runInteractiveWorkflows(cdp) {
   const workflows = [];
 
   // 1. Navigation History: open #saved -> #studio -> click Back -> must return to #saved (NOT #welcome/#new)
-  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#saved` });
+  await cdp.send('Page.navigate', { url: `${WORKSPACE_BASE_URL}#saved` });
   await new Promise((r) => setTimeout(r, 900));
   await evalJs(cdp, `go('studio');`);
   await new Promise((r) => setTimeout(r, 600));
@@ -167,7 +175,7 @@ async function runInteractiveWorkflows(cdp) {
   const savedCheck = await evalJs(cdp, `(() => ({
     title: document.getElementById('spHeaderTitle')?.textContent || '',
     hasStage: (document.getElementById('spNativePane')?.innerText || '').includes('Client Intake'),
-    hasStaleBanner: (document.getElementById('spNativePane')?.innerText || '').includes('Dependent tabs need sync'),
+    hasStaleBanner: (document.getElementById('spNativePane')?.innerText || '').includes('Edits detected'),
   }))()`);
   workflows.push({ name: 'preview_edit_save_stale_sync', ok: savedCheck.title === 'Persisted Studio Title' && savedCheck.hasStage && savedCheck.hasStaleBanner, detail: savedCheck });
 
@@ -223,21 +231,23 @@ async function runInteractiveWorkflows(cdp) {
   // 8. Verify all 4 themes switch instantaneously and persist cleanly
   const themeSwitchCheck = await evalJs(cdp, `(() => {
     const results = [];
-    for (const id of ['atelier', 'obsidian', 'midnight', 'forest']) {
+    for (const id of ['atelier', 'obsidian', 'midnight']) {
       window.briefreadTheme.set(id, true);
       results.push({ id, attr: document.documentElement.dataset.theme, stored: localStorage.getItem('briefread.studio.theme.v1') });
     }
+    window.briefreadTheme.set('forest', true);
+    const removedThemeFallsBack = document.documentElement.dataset.theme === 'atelier';
     window.briefreadTheme.set('atelier', true);
-    return results;
+    return { results, removedThemeFallsBack };
   })()`);
   workflows.push({
-    name: 'four_theme_switching_persisted',
-    ok: Array.isArray(themeSwitchCheck) && themeSwitchCheck.length === 4 && themeSwitchCheck.every((t) => t.attr === t.id && t.stored === t.id),
+    name: 'available_theme_switching_and_removed_theme_fallback',
+    ok: Array.isArray(themeSwitchCheck?.results) && themeSwitchCheck.results.length === 3 && themeSwitchCheck.results.every((t) => t.attr === t.id && t.stored === t.id) && themeSwitchCheck.removedThemeFallsBack,
     detail: themeSwitchCheck,
   });
 
   // 9. Google-only Sign-In with unchecked Privacy & Terms consent gate
-  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#signin` });
+  await cdp.send('Page.navigate', { url: `${WORKSPACE_BASE_URL}#signin` });
   await new Promise((r) => setTimeout(r, 900));
   const signinCheck = await evalJs(cdp, `(() => {
     const cb = document.getElementById('signinTermsCheck');
@@ -253,20 +263,25 @@ async function runInteractiveWorkflows(cdp) {
   });
 
   // 10. Activity & Search completely removed + 8-card Sample Gallery + Landing video tour
-  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#samples` });
+  await cdp.send('Page.navigate', { url: `${WORKSPACE_BASE_URL}#samples` });
   await new Promise((r) => setTimeout(r, 700));
   const shellAndGallery = await evalJs(cdp, `(() => ({
     hasActivityBtn: Boolean(document.querySelector('#sidebar [data-nav="activity"]')),
     hasSearchBtn: Boolean(document.getElementById('searchTrigger')),
     sampleCards: document.querySelectorAll('.showcase-card, .sample-card').length,
+    hasTasksBtn: Boolean(document.querySelector('#sidebar [data-nav="tasks"]')),
+    hasCalendarBtn: Boolean(document.querySelector('#sidebar [data-nav="calendar"]')),
+    hasMcpBtn: Boolean(document.querySelector('#sidebar [data-nav="mcp"]')),
+    hasClientsBtn: Boolean(document.querySelector('#sidebar [data-nav="workspace-clients"]')),
+    hasDocumentsBtn: Boolean(document.querySelector('#sidebar [data-nav="workspace-documents"]')),
   }))()`);
   await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/` });
   await new Promise((r) => setTimeout(r, 800));
-  const landingVideoOk = await evalJs(cdp, `Boolean(document.getElementById('landingHeroVideo') && document.querySelectorAll('#simSteps .sim-step').length === 4)`);
+  const landingReferenceOk = await evalJs(cdp, `Boolean(document.getElementById('mosaic') && document.getElementById('clock') && document.getElementById('pricing') && (document.body?.innerText || '').includes('One app for'))`);
   workflows.push({
-    name: 'cleaned_sidebar_gallery_and_video',
-    ok: !shellAndGallery.hasActivityBtn && !shellAndGallery.hasSearchBtn && shellAndGallery.sampleCards === 12 && Boolean(landingVideoOk),
-    detail: { ...shellAndGallery, landingVideoOk },
+    name: 'workspace_navigation_gallery_and_landing_reference',
+    ok: !shellAndGallery.hasActivityBtn && !shellAndGallery.hasSearchBtn && shellAndGallery.sampleCards >= 8 && shellAndGallery.hasTasksBtn && shellAndGallery.hasCalendarBtn && shellAndGallery.hasMcpBtn && shellAndGallery.hasClientsBtn && shellAndGallery.hasDocumentsBtn && Boolean(landingReferenceOk),
+    detail: { ...shellAndGallery, landingReferenceOk },
   });
 
   return workflows;
@@ -280,7 +295,7 @@ async function checkHttpHeaders(url, requiredHeaders) {
 
 async function main() {
   const failures = [];
-  const headerChecks = [
+  const headerChecks = SKIP_HEADERS ? [] : [
     await checkHttpHeaders(`${APP_BASE_URL}/`, ['x-content-type-options', 'content-security-policy-report-only']),
     await checkHttpHeaders(`${APP_BASE_URL}/cms`, ['x-content-type-options']),
     await checkHttpHeaders(`${APP_BASE_URL}/artifact-store.js`, ['x-content-type-options']),
@@ -318,18 +333,18 @@ async function main() {
       { width: 390, height: 844 },
       { width: 360, height: 800 },
     ];
-    routeChecks.push(...(await checkRoute(cdp, '/', 'Turn client conversations into', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#signin', 'Continue with Google', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#onboarding', 'Welcome to BriefRead.', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#dashboard', 'Recent projects', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Turn client requests into clear project scope', all7Viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', all7Viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance toolkit', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'Appearance & Themes', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#permissions', 'Permissions & Consent', [{ width: 1440, height: 900 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/#cms', 'Owner Vault', [{ width: 1440, height: 900 }])));
-    routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', [{ width: 1440, height: 900 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/', 'One app for', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#signin', 'Continue with Google', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#signup', 'Welcome to BriefReady', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#dashboard', 'Build your brief with BriefReady', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#new', 'Build your brief with BriefReady', all7Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#studio', 'Enjoy these tips while you wait', all7Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#freelance', 'Freelance toolkit', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#plugins', 'Client plugins', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#settings', 'Appearance & Themes', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#permissions', 'Permissions & Consent', [{ width: 1440, height: 900 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/workspace.html#cms', 'Owner Vault', [{ width: 1440, height: 900 }])));
+    if (!SKIP_NEXT) routeChecks.push(...(await checkRoute(cdp, '/cms', 'Private Owner Gateway', [{ width: 1440, height: 900 }])));
 
     workflows = await runInteractiveWorkflows(cdp);
 

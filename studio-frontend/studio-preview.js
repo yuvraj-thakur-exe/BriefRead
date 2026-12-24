@@ -162,6 +162,11 @@
 
   function renderSourceMessage(b) {
     const source = String(b?.original_request || '');
+    const confirmedItems = active(b?.confirmed_items);
+    const unclearItems = active(b?.unclear_items);
+    const missingCount = active(b?.missing_decisions).filter((item) => !(item.resolved_value || '').trim()).length;
+    const approvedCount = confirmedItems.filter((item) => item.human_approved && !item.human_rejected).length;
+    const reviewCount = confirmedItems.filter((item) => !item.human_approved && !item.human_rejected).length;
     const ranges = [];
     const addExactRanges = (value, kind, id) => {
       const needle = String(value || '').trim();
@@ -174,13 +179,15 @@
         at += Math.max(1, needle.length); count++;
       }
     };
-    active(b.confirmed_items).forEach((item) => {
+    confirmedItems.forEach((item) => {
       addExactRanges(item.detail, 'source-linked', item.id);
       if (!ranges.some((range) => range.kind === 'source-linked' && range.id === item.id)) {
         addExactRanges(item.source_quote, 'source-linked', item.id);
       }
     });
-    active(b.unclear_items).forEach((item) => addExactRanges(item.term, 'unclear', item.id));
+    unclearItems.forEach((item) => addExactRanges(item.term, 'unclear', item.id));
+    const evidenceIds = new Set(ranges.filter((range) => range.kind === 'source-linked').map((range) => range.id));
+    const evidenceCount = confirmedItems.filter((item) => evidenceIds.has(item.id)).length;
     const boundaries = [...new Set([0, source.length, ...ranges.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
     const chunks = [];
     for (let i = 0; i < boundaries.length - 1; i++) {
@@ -207,12 +214,17 @@
           <button type="button" class="secondary sp-sm-btn" data-sp-action="${editing ? 'cancelSourceEdit' : 'editSourceMessage'}" ${source ? '' : 'disabled'}>${editing ? 'Cancel edit' : 'Edit message'}</button>
         </div>
       </header>
-      <div class="sp-source-legend" aria-label="Highlight legend">
-        <span><i class="is-source-linked"></i>Source-linked wording</span>
-        <span><i class="is-unclear"></i>Unclear wording</span>
-        <span><i class="is-plain"></i>Not highlighted</span>
+      <div class="sp-source-summary" role="group" aria-label="Client message review signals">
+        <div class="sp-source-signal is-linked"><strong>${evidenceCount}</strong><span>Evidence-linked</span><small>${approvedCount} approved · ${reviewCount} to review</small></div>
+        <div class="sp-source-signal is-unclear"><strong>${unclearItems.length}</strong><span>Unclear terms</span></div>
+        <div class="sp-source-signal is-missing"><strong>${missingCount}</strong><span>Missing details</span></div>
       </div>
-      ${editing ? `<div class="sp-source-editor"><label for="spSourceDraft">Edit the client message before updating this brief</label><textarea id="spSourceDraft" maxlength="20000" rows="9">${esc(spState.sourceDraft)}</textarea><p>Reanalyzing replaces the current draft and refreshes its evidence links. Nothing is sent to the client.</p><button type="button" class="primary sp-sm-btn" data-sp-action="reanalyzeSource">Update brief from message</button></div>` : `<div class="sp-source-body">${sourceHtml}</div><p class="sp-source-note">Highlights show extraction signals. Review the full message before approving requirements.</p>`}
+      <div class="sp-source-legend" aria-label="Message highlight legend">
+        <span><i class="is-source-linked"></i>Source match · solid underline</span>
+        <span><i class="is-unclear"></i>Unclear · dashed underline</span>
+        <span><i class="is-missing"></i>Missing · not stated</span>
+      </div>
+      ${editing ? `<div class="sp-source-editor"><label for="spSourceDraft">Edit the client message before updating this brief</label><textarea id="spSourceDraft" maxlength="20000" rows="9">${esc(spState.sourceDraft)}</textarea><p>Reanalyzing replaces the current draft and refreshes its evidence links. Nothing is sent to the client.</p><button type="button" class="primary sp-sm-btn" data-sp-action="reanalyzeSource">Update brief from message</button></div>` : `<div class="sp-source-body">${sourceHtml}</div><p class="sp-source-note">Solid underlines mark wording linked to a requirement; they do not mean you approved it. The count above separates your approvals from items still to review. Dashed underlines mark unclear terms. Missing details are listed below because they are not present in the message.</p>`}
     </section>`;
   }
 

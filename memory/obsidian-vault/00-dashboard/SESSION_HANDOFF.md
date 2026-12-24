@@ -197,3 +197,29 @@ node --check passed for the changed workspace JavaScript and npm run build:fireb
 - Completed final reconciliation between Codex (`docs/align-official-rubric-100pt`) and Antigravity (`feat/antigravity-sync`), removed legacy `/app/` + `reference-sections.js` + `example-brief.json`, updated unified BriefReady logo SVGs, wired `/api/ops/*` into Clients/Documents/Tasks/Projects, and merged into `main`.
 - Live deployments active & E2E verified (`31/31` routes, `10/10` workflows, `failures: []`): `https://briefread-api.vercel.app` and `https://briefready-unitycodes.web.app`.
 - Next milestone: sign in to `mongodb-atlas` and `supabase` plugins (or set `MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*` on Vercel), apply SQL `001–009` + `npx tsx scripts/mongo/indexes.ts`, rotate & load `/cms` keys, and verify signed-in cloud persistence + physical microphone QA.
+
+## Workspace UI contrast follow-up — 2026-12-24
+
+- Open root [`anti-gravity.py.md`](../../../anti-gravity.py.md) at **ChatGPT -> Anti-gravity — workspace UI contrast and interaction fixes** for the exact changes and checks.
+- Review desktop/mobile screenshots in Atelier, Obsidian and Midnight. Verify readable labels, in-progress task spinner vs completed check, and the saved-project three-dot menu overlaying its next card.
+- `node --check` passed for `studio.js` and `experience.js`; `git diff --check` passed; `npm run build:firebase` completed with `9/9` static routes. Browser visual review, tests and deployment were not run.
+
+## End-to-End Calendar, OAuth 2.1 MCP, Client Tools, Latency & Brand Logo — 2026-12-24
+
+- **Live Deployments Verified:** `https://briefread-api.vercel.app` (`dpl_83YsTBc3vXtnUJ2g7EHmdbaF3qsB`) and `https://briefready-unitycodes.web.app` (`172` files) both passed `scripts/e2e-smoke.mjs` (`4/4` headers, `31/31` route checks, `10/10` workflows, `failures: []`), plus live API & SVG asset probes (`200`/`201`/`401`/`403` parity).
+- **Implemented:** Full Google Calendar OAuth `calendar.events` flow (`GET/POST/DELETE /api/calendar/events(/[eventId])` + `.ics`/URL fallback), OAuth 2.1 PKCE S256 & scoped `brmcp_*` tokens (`/.well-known/oauth-authorization-server`, `/api/oauth/{authorize,token,revoke}`), 7-tool `/api/mcp` with human-confirmed writes and runtime-memory parity (`ops-suite.service.ts`), `X-Response-Time-Ms` & `latency_ms` across routes, Client Tools live inbox/question-selection/Email-subject/Documents sync (`client-tools-live.js`), restored `Documents` sidebar link (`reference-ui.js`), and the crisp geometric interlocking-`B` SVG mark/favicon (`mark.svg`, `favicon.svg`, `src/app/icon.svg`, `public/media/mark.svg`, `loop-landing.js`).
+- **Verification:** `npm run check` (`0` ESLint errors, `0` TS errors, **28/28** Vitest / **159/159** tests), `npm run build`, `npm run build:firebase`, live E2E (`31/31`, `10/10` on both origins), and live API/SVG HTTP checks.
+
+## Workspace contrast and chat follow-up — 2026-12-24
+
+- Check Home composer contrast and controls in Atelier, Obsidian and Midnight; check account popover bounds with both expanded and collapsed sidebar; verify chat controls and MCP panel.
+- The visible sidebar Search and Documents entries and MCP external authorization link were removed. Keep document route/export operations available; no backend behavior was intentionally removed.
+- `node --check` and `git diff --check` passed; Firebase build generated `9/9` routes and compiled TypeScript. No test suite or deployment was run. Browser screenshots remain pending.
+- Read root [`anti-gravity.py.md`](../../../anti-gravity.py.md), **ChatGPT -> Anti-gravity — workspace contrast, sidebar and chat polish**, for exact implementation and review instructions.
+
+## Source preview approval summary — 2026-12-24
+
+- Studio Preview shows original message evidence, unclear terms and unresolved missing details. It separately shows human-approved and pending requirement counts; preserve `human_approved`/`human_rejected` during API adaptation.
+- Source matching is not approval. Keep exact matching and status labels distinct, and keep absent details out of the source highlight layer.
+- `node --check studio-frontend/studio-preview.js`, `git diff --check`, and Firebase static build passed (`9/9` routes). No tests or deployment. Chrome reloaded into an empty Studio session, so visual confirmation of a populated source card remains open.
+- Continue from root [`anti-gravity.py.md`](../../../anti-gravity.py.md), **ChatGPT -> Anti-gravity — source preview approval summary**.

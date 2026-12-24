@@ -141,6 +141,8 @@ const taskPriorities=[['low','Low'],['medium','Normal'],['high','High'],['urgent
 let taskOwnerKey='',workspaceTasks=[],taskFormOpen=false,taskFormStatus='todo',taskViewMode='board',taskProjectFilter='all',taskPriorityFilter='all';
 let taskSyncStatus='device',taskSyncMessage='',taskLoadingOwner='',taskLoadedOwner='';
 let mcpConnectionStatus='unknown',mcpConnectionMessage='';
+let mcpProbeResult=null,mcpIssuedToken=null,mcpTokenBusy=false,mcpTokenLabel='Cursor / VS Code Client';
+let calendarEvents=[],calendarEventsLoaded=false,calendarLoading=false,calendarError='',calendarLastLatencyMs=null,calendarLastCreated=null;
 function taskOwnerContext(){
   const user=typeof activeGoogleUser==='function'?activeGoogleUser():null;
   const key=user?.uid?'google:'+user.uid:'guest';
@@ -229,6 +231,79 @@ function createCalendarDraft(mode){
   const file=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//BriefReady//Calendar Draft//EN','BEGIN:VEVENT','UID:briefready-'+Date.now()+'@briefready.local','DTSTAMP:'+utcStamp(new Date()),'DTSTART:'+utcStamp(start),'DTEND:'+utcStamp(end),'SUMMARY:'+escapeIcs(draft.title),'DESCRIPTION:'+escapeIcs(draft.agenda),'END:VEVENT','END:VCALENDAR'].join('\r\n');
   download('briefready-calendar-event.ics',file,'text/calendar;charset=utf-8');$('calendarPrepDialog')?.close();toast('Calendar invite downloaded.');
 }
+async function refreshCalendarEvents(force=false){
+  const gcalToken=window.briefreadAuth?.getGoogleCalendarToken?.();
+  if(!gcalToken){
+    calendarEvents=[];calendarEventsLoaded=false;calendarLoading=false;calendarError='';
+    if(state.page==='calendar')render();
+    return;
+  }
+  if(calendarLoading||(calendarEventsLoaded&&!force))return;
+  calendarLoading=true;calendarError='';
+  if(state.page==='calendar')render();
+  try{
+    const res=await api('/api/calendar/events',{headers:{'X-Google-Calendar-Token':gcalToken}});
+    calendarEvents=Array.isArray(res?.events)?res.events:[];
+    calendarEventsLoaded=true;
+    calendarLastLatencyMs=Number.isFinite(res?.latency_ms)?res.latency_ms:null;
+  }catch(error){
+    if(error?.status===401){await window.briefreadAuth?.disconnectGoogleCalendar?.();}
+    calendarEventsLoaded=false;
+    calendarError=error?.message||'Could not load Google Calendar events.';
+  }finally{
+    calendarLoading=false;
+    if(state.page==='calendar')render();
+  }
+}
+async function createCalendarEventViaApi(){
+  const form=$('workspaceCalendarForm');
+  const draft=readCalendarDraft();
+  const attendee=String(form?.querySelector('[name="attendeeEmail"]')?.value||'').trim();
+  if(!draft.title||!draft.date||!draft.time){toast('Add an event title, date, and start time first.');return;}
+  const gcalToken=window.briefreadAuth?.getGoogleCalendarToken?.()||'';
+  const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+  try{
+    const res=await api('/api/calendar/events',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',...(gcalToken?{'X-Google-Calendar-Token':gcalToken}:{})},
+      body:JSON.stringify({title:draft.title,date:draft.date,time:draft.time,duration_minutes:Math.max(15,Math.min(240,draft.duration||30)),time_zone:timeZone,agenda:draft.agenda,attendee_email:attendee})
+    });
+    calendarLastLatencyMs=Number.isFinite(res?.latency_ms)?res.latency_ms:calendarLastLatencyMs;
+    calendarLastCreated=res;
+    if(res?.mode==='google_calendar_api'&&res?.created){
+      log('Created Google Calendar event: '+(res.event?.summary||draft.title));
+      toast('Event created in Google Calendar.');
+      await refreshCalendarEvents(true);
+    }else if(res?.template_url){
+      window.open(res.template_url,'_blank','noopener,noreferrer');
+      toast('Opened prefilled Google Calendar draft.');
+      render();
+    }
+  }catch(error){
+    if(error?.status===401){await window.briefreadAuth?.disconnectGoogleCalendar?.();}
+    calendarError=error?.message||'Could not create Google Calendar event.';
+    toast(calendarError);
+    render();
+  }
+}
+async function deleteCalendarEventViaApi(eventId){
+  const gcalToken=window.briefreadAuth?.getGoogleCalendarToken?.()||'';
+  if(!gcalToken||!eventId)return;
+  if(!confirm('Delete this event from your Google Calendar?'))return;
+  try{
+    const res=await api('/api/calendar/events/'+encodeURIComponent(eventId),{method:'DELETE',headers:{'X-Google-Calendar-Token':gcalToken}});
+    calendarLastLatencyMs=Number.isFinite(res?.latency_ms)?res.latency_ms:calendarLastLatencyMs;
+    calendarEvents=calendarEvents.filter(ev=>ev.id!==eventId);
+    log('Deleted Google Calendar event');
+    toast('Calendar event deleted.');
+    render();
+  }catch(error){
+    if(error?.status===401){await window.briefreadAuth?.disconnectGoogleCalendar?.();}
+    calendarError=error?.message||'Could not delete Google Calendar event.';
+    toast(calendarError);
+    render();
+  }
+}
 function calendarPageView(){
   const now=new Date(),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
   const dateValue=`${tomorrow.getFullYear()}-${String(tomorrow.getMonth()+1).padStart(2,'0')}-${String(tomorrow.getDate()).padStart(2,'0')}`;
@@ -236,35 +311,133 @@ function calendarPageView(){
   const titleValue=brief?`BriefReady · ${generateSmartBriefTitle(brief)}`:'BriefReady planning session';
   const openDecisions=brief?active(brief.missing_decisions).filter(item=>!(item.resolved_value||'').trim()).map(item=>`- ${item.field}`):[];
   const agenda=openDecisions.length?`Open decisions to confirm:\n${openDecisions.join('\n')}`:'Review project requirements and agree on next steps.';
-  return heading('Calendar','Prepare a project check-in from your active brief. You review and save the event in Google Calendar.',
-    '<span class="integration-state is-manual">Draft only</span>')+`
+  const gcalStatus=window.briefreadAuth?.getGoogleCalendarStatus?.()||{connected:false};
+  if(gcalStatus.connected&&!calendarEventsLoaded&&!calendarLoading&&!calendarError){
+    setTimeout(()=>void refreshCalendarEvents(false),0);
+  }
+  const statusPill=gcalStatus.connected
+    ?'<span class="integration-state is-ready">Google Calendar connected</span>'
+    :'<span class="integration-state is-manual">OAuth ready · Draft mode</span>';
+  const createdNotice=calendarLastCreated?.created&&calendarLastCreated?.event
+    ?`<div class="notice" style="margin:0">Event created: <strong>${esc(calendarLastCreated.event.summary||titleValue)}</strong>${calendarLastCreated.event.html_link?` · <a href="${esc(calendarLastCreated.event.html_link)}" target="_blank" rel="noreferrer">Open in Google Calendar ${icon('up',12)}</a>`:''}</div>`
+    :'';
+  const eventsMarkup=!gcalStatus.connected
+    ?'<p class="muted">Connect Google Calendar with OAuth to view your upcoming primary calendar events and create events directly from BriefReady.</p>'
+    :calendarLoading
+      ?'<p class="muted">Loading upcoming events from Google Calendar…</p>'
+      :calendarError
+        ?`<div class="notice error" style="margin:0">${esc(calendarError)}</div>`
+        :calendarEvents.length
+          ?`<div class="stack" style="gap:8px">${calendarEvents.slice(0,8).map(ev=>{
+              const when=ev.start?new Date(ev.start).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
+              return `<div class="card panel" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+                <div style="min-width:0"><strong style="display:block;font-size:13px">${esc(ev.summary)}</strong>${when?`<span class="muted" style="font-size:12px">${esc(when)}</span>`:''}</div>
+                <div class="row" style="gap:6px;flex-shrink:0">${ev.html_link?`<a class="secondary" style="padding:4px 8px;font-size:12px;text-decoration:none;border-radius:7px" href="${esc(ev.html_link)}" target="_blank" rel="noreferrer">Open</a>`:''}<button type="button" class="secondary" style="padding:4px 8px;font-size:12px" data-cal-delete="${esc(ev.id)}">Remove</button></div>
+              </div>`;
+            }).join('')}</div>`
+          :'<p class="muted">No upcoming events found on your primary calendar.</p>';
+  return heading('Calendar','Schedule project check-ins directly via Google Calendar API or export an offline .ics draft.',
+    statusPill+(calendarLastLatencyMs!==null?` <span class="tag">${esc(String(calendarLastLatencyMs))} ms</span>`:''))+`
     <div class="integration-layout">
       <form id="workspaceCalendarForm" class="card panel integration-form" novalidate>
-        <div class="integration-card-heading"><div><span class="workspace-kicker">EVENT DETAILS</span><h2>Plan a check-in</h2><p>Draft an event using this browser’s local time zone.</p></div>${icon('calendar',24)}</div>
+        <div class="integration-card-heading"><div><span class="workspace-kicker">GOOGLE CALENDAR API</span><h2>Schedule a review session</h2><p>Uses timezone ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone||'Local')} with explicit human confirmation before writing.</p></div>${icon('calendar',24)}</div>
+        ${createdNotice}
         <label class="field"><span>Event title</span><input name="eventTitle" required maxlength="160" value="${esc(titleValue)}"></label>
         <div class="calendar-field-grid"><label class="field"><span>Date</span><input name="eventDate" type="date" required value="${dateValue}"></label><label class="field"><span>Start time</span><input name="eventTime" type="time" required value="10:00"></label><label class="field"><span>Length</span><select name="eventDuration"><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1.5 hours</option></select></label></div>
+        <label class="field"><span>Attendee email (optional)</span><input name="attendeeEmail" type="email" maxlength="160" placeholder="client@company.com"></label>
         <label class="field"><span>Agenda and open questions</span><textarea name="eventAgenda" rows="5" maxlength="4000">${esc(agenda)}</textarea></label>
-        <div class="integration-form-actions"><button type="button" class="secondary" data-action="downloadCalendarPageIcs">Download .ics</button><button type="button" class="primary" data-action="openCalendarPageDraft">Open Google Calendar ${icon('up',14)}</button></div>
+        <div class="integration-form-actions">
+          ${gcalStatus.connected
+            ?`<button type="button" class="primary" data-action="createCalendarEventApi">Create in Google Calendar</button><button type="button" class="secondary" data-action="openCalendarPageDraft">Open web draft ${icon('up',14)}</button>`
+            :`<button type="button" class="primary" data-action="connectGoogleCalendar">Connect Google Calendar</button><button type="button" class="secondary" data-action="openCalendarPageDraft">Open draft ${icon('up',14)}</button>`}
+          <button type="button" class="secondary" data-action="downloadCalendarPageIcs">Download .ics</button>
+        </div>
       </form>
-      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>Review before saving</h2><p>This opens a prefilled Google Calendar draft. BriefReady does not write to your calendar or invite anyone automatically.</p><div class="integration-status-row"><span class="integration-state is-manual">Manual save</span><span>Google Calendar OAuth is not connected</span></div><a href="https://developers.google.com/workspace/calendar/api/auth" target="_blank" rel="noreferrer">Calendar access details ${icon('up',13)}</a></aside>
+      <aside class="card panel integration-side-card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <span class="integration-side-icon">${icon('shield',21)}</span>
+          ${gcalStatus.connected
+            ?'<div class="row" style="gap:6px"><button type="button" class="secondary" data-action="refreshCalendarEvents">Refresh</button><button type="button" class="secondary" data-action="disconnectGoogleCalendar">Disconnect</button></div>'
+            :'<button type="button" class="secondary" data-action="connectGoogleCalendar">Connect</button>'}
+        </div>
+        <h2>${gcalStatus.connected?'Upcoming events':'Calendar connection'}</h2>
+        <div class="integration-status-row"><span class="integration-state ${gcalStatus.connected?'is-ready':'is-manual'}">${gcalStatus.connected?'OAuth linked':'Not connected'}</span><span>${gcalStatus.connected?(gcalStatus.email||'Primary calendar'):'Manual URL / .ics active'}</span></div>
+        ${eventsMarkup}
+        <a href="https://developers.google.com/workspace/calendar/api/auth" target="_blank" rel="noreferrer">Calendar API permissions ${icon('up',13)}</a>
+      </aside>
     </div>`;
+}
+function mcpClientConfigJson(endpoint,token){
+  return JSON.stringify({
+    mcpServers:{
+      briefready:{
+        url:endpoint,
+        headers:{
+          Authorization:'Bearer '+(token||'<YOUR_SCOPED_MCP_TOKEN>')
+        }
+      }
+    }
+  },null,2);
+}
+function mcpPendingOAuthParams(){
+  const p=new URLSearchParams(location.search);
+  const clientId=p.get('oauth_client_id')||'';
+  const redirectUri=p.get('oauth_redirect_uri')||'';
+  const challenge=p.get('oauth_code_challenge')||'';
+  if(!clientId||!redirectUri||!challenge)return null;
+  return {client_id:clientId,redirect_uri:redirectUri,scope:p.get('oauth_scope')||'mcp:read mcp:write',state:p.get('oauth_state')||'',code_challenge:challenge,code_challenge_method:p.get('oauth_code_challenge_method')||'S256'};
 }
 function mcpPageView(){
   const origin=(state.api||location.origin).replace(/\/+$/,'');
   const endpoint=origin+'/api/mcp';
-  const discovery=origin+'/.well-known/oauth-protected-resource';
-  const status=mcpConnectionStatus==='connected'?'<span class="integration-state is-ready">Connected for this session</span>':mcpConnectionStatus==='checking'?'<span class="integration-state is-manual">Checking connection…</span>':mcpConnectionStatus==='error'?'<span class="integration-state is-error">Connection check failed</span>':'<span class="integration-state is-manual">Sign-in required to test</span>';
-  return heading('Connect MCP','Give a compatible AI client permissioned access to BriefReady projects and tasks.',status)+`
+  const protectedMeta=origin+'/.well-known/oauth-protected-resource';
+  const authServerMeta=origin+'/.well-known/oauth-authorization-server';
+  const oauthReq=mcpPendingOAuthParams();
+  const status=mcpConnectionStatus==='connected'?'<span class="integration-state is-ready">MCP Live &amp; Verified</span>':mcpConnectionStatus==='checking'?'<span class="integration-state is-manual">Running live probe…</span>':mcpConnectionStatus==='error'?'<span class="integration-state is-error">Probe failed</span>':'<span class="integration-state is-manual">Ready to probe</span>';
+  const latencyTag=mcpProbeResult?.latencyMs!=null?` <span class="tag">${esc(String(mcpProbeResult.latencyMs))} ms</span>`:'';
+  const storageTag=mcpProbeResult?.storageMode?` <span class="tag">${esc(mcpProbeResult.storageMode==='durable_db'?'Durable DB':'Runtime Memory')}</span>`:'';
+  const oauthBanner=oauthReq
+    ?`<section class="card panel stack" style="margin-bottom:14px;border-color:color-mix(in srgb,var(--br-accent,#344c40) 45%,var(--br-border))">
+        <div class="row" style="justify-content:space-between;align-items:center"><strong>External MCP Client Authorization Request</strong><span class="integration-state is-manual">PKCE S256</span></div>
+        <p style="margin:0;font-size:13px">Client <code>${esc(oauthReq.client_id)}</code> requests access with scope <code>${esc(oauthReq.scope)}</code> and callback <code>${esc(oauthReq.redirect_uri)}</code>.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="primary" data-action="approveMcpOAuthConsent">Approve &amp; Authorize Client</button>
+          <button type="button" class="secondary" data-action="denyMcpOAuthConsent">Decline</button>
+        </div>
+      </section>`
+    :'';
+  const toolsHtml=mcpProbeResult?.tools?.length
+    ?`<div class="stack" style="gap:6px;margin-top:8px"><strong style="font-size:12px">Discovered MCP Tools (${mcpProbeResult.tools.length})</strong>${mcpProbeResult.tools.map(t=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid var(--br-border);border-radius:8px;font-size:12px"><code style="font-size:11px">${esc(t.name)}</code><span class="muted">${esc(t.permission||'read')}</span></div>`).join('')}</div>`
+    :'';
+  const tokenHtml=mcpIssuedToken?.access_token
+    ?`<div class="stack" style="gap:8px;margin-top:10px;padding:10px 12px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-inset)">
+        <div class="row" style="justify-content:space-between;align-items:center"><strong style="font-size:12px">Scoped Token Active</strong><span class="muted" style="font-size:11px">Expires ${esc(new Date(mcpIssuedToken.expires_at).toLocaleString())}</span></div>
+        <code style="font-size:11px;word-break:break-all">${esc(mcpIssuedToken.access_token.slice(0,22))}…${esc(mcpIssuedToken.access_token.slice(-10))}</code>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="secondary" data-action="copyMcpToken">Copy Bearer Token</button>
+          <button type="button" class="secondary" data-action="copyMcpConfig">Copy mcp.json</button>
+          <button type="button" class="secondary" data-action="revokeMcpToken">Revoke</button>
+        </div>
+      </div>`
+    :'';
+  return heading('Connect MCP','Give Cursor, VS Code, or Claude Code scoped, confirmed access to BriefReady projects, tasks, clients, and documents.',status+latencyTag+storageTag)+oauthBanner+`
     <div class="integration-layout">
       <section class="card panel integration-form">
-        <div class="integration-card-heading"><div><span class="workspace-kicker">MODEL CONTEXT PROTOCOL</span><h2>BriefReady MCP</h2><p>Authenticated tools for reading projects and tasks, plus explicitly confirmed task staging.</p></div>${icon('plug',24)}</div>
-        <div class="mcp-endpoint-block"><label for="mcpEndpoint">Server address</label><div class="mcp-endpoint-line"><code id="mcpEndpoint">${esc(endpoint)}</code><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy address</button></div></div>
-        <div class="mcp-endpoint-block"><label for="mcpMetadataUrl">RFC 9728 protected-resource metadata</label><div class="mcp-endpoint-line"><code id="mcpMetadataUrl">${esc(discovery)}</code><button type="button" class="secondary" data-action="copyMcpMeta">Copy metadata URL</button></div></div>
-        <div class="integration-status-row"><span>Session check</span><strong>${mcpConnectionStatus==='connected'?'Ready':mcpConnectionStatus==='error'?'Needs attention':'Not checked'}</strong></div>
+        <div class="integration-card-heading"><div><span class="workspace-kicker">MODEL CONTEXT PROTOCOL · OAUTH 2.1</span><h2>BriefReady MCP Server</h2><p>Supports initialize, tools/list, and tools/call with RFC 9728 + RFC 8414 discovery and scoped HMAC Bearer tokens.</p></div>${icon('plug',24)}</div>
+        <div class="mcp-endpoint-block"><label for="mcpEndpoint">MCP JSON-RPC endpoint</label><div class="mcp-endpoint-line"><code id="mcpEndpoint">${esc(endpoint)}</code><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy URL</button></div></div>
+        <div class="mcp-endpoint-block"><label for="mcpMetadataUrl">RFC 9728 protected-resource metadata</label><div class="mcp-endpoint-line"><code id="mcpMetadataUrl">${esc(protectedMeta)}</code><button type="button" class="secondary" data-action="copyMcpMeta">Copy URL</button></div></div>
+        <div class="mcp-endpoint-block"><label for="mcpAuthMetaUrl">RFC 8414 OAuth authorization server</label><div class="mcp-endpoint-line"><code id="mcpAuthMetaUrl">${esc(authServerMeta)}</code><button type="button" class="secondary" data-action="copyMcpAuthMeta">Copy URL</button></div></div>
+        <div class="integration-status-row"><span>Live probe status</span><strong>${mcpConnectionStatus==='connected'?`Connected (${mcpProbeResult?.tools?.length||0} tools · ${mcpProbeResult?.projectCount??0} projects · ${mcpProbeResult?.latencyMs??0} ms)`:mcpConnectionStatus==='error'?'Needs sign-in or attention':'Not tested yet'}</strong></div>
         ${mcpConnectionMessage?`<p class="task-sync-message" role="status">${esc(mcpConnectionMessage)}</p>`:''}
-        <div class="integration-form-actions"><button type="button" class="primary" data-action="testMcpConnection">Test signed-in connection</button></div>
+        <div class="integration-form-actions">
+          <button type="button" class="primary" data-action="testMcpConnection">Run Live MCP Probe</button>
+          <button type="button" class="secondary" data-action="issueMcpToken" ${mcpTokenBusy?'disabled':''}>${mcpTokenBusy?'Generating token…':'Generate Scoped MCP Token'}</button>
+          <button type="button" class="secondary" data-action="copyMcpConfig">Copy mcp.json</button>
+        </div>
+        ${tokenHtml}
+        ${toolsHtml}
       </section>
-      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>What a connected client can do</h2><ul><li>Read projects and task lists in your workspace.</li><li>Create a task only when the tool call includes human confirmation.</li><li>Use your current authenticated Bearer session token for protected MCP access or inspect the RFC 9728 metadata URL above.</li></ul><p>Interactive external OAuth 2.1 consent &amp; token issuance are not active yet, so third-party clients are not marked automatically connected.</p><a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization" target="_blank" rel="noreferrer">MCP authorization requirements ${icon('up',13)}</a></aside>
+      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>Capabilities &amp; safety boundary</h2><ul><li><strong>5 Read Tools:</strong> projects, tasks, clients, documents, and workspace summary.</li><li><strong>2 Confirmed Write Tools:</strong> <code>briefready_stage_task</code> and <code>briefready_create_document_draft</code> require explicit <code>human_confirmed: true</code>.</li><li><strong>OAuth 2.1 + PKCE S256:</strong> Scoped <code>brmcp_*</code> tokens can be issued or revoked per client anytime.</li></ul><pre class="code-box" style="margin:8px 0;font-size:11px;padding:10px;overflow:auto">${esc(mcpClientConfigJson(endpoint,mcpIssuedToken?.access_token))}</pre></aside>
     </div>`;
 }
 async function createWorkspaceTask(form){
@@ -457,7 +630,7 @@ function demoBrief(){
 async function api(path,options={}){
   const origin=state.api.replace(/\/+$/,'');
   const headers={...(options.headers||{})};
-  const needsAuth=/^\/api\/(cms|briefs|workspaces|auth|ops|mcp)(\/|$|\?)/.test(path);
+  const needsAuth=/^\/api\/(cms|briefs|workspaces|auth|ops|mcp|oauth|calendar)(\/|$|\?)/.test(path);
   if(needsAuth){
     try{
       if(window.briefreadAuth?.getIdToken && !headers.Authorization && !headers.authorization){
@@ -1166,10 +1339,42 @@ document.addEventListener('click',async event=>{
   if(d.edit!==undefined){const e=active(state.brief.confirmed_items)[+d.edit];const text=prompt('Edit the interpreted requirement. The source quote stays unchanged.',e.detail);if(text?.trim()){e.detail=text.trim();e.human_edited=true;e.human_approved=false;log('Edited a requirement');render();}return;}
   if(d.dismiss!==undefined){const e=active(state.brief.confirmed_items)[+d.dismiss];e.dismissed=true;log('Dismissed a requirement');render();toast('Requirement dismissed.');return;}
   if(d.blueprintFile!==undefined){const f=state.blueprint.sections[+d.blueprintFile];download(f.filename||'section.md',f.content,'text/markdown');return;}
+  if(d.calDelete){void deleteCalendarEventViaApi(d.calDelete);return;}
   if(d.action){
     switch(d.action){
       case 'openCommand':openCommand();break;
       case 'freshBrief':startFreshBrief();break;
+      case 'connectGoogleCalendar':{
+        try{
+          if(!window.briefreadAuth?.connectGoogleCalendar)throw new Error('Google sign-in bridge is not ready.');
+          await window.briefreadAuth.connectGoogleCalendar();
+          calendarError='';
+          log('Connected Google Calendar OAuth');
+          toast('Google Calendar connected.');
+          await refreshCalendarEvents(true);
+        }catch(error){
+          calendarError=error?.message||'Could not connect Google Calendar.';
+          toast(calendarError);
+          render();
+        }
+        break;
+      }
+      case 'disconnectGoogleCalendar':{
+        await window.briefreadAuth?.disconnectGoogleCalendar?.();
+        calendarEvents=[];calendarEventsLoaded=false;calendarError='';calendarLastCreated=null;
+        log('Disconnected Google Calendar');
+        toast('Google Calendar disconnected.');
+        render();
+        break;
+      }
+      case 'refreshCalendarEvents':{
+        await refreshCalendarEvents(true);
+        break;
+      }
+      case 'createCalendarEventApi':{
+        await createCalendarEventViaApi();
+        break;
+      }
       case 'prepareCalendar':{
         const dialog=$('calendarPrepDialog');
         const brief=state.brief;
@@ -1184,6 +1389,19 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'openGoogleCalTemplate':{
+        if(window.briefreadAuth?.getGoogleCalendarToken?.()){
+          const t=$('calTitle')?.value.trim(),dt=$('calDate')?.value,tm=$('calTime')?.value,ag=$('calAgenda')?.value||'';
+          if(!t||!dt||!tm){toast('Add an event title, date, and start time first.');break;}
+          try{
+            const res=await api('/api/calendar/events',{
+              method:'POST',
+              headers:{'Content-Type':'application/json','X-Google-Calendar-Token':window.briefreadAuth.getGoogleCalendarToken()},
+              body:JSON.stringify({title:t,date:dt,time:tm,duration_minutes:30,time_zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',agenda:ag})
+            });
+            $('calendarPrepDialog')?.close();
+            if(res?.created){toast('Event created in Google Calendar.');await refreshCalendarEvents(true);break;}
+          }catch(error){toast(error?.message||'Falling back to calendar template.');}
+        }
         createCalendarDraft('google');
         break;
       }
@@ -1194,13 +1412,65 @@ document.addEventListener('click',async event=>{
       case 'openCalendarPageDraft':createCalendarDraft('google');break;
       case 'downloadCalendarPageIcs':createCalendarDraft('ics');break;
       case 'testMcpConnection':{
-        mcpConnectionStatus='checking';mcpConnectionMessage='Checking the protected server with your signed-in session…';render();
+        mcpConnectionStatus='checking';mcpConnectionMessage='Running live MCP initialize, tools/list, and project probe…';render();
+        const startedAt=performance.now();
         try{
-          const result=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'workspace-connection-check',method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'briefready-workspace',version:'1.0.0'}}})});
-          if(result?.result?.serverInfo?.name!=='briefready-mcp')throw new Error('The endpoint responded but did not identify as BriefReady MCP.');
-          mcpConnectionStatus='connected';mcpConnectionMessage='BriefReady MCP responded to the signed-in connection check. External clients still need OAuth setup.';toast('Signed-in MCP connection is working.');
-        }catch(error){mcpConnectionStatus='error';mcpConnectionMessage=error?.status===401?'Sign in with Google to test this protected connection.':error?.message||'Could not reach the MCP endpoint.';toast('MCP connection check did not pass.');}
+          const initRes=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'probe-init',method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'briefready-workspace',version:'1.0.0'}}})});
+          if(initRes?.result?.serverInfo?.name!=='briefready-mcp')throw new Error('The endpoint responded but did not identify as BriefReady MCP.');
+          const listRes=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'probe-tools',method:'tools/list'})});
+          const tools=Array.isArray(listRes?.result?.tools)?listRes.result.tools:[];
+          const projRes=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'probe-projects',method:'tools/call',params:{name:'briefready_list_projects',arguments:{}}})});
+          const totalMs=Math.round(performance.now()-startedAt);
+          const apiMs=projRes?.latency_ms??listRes?.latency_ms??initRes?.latency_ms??totalMs;
+          const projectCount=projRes?.result?._meta?.count??0;
+          const storageMode=projRes?.result?._meta?.storage_mode||'runtime_memory';
+          mcpProbeResult={tools,projectCount,storageMode,latencyMs:apiMs,clientLatencyMs:totalMs,checkedAt:new Date().toISOString()};
+          mcpConnectionStatus='connected';
+          mcpConnectionMessage=`Verified ${tools.length} MCP tools and ${projectCount} workspace project(s) in ${apiMs} ms (${storageMode==='durable_db'?'Durable DB':'Runtime memory'}).`;
+          toast('Live MCP probe passed.');
+        }catch(error){
+          mcpConnectionStatus='error';
+          mcpConnectionMessage=error?.status===401?'Sign in with Google to run the live MCP probe or use a scoped brmcp_* token.':error?.message||'Could not reach the MCP endpoint.';
+          toast('MCP probe failed.');
+        }
         render();break;
+      }
+      case 'issueMcpToken':{
+        mcpTokenBusy=true;render();
+        try{
+          const issued=await api('/api/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'personal_access_token',label:mcpTokenLabel,scope:'mcp:read mcp:write projects:read tasks:read tasks:stage_confirmed clients:read documents:read'})});
+          mcpIssuedToken=issued;
+          log('Issued scoped MCP access token');
+          toast('Scoped MCP access token created for this session.');
+        }catch(error){
+          toast(error?.status===401?'Sign in with Google first to issue a scoped MCP token.':(error?.message||'Could not generate MCP token.'));
+        }finally{
+          mcpTokenBusy=false;render();
+        }
+        break;
+      }
+      case 'revokeMcpToken':{
+        if(!mcpIssuedToken?.access_token)return;
+        try{
+          await api('/api/oauth/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:mcpIssuedToken.access_token})});
+          mcpIssuedToken=null;
+          log('Revoked scoped MCP access token');
+          toast('Scoped MCP token revoked.');
+          render();
+        }catch(error){
+          toast(error?.message||'Could not revoke MCP token.');
+        }
+        break;
+      }
+      case 'copyMcpToken':{
+        if(mcpIssuedToken?.access_token){await copy(mcpIssuedToken.access_token);toast('Scoped MCP token copied.');}
+        break;
+      }
+      case 'copyMcpConfig':{
+        const endpoint=(state.api||location.origin).replace(/\/+$/,'')+'/api/mcp';
+        await copy(mcpClientConfigJson(endpoint,mcpIssuedToken?.access_token));
+        toast('MCP client mcp.json copied.');
+        break;
       }
       case 'copyMcpEndpoint':{
         const endpoint=$('mcpEndpoint')?.textContent?.trim();
@@ -1210,6 +1480,31 @@ document.addEventListener('click',async event=>{
       case 'copyMcpMeta':{
         const metaUrl=$('mcpMetadataUrl')?.textContent?.trim();
         if(metaUrl){await copy(metaUrl);toast('MCP metadata URL copied.');}
+        break;
+      }
+      case 'copyMcpAuthMeta':{
+        const authUrl=$('mcpAuthMetaUrl')?.textContent?.trim();
+        if(authUrl){await copy(authUrl);toast('OAuth server metadata URL copied.');}
+        break;
+      }
+      case 'approveMcpOAuthConsent':{
+        const req=mcpPendingOAuthParams();
+        if(!req)break;
+        try{
+          const res=await api('/api/oauth/authorize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...req,approved:true})});
+          if(res?.redirect_to){location.assign(res.redirect_to);}
+        }catch(error){
+          toast(error?.status===401?'Sign in with Google before approving an external MCP client.':(error?.message||'Authorization failed.'));
+        }
+        break;
+      }
+      case 'denyMcpOAuthConsent':{
+        const req=mcpPendingOAuthParams();
+        history.replaceState(null,'',location.pathname+location.hash);
+        if(req?.redirect_uri){
+          try{const cb=new URL(req.redirect_uri);cb.searchParams.set('error','access_denied');if(req.state)cb.searchParams.set('state',req.state);location.assign(cb.toString());break;}catch{}
+        }
+        render();
         break;
       }
       case 'resetShowcase':sampleCategoryFilter='All';sampleSearchQuery='';render();break;

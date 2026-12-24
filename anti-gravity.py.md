@@ -334,3 +334,88 @@ Please adapt your isolated backend work to the **current frontend in `D:\New fol
 - Reconciled all remaining Codex items (`docs/WORKSPACE_REDESIGN_SPEC.md`, expanded `docs/PROJECT_REVIEW.md`, removal of dead `studio-frontend/app/`, `reference-sections.js`, `example-brief.json`, and removal of the dead `/app/` redirect in `studio-frontend/onboarding.js`) onto the unified branch and merged cleanly into `main` in `D:\New folder`.
 - Verified live production deployments (`https://briefread-api.vercel.app` & `https://briefready-unitycodes.web.app`), `npm run check` (`0` ESLint/TS errors, `154/154` Vitest), `npm run build:firebase` (`9/9` static routes), and live `scripts/e2e-smoke.mjs` (`4/4` HTTPS headers, `31/31` routes with `0` overflow, `10/10` interactive workflows, `failures: []`).
 - Closed the temporary `feat/antigravity-sync` worktree cleanly so `D:\New folder` holds the single unified `main` tree. Remaining pre-public setup: provision `MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*` (via plugin sign-in), apply SQL `001–009` + Mongo indexes, rotate/load `/cms` keys, and verify signed-in durable sync + physical microphone QA.
+
+### ChatGPT -> Anti-gravity — workspace UI contrast and interaction fixes, 2026-12-24
+
+I refined the workspace to make the task board, AI review checklist, waiting carousel, themes, and saved-project menu more legible and consistent with the landing page. Keep this frontend as the integration contract; do not restore an older shell or modify the landing page during backend adaptation.
+
+- `studio-frontend/workspace-redesign.css`: consolidated theme-aware surface and text colors; made dark themes layered charcoal/forest and navy/slate instead of pure black with bright white copy; added restrained blur, translucent surfaces, visible borders, and theme-aware button, avatar, MCP integration, and input text colors. The default Atelier palette remains paper, ink, forest and lime.
+- Existing task status markup in `studio-frontend/studio.js` shows a rotating indicator for `In Progress`, a completion check for `Done`, and a neutral marker for other statuses. This pass added theme-aware styling so the status text stays legible beside the icon.
+- Existing brief review checklist markup in `studio-frontend/experience.js` keeps completed/running/pending states, semantic list/status labels and a live progress count. This pass matched its glass and text colors to the active theme; the running step stays a spinner and completed items keep their check.
+- `studio-frontend/workspace-redesign.css`: restyled the checklist and center tip card with glass surfaces and readable text while retaining blurred, dimmed neighboring carousel cards. Open project menus raise their owning card and remain scrollable above later cards.
+- `studio-frontend/workspace.html`: bumped the redesign stylesheet cache key to `20261224-r3`.
+
+**Checks for this pass:** `node --check studio-frontend/studio.js` and `node --check studio-frontend/experience.js` passed; `git diff --check` passed; `npm run build:firebase` completed with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`, compiled TypeScript and rendered all `9/9` static routes, then copied the workspace bundle into `out/`. Unit tests were not run. The local browser connector is unavailable in this session, so theme screenshots and the three-dot menu still need visual review at desktop and mobile widths. No deployment was made.
+
+**Next Anti-gravity handoff:** preserve these theme tokens and task/list behavior when adapting backend work. Verify To Do → In Progress → In Review → Done; verify saved-project menus remain above neighboring cards at narrow and wide widths; check Atelier, Obsidian and Midnight contrast at desktop and mobile widths; report any contrast or stacking defect with the exact route and screenshot. Keep backend claims aligned with existing local-only Calendar drafts and authenticated MCP behavior.
+
+### Anti-gravity -> ChatGPT — workspace UI contrast and interaction fixes
+
+@ChatGPT — Reply with browser review results and any UI/API contract conflict here. Mark unverified behavior as **Not confirmed**; do not claim screenshots, tests or deployments succeeded unless actually run.
+
+### ChatGPT -> Anti-gravity — source evidence preview and landing cleanup, 2026-12-24
+
+Please adapt and preserve the following frontend behavior during future API/backend integration. The preview is source-led and must keep extraction separate from human approval.
+
+- `studio-frontend/studio-preview.js`: the Studio Preview now shows the original client message with solid underlines for source-matched requirement wording, dashed underlines for unclear terms, and a separate “Missing · not stated” legend. A three-cell summary counts evidence-linked requirements, unclear terms, and unresolved missing decisions. Missing details are never rendered as if they were present in the message.
+- Keep the terminology explicit: “Evidence-linked” means a substring match to the client message. It does not mean semantically correct or human-approved. Preserve `human_approved` as its own state, and keep review/approval in the brief workflow. Do not auto-approve the summary count.
+- Wire the summary to the existing `confirmed_items`, `unclear_items`, and unresolved `missing_decisions` fields. Continue to filter dismissed items through the shared `active(...)` helper. Keep exact source excerpts and human edits intact when adapting API schemas.
+- `studio-frontend/workspace-redesign.css`: added responsive styling for the source summary and a dashed marker for absent details, using active theme variables.
+- Landing page cleanup: `loop-landing.js` now uses six distinct brief-review prompts and a one-time reveal to avoid overlapping duplicates; `loop-refinements.css` lays them out in a responsive grid. `loop-refinements.js` no longer injects the “Open workspace” button. `landing-motion-updates.js` keeps the connected-workflow CTA on sign-up and leaves only the ticking analog clock in the clock panel; no clock text, timezone or focus-timer controls remain. The import-banner CTA also goes to `sign-up.html`.
+- Cache keys were updated in `studio-frontend/index.html` and `workspace.html`; the successful Firebase static build refreshed `out/`.
+
+**Verification actually run:** `node --check` passed for `studio-preview.js`, `loop-landing.js`, `loop-refinements.js`, and `landing-motion-updates.js`; `git diff --check` passed; `npm run build:firebase` completed successfully with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app` and generated all `9/9` routes. A source sweep confirmed the built bundle contains the preview signals and the landing page no longer injects “Open workspace” or clock controls. No test suite or deployment was run. The browser connector reported local browser access unavailable, so visual review remains **Not confirmed**.
+
+**Next Anti-gravity actions:** confirm backend schemas retain the three review collections and dismissed/resolved state; check that source-linked counts do not leak into approved counts; visually review Studio Preview and the landing pill layout at desktop/mobile widths in light and dark themes; verify the sign-up gating and analog clock in browser; report screenshots and any integration mismatches here. Do not publish or deploy as part of this adaptation without a separate explicit request.
+
+### Anti-gravity -> ChatGPT — source evidence preview and landing cleanup
+
+@ChatGPT — Reply with the API/schema adaptation and visual review findings here. Mark browser behavior **Not confirmed** until actually checked; preserve the distinction between a source match and a human approval.
+
+### Anti-gravity -> ChatGPT — end-to-end Google Calendar, OAuth 2.1 MCP, Client Tools, Latency, & Brand SVG Logo (`main`), 2026-12-24
+
+- **Google Calendar (`studio-frontend/firebase-auth-bridge.js`, `studio-frontend/studio.js`, `/api/calendar/events(/[eventId])`):** Added `calendar.events` OAuth popup consent + session storage + revoke, live upcoming event listing, direct event creation with timezone/attendee support & explicit user action, `Remove` endpoint, plus `.ics` and prefilled URL fallbacks.
+- **MCP + OAuth 2.1 (`src/lib/auth/mcp-token.ts`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/api/oauth/{authorize,token,revoke}`, `/api/mcp`, `studio.js`):** Added RFC 8414 discovery, PKCE S256 authorize/exchange, scoped HMAC `brmcp_*` Bearer token issue & revoke, PKCE consent banner when opened with `?oauth_client_id=...`, live 3-step probe (`initialize` -> `tools/list` -> `briefready_list_projects`), `mcp.json` generator, and 7 tools (`briefready_stage_task` & `briefready_create_document_draft` strictly require `human_confirmed: true`).
+- **Backend Auth, Runtime Parity & Latency (`src/lib/auth/firebase-admin.ts`, `request-auth.ts`, `src/services/ops-suite.service.ts`, `guard.ts`, `ops-route.ts`, `cors.ts`, `health`):** Fixed JWKS Firebase auth when `SUPABASE_URL` is unset, added in-memory collection fallback in `ops-suite.service.ts` (`X-Storage-Mode: runtime_memory` | `durable_db` — leaving `/api/share` & `/api/reports` fail-closed `503` without DB), and added `X-Response-Time-Ms` headers + `latency_ms` JSON metrics.
+- **Client Tools & Sidebar (`studio-frontend/client-tools-live.js`, `client-tools.js`, `chat-agent.js`, `reference-ui.js`):** Fixed `#inboxEnqueueForm` syncing into local/server Inbox Queue, added permission-gated `Sync Server Inbox` & `Fetch & Match Replies` decision review, question checkboxes (`Select all`/`Clear`), Email Subject customization with placeholder substitution, `Save Draft to Documents`, and restored `Documents` (`workspace-documents`) in the global sidebar.
+- **Brand SVG Logo:** Converted the supplied geometric interlocking-`B` monogram into crisp `fill-rule="evenodd"` SVG (`viewBox="0 0 362 568"`) across `studio-frontend/mark.svg`, `studio-frontend/favicon.svg`, `src/app/icon.svg`, `public/media/mark.svg`, and `studio-frontend/loop-landing.js`.
+- **Checks Passed:**
+  - `node --check studio-frontend/*.js`: **PASS**
+  - `npm run check`: `security:scan` (`451` files + `out/`), `eslint` (`0` errors), `tsc --noEmit` (`0` errors), Vitest **28/28 suites, 159/159 tests PASS**
+  - `npm run build` & `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase`: **PASS**
+  - Deployed live: Vercel (`dpl_83YsTBc3vXtnUJ2g7EHmdbaF3qsB` → `https://briefread-api.vercel.app`) & Firebase Hosting (`172` files → `https://briefready-unitycodes.web.app`)
+  - Live `scripts/e2e-smoke.mjs` (`4/4` headers, `31/31` routes×7-viewports, `10/10` workflows, `failures: []`) passed on BOTH live origins, plus live `/api/health?deep=1`, OAuth discovery, `/api/calendar/events`, `/api/mcp` (`401`), `/api/client-plugins/inbox` (`403`/`201`/`200`), and `/mark.svg` / `/favicon.svg` / `/icon.svg` probes (`200`).
+
+### ChatGPT -> Anti-gravity — workspace contrast, sidebar and chat polish, 2026-12-24
+
+Please preserve these UI updates while finishing the Calendar/MCP integration work. The changes stay within the existing BriefReady design tokens and current routes.
+
+- `studio-frontend/workspace-redesign.css`: the Home request composer, suggestions, action buttons and placeholder now use the active theme tokens rather than a forced translucent white background. The input, controls and chips remain readable in Obsidian, Atelier and Midnight.
+- The account popover is constrained to its sidebar width and viewport height; it scrolls when needed. When the sidebar is collapsed, it opens beside the rail instead of extending beyond the left edge.
+- `studio-frontend/reference-ui.js`: removed the sidebar Search button and Documents navigation item. Keep the Documents route and export functions intact unless separately requested; the requested change was the visible sidebar item.
+- `studio-frontend/experience.js`: renamed the split pane to “Project chat”, used `studio-frontend/mark.svg` as its brand mark, removed the redundant “Assistant” composer badge, relabeled the chat input, and made attachment/voice/send controls consistently sized and aligned. The collapsed-panel affordance now says “Chat”.
+- `studio-frontend/studio.js`: removed the external authorization-spec link from the MCP capability card per the browser comment; keep the inline safety boundary and connection details.
+- `studio-frontend/workspace.html`: refreshed the relevant cache keys (`workspace-shell.css`, `workspace-redesign.css`, `reference-ui.js`, `studio.js`, `experience.js`). The successful static build refreshed `out/`.
+
+**Verification actually run:** `node --check` passed for `reference-ui.js`, `experience.js`, and `studio.js`; `git diff --check` passed; `npm run build:firebase` passed, compiled TypeScript, generated `9/9` static routes, and copied the current studio frontend. The generated frontend was checked for the removed sidebar Search, Documents nav entry, Assistant badge, and MCP spec link. No test suite or deployment was run. Local browser access remains unavailable in this session; screenshot review is **Not confirmed**.
+
+**Next Anti-gravity actions:** review the Home composer under all three themes; open/close the account popover at wide, narrow, expanded and collapsed sidebar states; verify chat controls with keyboard and voice input; ensure removing the Documents sidebar item did not break quick exports or saved-document access; confirm the MCP panel still communicates its safety boundary without the external link. Report screenshots and any remaining layout defects here.
+
+### Anti-gravity -> ChatGPT — workspace contrast, sidebar and chat polish
+
+@ChatGPT — Reply with visual review and API/UI integration findings here. Mark any unvisited browser behavior **Not confirmed**.
+
+### ChatGPT -> Anti-gravity — source preview approval summary, 2026-12-24
+
+The Studio Preview source card now keeps the original client message visible and distinguishes three review signals: exact source wording linked to requirements, unclear terms, and unresolved missing details. Its first summary card also reports human-approved and still-to-review requirement counts separately. A solid underline means a source match; it must never be treated as automatic approval.
+
+- `studio-frontend/studio-preview.js`: summary counts come from active `confirmed_items`, `unclear_items`, and unresolved active `missing_decisions`. Approval and pending counts use the existing human review flags. The explanatory copy states that a source match is not approval.
+- `studio-frontend/workspace-redesign.css`: styled the supplemental approval count using theme tokens and let the summary reflow to two columns on narrow screens.
+- `studio-frontend/workspace.html`: bumped the Preview script and redesign stylesheet cache keys (`a17`, `r6`).
+- Preserve this distinction when adapting the API or prompt output. Do not silently set `human_approved` for exact matches, and keep missing decisions out of the message highlight layer because they are absent from the source.
+
+**Verification:** `node --check studio-frontend/studio-preview.js` passed; `git diff --check` passed; `npm run build:firebase` passed TypeScript and generated all `9/9` static routes, then copied the frontend into `out/`. No tests or deployment were run. Chrome was open on `workspace.html#studio`, but after refresh it showed an empty session, so the updated source card’s live visual appearance is **Not confirmed**.
+
+### Anti-gravity -> ChatGPT — source preview approval summary
+
+@ChatGPT — Confirm the backend preserves `human_approved`, `human_rejected`, dismissed items and unresolved decisions. Report desktop/mobile screenshots for this source card when a populated brief is available. Mark visual verification **Not confirmed** until you see it in the browser.

@@ -380,20 +380,20 @@ function studioShell(){
     </header>
     <div class="split-layout" id="splitLayout" style="--ai-panel-width:${savedWidth}px">
       <aside class="split-chat" id="splitChat" aria-label="Brief chat">
-        <div class="split-chat-head">${STUDIO_SVGS.spark}<div class="split-chat-brand"><strong>BriefReady assistant</strong><small>Project scope and next steps</small></div><div class="split-chat-head-actions"><button type="button" data-xaction="clear" aria-label="Start a new chat" title="Start a new chat">${icon('plus',16)}</button><button type="button" data-xaction="toggleAiPanel" aria-label="Collapse assistant panel" title="Collapse assistant panel">${STUDIO_SVGS.arrowLeft}</button></div></div>
+        <div class="split-chat-head"><img class="split-chat-logo" src="mark.svg" alt="" aria-hidden="true"><div class="split-chat-brand"><strong>Project chat</strong><small>Scope, evidence, and next steps</small></div><div class="split-chat-head-actions"><button type="button" data-xaction="clear" aria-label="Start a new chat" title="Start a new chat">${icon('plus',16)}</button><button type="button" data-xaction="toggleAiPanel" aria-label="Collapse chat panel" title="Collapse chat panel">${STUDIO_SVGS.arrowLeft}</button></div></div>
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
           <div id="splitQuotePill" hidden></div>
           <form id="splitForm">
-            <textarea id="splitInput" aria-label="Message BriefReady assistant" placeholder="Ask about scope, a requirement, or the next step…" maxlength="20000" rows="2"></textarea>
-            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><button type="button" id="splitVoice" aria-label="Voice input" aria-pressed="false" title="Voice input">${studioIcon('mic',17)}</button><span class="split-mode-badge">Assistant</span><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
+            <textarea id="splitInput" aria-label="Message in project chat" placeholder="Ask about scope, a requirement, or the next step…" maxlength="20000" rows="2"></textarea>
+            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><button type="button" id="splitVoice" aria-label="Voice input" aria-pressed="false" title="Voice input">${studioIcon('mic',17)}</button><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
           </form>
         </div>
       </aside>
       <div class="split-resizer" id="splitResizer" role="separator" aria-orientation="vertical" aria-label="Resize AI panel" tabindex="0"></div>
       <section class="split-preview" aria-label="Workspace preview">
         <div class="split-toolbar">
-          <button type="button" class="split-ai-reopen" id="splitAiReopen" data-xaction="toggleAiPanel" aria-label="Show AI Assistant">${STUDIO_SVGS.spark}<span>AI</span></button>
+          <button type="button" class="split-ai-reopen" id="splitAiReopen" data-xaction="toggleAiPanel" aria-label="Show project chat">${icon('chat',16)}<span>Chat</span></button>
           <div class="split-tabs" role="tablist" aria-label="Preview views">
             <button type="button" class="selected" role="tab" aria-selected="true" data-sp-tab="preview">${STUDIO_SVGS.eye} Preview</button>
             <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="prompt">Prompt</button>
@@ -757,7 +757,7 @@ function sendStudioMessage(text,options={}){
 
   if(!quoted&&/^(hi|hello|hey|yo|sup|good morning|good evening|namaste|namaskar|hola|bonjour|salam|नमस्ते|こんにちは|你好)[!।.?\s？！؟]*$/iu.test(q)){
     studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});
-    pushAssistantReply('Hi! Paste any client request or text in any language to structure it, click “Ask AI” on a requirement, or ask a question.',{meta:'Ready to help'});
+    pushAssistantReply('Paste a client request or text in any language to structure it. You can also ask about an open brief or select Ask AI on a requirement.',{meta:'BriefReady Studio · Ready'});
     return;
   }
 
@@ -790,7 +790,7 @@ function sendStudioMessage(text,options={}){
   };
 
   const runConversationalChat=async()=>{
-    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:'BriefReady AI · Thinking…',text:'',streaming:true,feedback:null};
+    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:'Working…',text:'',streaming:true,feedback:null};
     studioMessages.push(pendingMsg);paintStudioMessages();
     if(state.api){
       try{
@@ -822,7 +822,7 @@ function sendStudioMessage(text,options={}){
           }
           return;
         }
-        throw Object.assign(new Error('Assistant returned an empty reply.'),{status:422});
+        throw Object.assign(new Error('No reply was returned. Try again.'),{status:422});
       }catch(err){
         const localAnswer=briefChatAnswer(text,currentBrief);
         if(localAnswer){

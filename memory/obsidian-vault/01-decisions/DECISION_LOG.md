@@ -97,3 +97,30 @@ Clip the roadmap artwork within its stage and use explicit controls on compact l
 - Add `GET /.well-known/oauth-protected-resource` (`src/app/.well-known/oauth-protected-resource/route.ts`) and `WWW-Authenticate` Bearer challenge metadata on `401` `/api/mcp`, excluded cleanly from static Firebase export (`scripts/build-firebase-static.mjs`), while leaving interactive OAuth 2.1 consent (`authorize`/`token`) as explicit open scope.
 - Treat unified `main` (reconciling `docs/align-official-rubric-100pt` and `feat/antigravity-sync`) as the single authoritative codebase containing Atelier default theming, modern geometric BriefReady logo assets, multi-language normalization, continuous voice dictation, neutral structured `/api/ai/chat`, full `/api/ops/*` bindings, legacy cleanup (`studio-frontend/app/`, `reference-sections.js`, `example-brief.json` removed), [`docs/REVIEWER_GUIDE.md`](../../../docs/REVIEWER_GUIDE.md), [`docs/WORKSPACE_REDESIGN_SPEC.md`](../../../docs/WORKSPACE_REDESIGN_SPEC.md), and [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](../../../docs/07-audit/PUBLIC_RELEASE_AUDIT.md).
 - Evidence: `npm run check` (`154/154` Vitest, `0` TS/ESLint errors), `npm run build:firebase` (`9/9` routes), Vercel & Firebase live deployment, and live `scripts/e2e-smoke.mjs` (`4/4` headers, `31/31` routes with `0` overflow, `10/10` workflows, `failures: []`). Cloud DB/Redis provisioning (`MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*`) and `.env.local` public Firebase keys remain manual pre-launch environment steps.
+
+## 2026-12-24 — Theme-aware task and review states
+
+- Use shared workspace theme tokens for text and glass surfaces, including account, tips and MCP controls; avoid hard-coded white text on light surfaces.
+- Show a spinner for tasks in `In Progress` and a check only for `Done`; preserve an explicit text label for every state.
+- Raise an open saved-project card above neighboring cards so its menu remains readable.
+- Evidence: source changes and `9/9` route build in root [`anti-gravity.py.md`](../../../anti-gravity.py.md). Browser visual review is pending because local browser access was unavailable.
+
+## 2026-12-24 — Source match is not approval
+
+- The source-message Preview may report how many extracted requirements match text in the original client request, but the label must say “Evidence-linked” or equivalent. It must not label those items approved; human approval remains an independent field/state.
+- Unclear terms and unresolved missing decisions remain separate. A missing detail has no source highlight because it was not stated in the request.
+- Evidence: `studio-preview.js` and its static build. Syntax and Firebase build passed; local browser visual review remains unconfirmed.
+
+## 2026-12-24 — Theme-safe composer and popover bounds
+
+- Use theme tokens for the Home composer, placeholder, suggestion chips, and icon buttons in all three workspace themes. Do not force light surfaces under light text.
+- Keep account menus inside the viewport; a collapsed sidebar menu opens beside the rail and remains scrollable.
+- Keep Project chat branded with the existing BriefReady logo and meaningful control labels; remove redundant Assistant text.
+- Evidence: changed source syntax, diff whitespace check and successful `9/9` route build. Visual review remains unconfirmed because local browser access was unavailable.
+
+## 2026-12-24 — End-to-End Calendar, OAuth 2.1 MCP, Client Tools, Ops Runtime Parity & Brand SVG Mark
+
+- Make Google Calendar OAuth (`calendar.events` scope via `firebase-auth-bridge.js`, `GET/POST/DELETE /api/calendar/events(/[eventId])`, `.ics` & URL template fallbacks), OAuth 2.1 + PKCE S256 MCP (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/api/oauth/{authorize,token,revoke}`, 7-tool `/api/mcp` with `human_confirmed: true` write guards), and Client Tools live inbox/question/subject/Document sync (`client-tools-live.js`, restored `Documents` sidebar nav) functional end-to-end.
+- Add Google JWKS Firebase verification fallback without Supabase (`firebase-admin.ts`, `request-auth.ts`), runtime-memory collection fallback in `ops-suite.service.ts` (`X-Storage-Mode: runtime_memory` | `durable_db`) while preserving `503` on `/api/share` & `/api/reports`, and `X-Response-Time-Ms` + `latency_ms` telemetry across API responses.
+- Vectorize the supplied interlocking monoline `B` PNG into clean geometric SVG (`viewBox="0 0 362 568"`, `fill-rule="evenodd"`) across `studio-frontend/mark.svg`, `studio-frontend/favicon.svg`, `src/app/icon.svg`, `public/media/mark.svg`, and `studio-frontend/loop-landing.js`.
+- Evidence: `node --check` on `studio-frontend/*.js`, `npm run check` (`451` files + `out/`, `0` ESLint/TS errors, **28/28** Vitest / **159/159** tests), `npm run build`, `npm run build:firebase`, Vercel (`dpl_83YsTBc3vXtnUJ2g7EHmdbaF3qsB`) & Firebase Hosting (`172` files) live deploys, live `scripts/e2e-smoke.mjs` (`31/31` routes, `10/10` workflows, `failures: []`) on both live URLs, and live API/SVG HTTP probes.

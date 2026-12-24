@@ -28,8 +28,17 @@ export async function GET(request: Request) {
     resource: `${origin}/api/mcp`,
     resource_name: 'BriefReady Workspace MCP Server',
     resource_documentation: `${origin}/policies`,
+    authorization_servers: [origin],
     bearer_methods_supported: ['header'],
-    scopes_supported: ['briefs:read', 'tasks:read', 'tasks:stage_confirmed'],
+    scopes_supported: [
+      'mcp:read',
+      'mcp:write',
+      'projects:read',
+      'tasks:read',
+      'tasks:stage_confirmed',
+      'clients:read',
+      'documents:read',
+    ],
     token_introspection_note:
       'Requires a verified BriefReady Firebase or Supabase user Bearer token; task writes also require human_confirmed: true.',
   };

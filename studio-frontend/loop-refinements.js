@@ -48,7 +48,6 @@ quotes.innerHTML=highlights.map(([t,d])=>'<article class="quote"><div><small>Wor
 document.querySelector('#quotePrev').onclick=()=>selectQuote(quoteIndex-1);
 document.querySelector('#quoteNext').onclick=()=>selectQuote(quoteIndex+1);selectQuote(0);
 document.querySelector('.showcase').insertAdjacentHTML('beforeend','<div class="demo-toast">Illustrative workspace view<br><small>Example content · review your own project details</small></div>');
-document.querySelector('.demo-cta').insertAdjacentHTML('beforeend',' <a class="pill" href="workspace.html#dashboard">Open workspace ↗</a>');
 if(!reduced){
  gsap.utils.toArray('.feature-card').forEach((card,i)=>{
   if(i<5)gsap.to(card,{scale:.97,transformOrigin:'top center',scrollTrigger:{trigger:card.nextElementSibling,start:'top 90px',end:'top 20px',scrub:true}});

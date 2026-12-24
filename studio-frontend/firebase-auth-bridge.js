@@ -126,6 +126,9 @@
     },
     async signOut() {
       try {
+        try {
+          sessionStorage.removeItem('briefready.gcal.session.v1');
+        } catch {}
         const ctx = await initFirebaseAuth();
         if (ctx) await ctx.authMod.signOut(ctx.auth);
       } finally {
@@ -136,6 +139,84 @@
       const ctx = await initFirebaseAuth();
       if (!ctx || !ctx.auth.currentUser) return null;
       return ctx.auth.currentUser.getIdToken();
+    },
+    getGoogleCalendarStatus() {
+      try {
+        const raw = sessionStorage.getItem('briefready.gcal.session.v1');
+        if (!raw) return { connected: false };
+        const parsed = JSON.parse(raw);
+        if (!parsed?.accessToken || (parsed.expiresAt && Date.now() > parsed.expiresAt)) {
+          sessionStorage.removeItem('briefready.gcal.session.v1');
+          return { connected: false };
+        }
+        return {
+          connected: true,
+          email: parsed.email || '',
+          connectedAt: parsed.connectedAt || '',
+          expiresAt: parsed.expiresAt || 0,
+        };
+      } catch {
+        return { connected: false };
+      }
+    },
+    getGoogleCalendarToken() {
+      try {
+        const raw = sessionStorage.getItem('briefready.gcal.session.v1');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed?.accessToken || (parsed.expiresAt && Date.now() > parsed.expiresAt)) {
+          sessionStorage.removeItem('briefready.gcal.session.v1');
+          return null;
+        }
+        return String(parsed.accessToken);
+      } catch {
+        return null;
+      }
+    },
+    async connectGoogleCalendar() {
+      const ctx = await initFirebaseAuth();
+      if (!ctx) {
+        throw new Error('Firebase Google Sign-In is not configured in this deployment.');
+      }
+      const provider = new ctx.authMod.GoogleAuthProvider();
+      provider.addScope('https://www.googleapis.com/auth/calendar.events');
+      provider.setCustomParameters({ prompt: 'consent select_account' });
+      const result = await ctx.authMod.signInWithPopup(ctx.auth, provider);
+      const credential = ctx.authMod.GoogleAuthProvider.credentialFromResult(result);
+      const accessToken = credential?.accessToken || '';
+      if (!accessToken) {
+        throw new Error('Google Calendar access was not granted. Please allow calendar event permissions.');
+      }
+      const session = {
+        accessToken,
+        email: result.user?.email || '',
+        connectedAt: new Date().toISOString(),
+        expiresAt: Date.now() + 50 * 60 * 1000,
+      };
+      try {
+        sessionStorage.setItem('briefready.gcal.session.v1', JSON.stringify(session));
+      } catch {}
+      notifyAuthChange(result.user);
+      return {
+        connected: true,
+        email: session.email,
+        connectedAt: session.connectedAt,
+        expiresAt: session.expiresAt,
+      };
+    },
+    async disconnectGoogleCalendar() {
+      const token = this.getGoogleCalendarToken();
+      try {
+        sessionStorage.removeItem('briefready.gcal.session.v1');
+      } catch {}
+      if (token) {
+        try {
+          await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+            method: 'POST',
+          });
+        } catch {}
+      }
+      return { connected: false };
     },
   };
 

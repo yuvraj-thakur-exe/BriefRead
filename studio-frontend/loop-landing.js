@@ -1,6 +1,6 @@
 /* BriefReady editorial experience. All artwork is drawn locally. */
 const $=s=>document.querySelector(s);
-const mark="<svg aria-hidden=\"true\" viewBox=\"0 0 84 132\" fill=\"currentColor\"> <path fill-rule=\"evenodd\" d=\"M0 0h42c23 0 42 19 42 42 0 9-3 18-8 25 5 7 8 16 8 25 0 22-19 40-42 40H0V70h24v-8H0V0Zm14 14v34h10V24h18c12 0 20 9 20 19 0 4-1 7-3 11l7 4c3-5 4-10 4-16 0-15-13-28-28-28H14Zm24 24v10h5c8 0 8-10 0-10h-5ZM14 83v35h28c16 0 28-12 28-27 0-16-14-29-32-29v7c14 0 24 10 24 22 0 10-9 17-20 17H24V83H14Zm24 0v11h5c8 0 8-11 0-11h-5Z\"/> </svg>";
+const mark='<svg aria-hidden="true" viewBox="0 0 362 568" fill="currentColor"><path fill-rule="evenodd" d="M0 0H181A181 181 0 0 1 329 284A181 181 0 0 1 181 568H0V300H102V267H0ZM58 58V209H102V102H185A83 82 0 0 1 256 227A181 181 0 0 1 284 242A123 123 0 0 0 181 58ZM160 161V209H184A24 24 0 0 0 184 161ZM160 267V300H186A82 82 0 0 1 186 464H102V359H58V509H181A123 123 0 0 0 280 315C255 283 216 267 160 267ZM160 359V406H184A24 24 0 0 0 184 359Z"/></svg>';
 document.querySelectorAll('[data-mark]').forEach(el=>el.innerHTML=mark);
 $('#loaderMark').innerHTML=mark;
 const palette=['#c8ee3f','#a5d2e8','#ffa068','#d4dcd4','#fff'];
@@ -51,9 +51,9 @@ $('#orbit').innerHTML='<div class="orbit-core">'+mark+'</div><div class="orbit-r
  const a=i*Math.PI*2/7;return '<span class="orbit-node" style="left:'+(50+47*Math.cos(a))+'%;top:'+(50+47*Math.sin(a))+'%;background:'+palette[c]+'">'+['▤','◆','◉','◷','▥','■','◌'][i]+'</span>';
 }).join('')+'</div>';
 if(!reduced)gsap.to('.orbit-ring',{rotation:360,duration:28,repeat:-1,ease:'none'});
-$('#pills').innerHTML=["What did the client ask for?","Which details still need a decision?","Where is the approved scope?","What changed in the request?","What should the client confirm?","Which tasks come next?","Where is the source quote?","What belongs in the handoff?","Is this requirement confirmed?","Which details are out of scope?"].map(x=>'<span>'+x+'</span>').join('');
+$('#pills').innerHTML=["What did the client request?","Which requirements need a source check?","What remains unclear?","What must the client confirm?","Which tasks come next?","What belongs in the handoff?"].map(x=>'<span>'+x+'</span>').join('');
 if(!reduced){
- gsap.to('#pills span',{y:i=>i%2?12:-12,rotation:i=>i%2?2:-2,stagger:.025,scrollTrigger:{trigger:'.problem',start:'top bottom',end:'bottom top',scrub:1}});
+ gsap.from('#pills span',{opacity:0,scale:.96,duration:.35,stagger:.04,ease:'power1.out',scrollTrigger:{trigger:'.problem',start:'top 88%',once:true}});
  document.querySelectorAll('.reveal-words').forEach(el=>{el.innerHTML=el.textContent.split(' ').map(w=>'<span>'+w+' </span>').join('');gsap.from(el.children,{opacity:.2,stagger:.05,scrollTrigger:{trigger:el,start:'top 85%',end:'bottom 45%',scrub:true}})});
 }
 const demoNames=['Home','Brief Studio','Tasks','Projects','Clients','Documents'];

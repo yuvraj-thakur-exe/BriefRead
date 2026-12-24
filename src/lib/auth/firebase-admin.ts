@@ -71,6 +71,19 @@ export function isFirebaseAdminConfigured(): boolean {
   return resolveFirebaseServiceAccount() !== null;
 }
 
+export function resolveFirebasePublicProjectId(): string | null {
+  const id = (
+    process.env.FIREBASE_PROJECT_ID ??
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ??
+    ''
+  ).trim();
+  return id.length > 0 ? id : null;
+}
+
+export function isFirebaseTokenVerificationConfigured(): boolean {
+  return isFirebaseAdminConfigured() || resolveFirebasePublicProjectId() !== null;
+}
+
 function base64UrlEncode(input: string | Buffer): string {
   return Buffer.from(input)
     .toString('base64')
@@ -201,12 +214,48 @@ export async function verifyFirebaseIdToken(
 
   const config = resolveFirebaseServiceAccount();
   if (!config) {
-    throw new BriefReadyError({
-      code: 'PERSISTENCE_UNAVAILABLE',
-      message: 'Firebase Admin authentication is not configured on this server.',
-      status: 503,
-      retryable: false,
-    });
+    const projectId = resolveFirebasePublicProjectId();
+    if (!projectId) {
+      throw new BriefReadyError({
+        code: 'PERSISTENCE_UNAVAILABLE',
+        message: 'Firebase authentication is not configured on this server.',
+        status: 503,
+        retryable: false,
+      });
+    }
+    try {
+      const { payload } = await jwtVerify(trimmed, FIREBASE_JWKS, {
+        algorithms: ['RS256'],
+        issuer: `https://securetoken.google.com/${projectId}`,
+        audience: projectId,
+      });
+      const uid = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+      const authTime = typeof payload.auth_time === 'number' ? payload.auth_time : 0;
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (!uid || uid.length > 128 || authTime <= 0 || authTime > nowSeconds + 300) {
+        throw new BriefReadyError({
+          code: 'UNAUTHORIZED',
+          message: 'Invalid Firebase ID token claims.',
+          status: 401,
+          retryable: false,
+        });
+      }
+      return {
+        firebaseUid: uid,
+        email: typeof payload.email === 'string' && payload.email.trim() ? payload.email.trim().toLowerCase() : null,
+        emailVerified: payload.email_verified === true,
+        displayName: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : null,
+        avatarUrl: typeof payload.picture === 'string' && payload.picture.trim() ? payload.picture.trim() : null,
+      };
+    } catch (error) {
+      if (error instanceof BriefReadyError) throw error;
+      throw new BriefReadyError({
+        code: 'UNAUTHORIZED',
+        message: 'Invalid or expired Firebase session token.',
+        status: 401,
+        retryable: false,
+      });
+    }
   }
 
   try {
@@ -340,7 +389,7 @@ export async function deleteFirebaseAuthUser(
   if (!config) {
     throw new BriefReadyError({
       code: 'PERSISTENCE_UNAVAILABLE',
-      message: 'Firebase Admin authentication is not configured on this server.',
+      message: 'Firebase authentication service account is not configured on this server.',
       status: 503,
       retryable: false,
     });

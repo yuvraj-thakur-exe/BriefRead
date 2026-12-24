@@ -329,16 +329,30 @@
     if (e.target.id !== 'inboxEnqueueForm') return;
     e.preventDefault();
     const fd = new FormData(e.target);
+    const channel = String(fd.get('channel') || 'manual_import');
+    const sender = String(fd.get('sender') || 'Client').trim();
+    const text = String(fd.get('text') || '').trim();
     try {
-      await post('/api/client-plugins/inbox', {
+      const res = await post('/api/client-plugins/inbox', {
         mode: 'enqueue',
-        channel: String(fd.get('channel') || 'manual_import'),
-        sender: String(fd.get('sender') || 'Client').trim(),
-        text: String(fd.get('text') || '').trim(),
+        channel,
+        sender,
+        text,
       });
+      if (window.briefreadInboxSync?.onQueued) {
+        window.briefreadInboxSync.onQueued({
+          id: res?.id || ('local_' + Date.now().toString(36)),
+          channel,
+          sender,
+          text,
+          createdAt: new Date().toISOString(),
+          latencyMs: Number.isFinite(res?.latency_ms) ? res.latency_ms : null,
+        });
+      }
       e.target.reset();
-      toast('Client message queued. Ask AI chat: "Fetch client messages".');
+      toast('Client message queued and ready in Inbox Queue.');
       log('Imported client message into inbox queue');
+      if (typeof render === 'function' && state?.page === 'plugins') render();
     } catch (err) {
       toast(err?.message || 'Could not queue client message.');
     }

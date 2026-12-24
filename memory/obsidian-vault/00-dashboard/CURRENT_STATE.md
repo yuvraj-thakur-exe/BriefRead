@@ -148,3 +148,39 @@
 - Removed dead `/app/` redirect from `onboarding.js` and fixed landing horizontal overflow (`section-motion.css`, `loop-refinements.css`).
 - Authored [`docs/REVIEWER_GUIDE.md`](../../../docs/REVIEWER_GUIDE.md), [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](../../../docs/07-audit/PUBLIC_RELEASE_AUDIT.md), and full answers to `docs/ANTIGRAVITY_WORKSPACE_QUESTIONNAIRE.md` in `anti-gravity.py.md`.
 - Deployed live & verified (`2026-12-24`): Vercel `briefread-api` (`https://briefread-api.vercel.app`) + Firebase Hosting `briefready-unitycodes` (`https://briefready-unitycodes.web.app`). Post-fix checks: `npm run check` (`460` files + `out/`, `0` ESLint/TS errors, `27/27` suites / `154/154` tests) and live `scripts/e2e-smoke.mjs` (`4/4` HTTPS headers, `31/31` route×viewport checks with `0` overflow, `10/10` interactive workflows, `failures: []`). Remaining cloud setup: provision `MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*`, SQL `001–009`, and Mongo indexes.
+
+## Workspace UI contrast follow-up — 2026-12-24
+
+- Refined workspace theme tokens and glass surfaces in `studio-frontend/workspace-redesign.css`; fixed forced light text/surfaces on the account avatar, tip editor control, MCP integration card and endpoint code.
+- Task cards show a spinner while status is `In Progress`, a check for `Done`, and readable status text. The Studio review checklist has semantic status labels and a running-step spinner. The saved-project menu raises its card above adjacent cards.
+- `node --check` passed for `studio.js` and `experience.js`; `git diff --check` passed; `npm run build:firebase` completed with all `9/9` static routes and refreshed `out/`. No tests or deployment were run. Browser connector unavailable; visual contrast/menu review remains pending.
+- Full details and next Anti-gravity actions are in root [`anti-gravity.py.md`](../../../anti-gravity.py.md).
+
+## Source evidence preview and landing cleanup — 2026-12-24
+
+- Studio Preview now displays the original request with source-matched, unclear and missing-detail signals, plus counts for evidence-linked requirements, unclear terms and unresolved missing decisions. “Evidence-linked” is explicitly separate from semantic correctness and human approval.
+- Landing `#pills` now uses six distinct prompts in a responsive grid. The injected “Open workspace” CTA is gone; connected-workflow and import CTAs go through sign-up. The landing clock keeps its analog hands and removes digital/timezone and focus timer controls.
+- `node --check` passed for four changed scripts; `git diff --check` passed; `npm run build:firebase` generated `9/9` routes. The built static bundle contains the new preview markup. No tests or deployment were run. Browser access was unavailable, so visual review is not confirmed.
+- Source evidence preview and landing cleanup (`2026-12-24`): Studio Preview displays the original request with source-matched, unclear, and missing-detail signals alongside human approval separation.
+- **Google Calendar API, OAuth 2.1 Scoped MCP, Client Tools Inbox/Composer Sync, Backend Runtime Parity & Interlocking B SVG Logo (`2026-12-24`):**
+  - Added end-to-end Google Calendar OAuth integration (`connectGoogleCalendar`/`getGoogleCalendarToken`/`disconnectGoogleCalendar` in `studio-frontend/firebase-auth-bridge.js`, `GET/POST/DELETE /api/calendar/events(/[eventId])`, live upcoming events & direct API creation with `X-Google-Calendar-Token`, plus `.ics` and template URL fallbacks).
+  - Upgraded MCP server & OAuth 2.1 discovery (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `POST/GET /api/oauth/authorize`, `POST /api/oauth/token`, `POST /api/oauth/revoke`, HMAC `brmcp_*` scoped Bearer tokens, 7 workspace tools with `human_confirmed: true` write guards, in-app live probe, PKCE consent banner, and copyable `mcp.json` snippet).
+  - Upgraded Client Tools (`studio-frontend/client-tools-live.js`, `client-tools.js`, `chat-agent.js`) with live `#inboxEnqueueForm` syncing, permission-gated `Refresh` & `Fetch & Match Replies` proposals, question checkboxes, custom Email Subject placeholders, and `Save Draft to Documents`.
+  - Added JWKS Firebase auth fallback when `SUPABASE_URL` is unset (`src/lib/auth/firebase-admin.ts`, `request-auth.ts`), runtime-memory collection fallback in `src/services/ops-suite.service.ts` (`X-Storage-Mode: runtime_memory` | `durable_db`), and real response latency telemetry (`X-Response-Time-Ms` + `latency_ms` JSON).
+  - Restored `Documents` (`workspace-documents`) to the main Workspace sidebar (`studio-frontend/reference-ui.js`).
+  - Vectorized the interlocking monoline `B` logo PNG into clean geometric SVG across `studio-frontend/mark.svg`, `studio-frontend/favicon.svg`, `src/app/icon.svg`, `public/media/mark.svg`, and `studio-frontend/loop-landing.js`.
+  - Verified: `node --check` on all `studio-frontend/*.js`, `npm run check` (`451` files + `out/`, `0` ESLint errors, `0` TS errors, **28/28** Vitest files / **159/159** tests), `npm run build`, `npm run build:firebase`, live Vercel deploy (`dpl_83YsTBc3vXtnUJ2g7EHmdbaF3qsB`), live Firebase Hosting deploy (`172` files), and live `scripts/e2e-smoke.mjs` (`31/31` routes & `10/10` workflows, `failures: []`) on both `https://briefready-unitycodes.web.app` and `https://briefread-api.vercel.app`.
+
+## Workspace contrast, sidebar and chat polish — 2026-12-24
+
+- Fixed Home composer contrast by replacing the forced light fill with theme-aware surface/text tokens; suggestion chips and composer controls inherit readable active-theme colors.
+- Constrained the account popover to the available viewport/sidebar space, removed the sidebar Search and Documents entries, removed the MCP authorization link, and rebuilt the split chat header/actions with the BriefReady mark and no redundant Assistant badge.
+- `node --check` passed for three changed scripts; `git diff --check` passed; Firebase static build succeeded with `9/9` routes. No tests or deployment were run. Browser visual review remains unconfirmed because local browser access is unavailable.
+- Full Antigravity review steps are in root [`anti-gravity.py.md`](../../../anti-gravity.py.md), under **ChatGPT -> Anti-gravity — workspace contrast, sidebar and chat polish**.
+
+## Source preview approval summary — 2026-12-24
+
+- Studio Preview keeps the original request and reports evidence-linked wording, unclear terms, unresolved missing details, and separate human-approved / pending requirement counts. Source matches do not auto-approve requirements.
+- `node --check studio-frontend/studio-preview.js`, `git diff --check`, and `npm run build:firebase` passed; the build generated `9/9` static routes. No tests or deployment were run.
+- Chrome refreshed into an empty Studio session, so the populated source card’s browser appearance is **Not confirmed**. Ask Anti-gravity to preserve approval flags and visually review a populated brief on desktop and mobile.
+- Exact implementation details are in root [`anti-gravity.py.md`](../../../anti-gravity.py.md), under **ChatGPT -> Anti-gravity — source preview approval summary**.

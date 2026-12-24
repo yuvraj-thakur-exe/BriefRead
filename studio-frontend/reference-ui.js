@@ -24,7 +24,6 @@ function renderStudioNav(){
   const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
   const themeIcon='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
   $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefReady Studio home"><img src="mark.svg" alt=""><strong>BriefReady</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
-  <button type="button" class="ws-sidebar-search" data-action="openCommand" aria-label="Search workspace">${icon('search',17)}<span>Search</span><kbd>⌘ K</kbd></button>
   <nav class="nav-scroll" aria-label="Workspace navigation">
     <div class="nav-group"><div class="nav-label">Workspace</div>${['dashboard','saved','tasks','samples','workspace-clients','workspace-documents'].map(item).join('')}</div>
     <div class="nav-group"><div class="nav-label">Tools</div>${['plugins','freelance','calendar','mcp'].map(item).join('')}</div>

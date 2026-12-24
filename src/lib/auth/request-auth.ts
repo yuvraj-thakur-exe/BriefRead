@@ -1,8 +1,9 @@
 import { BriefReadyError } from '@/lib/ai/types';
 import {
-  isFirebaseAdminConfigured,
+  isFirebaseTokenVerificationConfigured,
   verifyFirebaseIdToken,
 } from '@/lib/auth/firebase-admin';
+import { verifyScopedMcpAccessToken } from '@/lib/auth/mcp-token';
 import {
   getSupabaseAdminClient,
   isSupabaseServerConfigured,
@@ -185,12 +186,39 @@ export async function requireAuthenticatedUser(
     };
   }
 
-  const firebaseConfigured = isFirebaseAdminConfigured();
+  if (token.startsWith('brmcp_')) {
+    const claims = verifyScopedMcpAccessToken(token);
+    return {
+      id: claims.sub,
+      firebaseUid: claims.firebase_uid ?? null,
+      authProvider: 'firebase',
+      email: claims.email,
+      emailVerified: Boolean(claims.email),
+      displayName: claims.display_name,
+      avatarUrl: null,
+      profile: null,
+    };
+  }
+
+  const firebaseConfigured = isFirebaseTokenVerificationConfigured();
   const supabaseConfigured = isSupabaseServerConfigured();
   const useFirebase = firebaseConfigured && (!supabaseConfigured || isLikelyFirebaseJwt(token));
 
   if (useFirebase) {
     const fbIdentity = await verifyFirebaseIdToken(token);
+    if (!supabaseConfigured && !deps.getProfileByFirebaseUid) {
+      return {
+        id: `fb_${fbIdentity.firebaseUid}`,
+        firebaseUid: fbIdentity.firebaseUid,
+        authProvider: 'firebase',
+        email: fbIdentity.email,
+        emailVerified: fbIdentity.emailVerified,
+        displayName: fbIdentity.displayName,
+        avatarUrl: fbIdentity.avatarUrl,
+        profile: null,
+      };
+    }
+
     const loadByFb = deps.getProfileByFirebaseUid ?? defaultGetProfileByFirebaseUid;
     const profile = await loadByFb(fbIdentity.firebaseUid);
 

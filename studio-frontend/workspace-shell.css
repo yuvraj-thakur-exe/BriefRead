@@ -48,15 +48,6 @@ html[data-theme="obsidian"] .app .nav-item.active svg { color:var(--ws-text) !im
 html[data-theme="obsidian"] .app :is(input,textarea)::placeholder { color:#92968b !important; }
 .app .sidebar { padding:14px 12px 12px; }
 .app .studio-brand { padding:0 2px 15px; }
-.app .ws-sidebar-search {
-  width:100%; display:flex !important; align-items:center; justify-content:flex-start; gap:9px; padding:8px 10px;
-  border:1px solid var(--br-border-strong) !important; background:transparent !important; color:var(--br-muted) !important;
-  border-radius:9px; margin:0 0 15px; min-height:36px; text-align:left; font-size:13px; font-weight:500;
-}
-.app .ws-sidebar-search:hover { color:var(--br-text) !important; border-color:var(--br-accent) !important; }
-.app .ws-sidebar-search kbd { margin-left:auto; font:inherit; font-size:11px; opacity:.8; }
-.app.nav-collapsed .ws-sidebar-search { justify-content:center !important; padding:8px !important; }
-.app.nav-collapsed .ws-sidebar-search :is(span,kbd) { display:none !important; }
 .app .nav-group { margin-bottom:13px; }
 .app .nav-item { min-height:36px; border-radius:8px !important; font-size:14px; }
 .app .topbar { height:58px; padding:0 clamp(16px,2.3vw,36px); border-bottom:0; }

@@ -245,7 +245,8 @@ function clientPluginsView() {
         <textarea name="text" rows="3" required maxlength="10000" placeholder="Paste the client's message or reply snippet…"></textarea>
         <div class="row"><button type="submit" class="primary">Queue Client Message</button><button type="button" class="secondary" data-nav="permissions">Manage Permissions</button></div>
       </form>
-    </section>`;
+    </section>
+    ${typeof window.renderClientToolsLiveExtension === 'function' ? window.renderClientToolsLiveExtension() : ''}`;
 }
 
 function replyMatcherSection(c, qs) {

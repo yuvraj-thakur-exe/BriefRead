@@ -4,10 +4,12 @@ import { requireAuthenticatedUser, type AuthenticatedUser } from '@/lib/auth/req
 import {
   applyStandardSecurityAndTraceHeaders,
   buildApiErrorResponse,
+  getRequestLatencyMs,
   guardRateLimit,
   readBoundedJsonBody,
   resolveRequestId,
 } from '@/lib/http/guard';
+import { isMongoConfigured } from '@/lib/mongodb/client';
 import type { ZodType } from 'zod';
 
 export async function withOpsReadRoute(
@@ -21,11 +23,13 @@ export async function withOpsReadRoute(
 
     const user = await requireAuthenticatedUser(request);
     const data = await handler(user, new URL(request.url));
+    const storageMode = isMongoConfigured() ? 'durable_db' : 'runtime_memory';
+    const latencyMs = getRequestLatencyMs(request);
     return applyStandardSecurityAndTraceHeaders(
       request,
-      NextResponse.json({ data, request_id: requestId }),
+      NextResponse.json({ data, request_id: requestId, storage_mode: storageMode, latency_ms: latencyMs }),
       requestId,
-      rl.rateLimit.headers
+      { ...rl.rateLimit.headers, 'X-Storage-Mode': storageMode }
     );
   } catch (err) {
     return buildApiErrorResponse(request, requestId, err, 'Workspace operation failed.');
@@ -60,11 +64,16 @@ export async function withOpsWriteRoute<T>(
     }
 
     const data = await handler(user, parsedBody, new URL(request.url));
+    const storageMode = isMongoConfigured() ? 'durable_db' : 'runtime_memory';
+    const latencyMs = getRequestLatencyMs(request);
     return applyStandardSecurityAndTraceHeaders(
       request,
-      NextResponse.json({ data, request_id: requestId }, { status }),
+      NextResponse.json(
+        { data, request_id: requestId, storage_mode: storageMode, latency_ms: latencyMs },
+        { status }
+      ),
       requestId,
-      rl.rateLimit.headers
+      { ...rl.rateLimit.headers, 'X-Storage-Mode': storageMode }
     );
   } catch (err) {
     return buildApiErrorResponse(request, requestId, err, 'Workspace operation failed.');

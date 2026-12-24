@@ -1,7 +1,6 @@
 /* BriefReady workspace visual system: landing-page paper, ink and lime with restrained glass. */
 html[data-theme="atelier"] {
   color-scheme: light;
-  color-scheme: light;
   --br-bg: #f0efeb;
   --br-sidebar: rgba(250, 249, 246, .78);
   --br-sidebar-text: #191a17;
@@ -196,12 +195,20 @@ html[data-theme="atelier"] body {
   color: var(--br-text);
 }
 .app .account-avatar {
-  background: var(--br-accent);
-  color: var(--br-accent-ink);
+  background: var(--br-accent) !important;
+  color: var(--br-accent-ink) !important;
   box-shadow: 0 0 0 3px rgba(200, 238, 63, .18);
 }
 .app .studio-account small { color: var(--br-muted); }
 .app .studio-account-menu {
+  position: absolute;
+  left: 0;
+  right: auto;
+  bottom: calc(100% + 8px);
+  width: min(260px, calc(100% - 2px), calc(100vw - 24px));
+  max-height: min(320px, calc(100dvh - 24px));
+  overflow-y: auto;
+  z-index: 1001;
   border: 1px solid var(--br-glass-border);
   border-radius: 15px;
   background: var(--br-glass-bg);
@@ -209,6 +216,9 @@ html[data-theme="atelier"] body {
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
 }
+.app .studio-sidebar-foot { position: relative; z-index: 40; }
+.app .studio-account-wrap { position: relative; z-index: 41; }
+.app.nav-collapsed .studio-account-menu { left: calc(100% + 8px); right: auto; bottom: 0; width: min(260px, calc(100vw - 92px)); }
 
 .app > .main { min-width: 0; background: transparent; }
 .app .topbar {
@@ -347,8 +357,12 @@ html[data-theme="atelier"] body {
 .app .task-view-switch button.active { border-color: rgba(120,146,30,.25) !important; background: rgba(200,238,63,.40) !important; }
 .app .integration-form,
 .app .integration-side-card { border-radius: 20px !important; }
-.app .integration-side-card { background: linear-gradient(145deg, rgba(255,255,255,.78), rgba(165,210,232,.20)) !important; }
-.app .mcp-endpoint-line code { border-radius: 12px; background: rgba(243,242,238,.88); }
+.app .integration-side-card {
+  border-color: var(--br-glass-border) !important;
+  background: linear-gradient(145deg, var(--br-glass-bg), color-mix(in srgb, var(--br-accent) 9%, var(--br-surface))) !important;
+  color: var(--br-text) !important;
+}
+.app .mcp-endpoint-line code { border-radius: 12px; background: var(--br-inset); color: var(--br-text); }
 .app .studio-gallery { border-radius: 22px !important; background: color-mix(in srgb, var(--br-surface) 74%, transparent) !important; }
 .app .studio-gallery-grid { gap: 14px; }
 .app .gallery-card { border-radius: 16px !important; background: color-mix(in srgb, var(--br-raised) 78%, transparent) !important; }
@@ -373,8 +387,8 @@ html[data-theme="atelier"] body {
 .app.workspace-home .content { background: transparent; }
 .app.workspace-home .studio-center { padding-top: clamp(64px, 12vh, 136px) !important; }
 .app.workspace-home .studio-center h1 { font-family: var(--br-font-display, "DM Serif Display", Georgia, serif); font-size: clamp(34px, 4.2vw, 56px) !important; font-weight: 400 !important; letter-spacing: -.05em !important; }
-.app.workspace-home .studio-prompt { border-radius: 25px !important; background: rgba(255,255,255,.80) !important; box-shadow: 0 14px 40px rgba(31,33,27,.07); }
-.app.workspace-home .suggestion { background: rgba(255,255,255,.74) !important; border-color: var(--br-border) !important; }
+.app.workspace-home .studio-prompt { border: 1px solid var(--br-glass-border) !important; border-radius: 25px !important; background: var(--br-glass-bg) !important; color: var(--br-text) !important; box-shadow: var(--br-shadow-md); }
+.app.workspace-home .suggestion { background: var(--br-surface) !important; border-color: var(--br-border) !important; color: var(--br-text) !important; opacity: 1 !important; }
 .app.workspace-home .studio-gallery { margin-top: clamp(44px, 9vh, 100px) !important; }
 
 /* Split Studio: focused project conversation beside a readable review surface. */
@@ -510,3 +524,246 @@ html[data-theme="midnight"] .split-tip { background: var(--br-raised) !important
     transition-duration: .01ms !important;
   }
 }
+
+/* Theme-safe type hierarchy, glass surfaces, and visible task state. */
+.app .content { color: var(--br-text); }
+.app .content :is(.muted, .task-card p, .task-card-meta, .task-move, .task-empty, .empty) {
+  color: var(--br-muted) !important;
+}
+.app .content :is(h1, h2, h3, h4) { color: var(--br-text); }
+.app :is(.secondary, .attach, .task-view-switch button, .gallery-tabs button, .settings-nav button),
+.app :is(input, textarea, select) { color: var(--br-text) !important; }
+.app :is(input, textarea, select)::placeholder { color: var(--br-muted) !important; opacity: 1; }
+.app .nav-item:hover { background: color-mix(in srgb, var(--br-raised) 72%, transparent); }
+.app .studio-account { background: color-mix(in srgb, var(--br-raised) 78%, transparent); }
+.app .task-view-switch button.active { color: var(--br-text) !important; }
+.app .task-toolbar,
+.app .studio-gallery,
+.app .task-column,
+.app .task-card,
+.app .task-create-form,
+.app .saved-list-card,
+.app .gallery-card,
+.app .studio-prompt {
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+}
+.app .task-card-title-group { display: grid; gap: 8px; min-width: 0; }
+.app .task-card-title-group > strong { color: var(--br-text) !important; overflow-wrap: anywhere; }
+.app .task-card-head { align-items: flex-start; }
+.app .task-status-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  width: fit-content;
+  min-height: 23px;
+  padding: 3px 8px;
+  border: 1px solid var(--br-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--br-inset) 78%, transparent);
+  color: var(--br-muted);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.app .task-status-spinner,
+.app .task-status-dot,
+.app .task-status-check { flex: 0 0 auto; width: 12px; height: 12px; }
+.app .task-status-spinner {
+  display: inline-block;
+  border: 2px solid color-mix(in srgb, var(--br-accent) 28%, transparent);
+  border-top-color: var(--br-accent);
+  border-radius: 50%;
+  animation: taskStatusSpin .8s linear infinite;
+}
+.app .task-status-dot { width: 7px; height: 7px; margin: 0 2px; border-radius: 50%; background: var(--br-dim); }
+.app .task-status-pill.state-in_progress { border-color: color-mix(in srgb, var(--br-accent) 36%, var(--br-border)); background: var(--br-accent-soft); color: var(--br-label, var(--br-text)); }
+.app .task-status-pill.state-done { border-color: color-mix(in srgb, var(--br-mint) 32%, var(--br-border)); background: color-mix(in srgb, var(--br-mint) 12%, var(--br-surface)); color: var(--br-mint); }
+.app .task-status-check { color: var(--br-mint); }
+@keyframes taskStatusSpin { to { transform: rotate(360deg); } }
+
+/* Saved brief menus must sit above sibling cards and remain readable. */
+.app .saved-list { position: relative; overflow: visible; }
+.app .saved-list-card { position: relative; z-index: 0; overflow: visible !important; }
+.app .saved-list-card:has(.saved-menu-pop) { z-index: 80; }
+.app .saved-menu-wrap { position: relative; z-index: 81; }
+.app .saved-menu-pop {
+  z-index: 82 !important;
+  max-height: min(360px, calc(100dvh - 40px));
+  overflow-y: auto;
+  color: var(--br-text) !important;
+}
+
+/* AI review checklist and waiting carousel use the same legible theme tokens. */
+#experienceRoot .split-studio button { color: var(--br-body); }
+#experienceRoot .split-studio button:hover { color: var(--br-text); background: var(--br-raised); }
+#experienceRoot .split-studio .split-back,
+#experienceRoot .split-studio .split-header-actions button,
+#experienceRoot .split-studio .split-toolbar button { color: var(--br-text); }
+#experienceRoot .split-studio .split-tabs button.selected,
+#experienceRoot .split-studio .split-tabs button[aria-selected="true"] { color: var(--br-accent-ink) !important; }
+#experienceRoot .split-studio .split-send { color: var(--br-accent-ink) !important; }
+#experienceRoot .split-studio .split-message p,
+#experienceRoot .split-studio .split-message .chat-md { color: var(--br-body) !important; }
+#experienceRoot .split-studio .chat-checklist {
+  border-color: var(--br-glass-border) !important;
+  background: var(--br-glass-bg) !important;
+  color: var(--br-text) !important;
+  box-shadow: var(--br-shadow-sm) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+  backdrop-filter: blur(18px) saturate(1.12);
+}
+#experienceRoot .split-studio .chat-checklist-head,
+#experienceRoot .split-studio .chat-step,
+#experienceRoot .split-studio .chat-step-copy strong { color: var(--br-text) !important; }
+#experienceRoot .split-studio .chat-checklist-head small,
+#experienceRoot .split-studio .chat-step-copy small { color: var(--br-muted) !important; }
+#experienceRoot .split-studio .chat-checklist-head small {
+  border-color: var(--br-border);
+  background: var(--br-inset);
+}
+#experienceRoot .split-studio .chat-checklist-steps .chat-step { border-color: var(--br-border); }
+#experienceRoot .split-studio .chat-step-mark {
+  border-color: var(--br-border-strong) !important;
+  background: var(--br-inset) !important;
+  color: var(--br-muted) !important;
+}
+#experienceRoot .split-studio .chat-step.done .chat-step-mark {
+  border-color: color-mix(in srgb, var(--br-mint) 48%, transparent) !important;
+  background: color-mix(in srgb, var(--br-mint) 15%, var(--br-inset)) !important;
+  color: var(--br-mint) !important;
+}
+#experienceRoot .split-studio .chat-step.running .chat-step-mark {
+  border-color: color-mix(in srgb, var(--br-accent) 48%, transparent) !important;
+  background: var(--br-accent-soft) !important;
+  color: var(--br-accent) !important;
+}
+#experienceRoot .split-studio .chat-spinner {
+  border-color: color-mix(in srgb, var(--br-accent) 34%, transparent);
+  border-top-color: var(--br-accent);
+}
+#experienceRoot .split-studio .split-wait {
+  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--br-accent) 8%, transparent), transparent 56%);
+}
+#experienceRoot .split-studio .split-tip {
+  position: relative;
+  isolation: isolate;
+  border-color: var(--br-glass-border) !important;
+  background: var(--br-glass-bg) !important;
+  color: var(--br-text) !important;
+}
+#experienceRoot .split-studio .split-tip.current { border-color: color-mix(in srgb, var(--br-accent) 36%, var(--br-glass-border)) !important; }
+#experienceRoot .split-studio .split-tip.current::before {
+  position: absolute;
+  inset: 0 18% auto;
+  height: 1px;
+  content: "";
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--br-accent) 55%, transparent), transparent);
+}
+#experienceRoot .split-studio .split-tip strong { color: var(--br-text) !important; }
+#experienceRoot .split-studio .split-tip small { color: var(--br-muted) !important; }
+
+html[data-theme="obsidian"] .app :is(.field > span, .settings-nav .active, .fl-tabs .active),
+html[data-theme="obsidian"] .split-studio :is(.split-mode-badge, .voice-status),
+html[data-theme="midnight"] .app :is(.field > span, .settings-nav .active, .fl-tabs .active),
+html[data-theme="midnight"] .split-studio :is(.split-mode-badge, .voice-status) {
+  color: var(--br-label) !important;
+}
+html[data-theme="obsidian"] .app :is(input, textarea)::placeholder,
+html[data-theme="midnight"] .app :is(input, textarea)::placeholder { color: var(--br-muted) !important; }
+
+/* Keep small controls and icons readable after legacy component styles load. */
+.app .tips-editor-btn,
+.app .tips-editor-btn:hover {
+  border-color: var(--br-border-strong) !important;
+  background: var(--br-accent) !important;
+  color: var(--br-accent-ink) !important;
+}
+#experienceRoot .split-studio .split-tip-icon,
+#experienceRoot .split-studio .split-tip.purple .split-tip-icon,
+#experienceRoot .split-studio .split-tip.green .split-tip-icon {
+  color: var(--br-label) !important;
+  filter: none !important;
+}
+
+/* Source review signals distinguish source matches, ambiguity, and absent details. */
+.sp-source-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--br-border);
+}
+.sp-source-signal {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--br-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--br-raised) 76%, transparent);
+}
+.sp-source-signal strong { color: var(--br-text); font-size: 17px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.sp-source-signal span { color: var(--br-muted); font-size: 10px; font-weight: 650; line-height: 1.25; }
+.sp-source-signal small { color: var(--br-muted); font-size: 10px; font-weight: 550; line-height: 1.3; }
+.sp-source-signal.is-linked { border-color: color-mix(in srgb, var(--br-mint) 25%, var(--br-border)); }
+.sp-source-signal.is-unclear { border-color: color-mix(in srgb, var(--br-amber) 30%, var(--br-border)); }
+.sp-source-signal.is-missing { border-style: dashed; }
+.sp-source-legend i.is-missing { border: 1px dashed var(--br-border-strong); background: transparent; }
+@media (max-width: 520px) {
+  .sp-source-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 10px 12px; }
+  .sp-source-signal { padding: 8px 7px; }
+  .sp-source-signal span { font-size: 9px; }
+  .sp-source-legend { padding-inline: 12px; }
+  .sp-source-body { padding-inline: 14px; }
+  .sp-source-note { padding-inline: 14px; }
+}
+
+/* Home composer uses the active theme surface so its copy and controls stay readable. */
+.app.workspace-home .studio-prompt,
+.app.workspace-home .studio-prompt:focus-within {
+  border-color: var(--br-glass-border) !important;
+  background: var(--br-glass-bg) !important;
+  color: var(--br-text) !important;
+}
+.app.workspace-home .studio-prompt textarea,
+.app.workspace-home .studio-prompt textarea::placeholder { color: var(--br-text) !important; opacity: 1; }
+.app.workspace-home .studio-prompt textarea::placeholder { color: var(--br-muted) !important; }
+.app.workspace-home .studio-prompt .surprise { color: var(--br-text) !important; opacity: 1 !important; }
+.app.workspace-home .studio-prompt .prompt-circle {
+  border: 1px solid var(--br-border-strong) !important;
+  background: var(--br-inset) !important;
+  color: var(--br-text) !important;
+}
+.app.workspace-home .studio-prompt .prompt-circle.send {
+  border-color: var(--br-accent) !important;
+  background: var(--br-accent) !important;
+  color: var(--br-accent-ink) !important;
+}
+.app.workspace-home .studio-prompt .suggestion,
+.app.workspace-home .suggestion-strip .suggestion { color: var(--br-text) !important; }
+.app.workspace-home .suggestion svg { color: var(--br-label) !important; }
+
+/* Project chat: branded, compact header and a stable composer action row. */
+.split-chat-head { min-height: 60px; height: auto; gap: 10px; padding: 8px 12px !important; }
+.split-chat-logo { display: block; width: 19px; height: 30px; flex: 0 0 auto; color: var(--br-text); }
+.split-chat-brand { display: grid; flex: 1 1 auto; min-width: 0; gap: 3px; }
+.split-chat-brand strong { color: var(--br-text) !important; font-size: 13px !important; font-weight: 700 !important; line-height: 1.2; }
+.split-chat-brand small { color: var(--br-muted) !important; font-size: 11px; line-height: 1.3; }
+.split-chat-head-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.split-chat-head-actions button { width: 36px; height: 36px; padding: 0 !important; background: var(--br-inset) !important; }
+.split-compose-actions { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; }
+.split-compose-actions > button:not(.split-send) {
+  width: 40px !important; height: 40px !important; flex: 0 0 40px !important;
+  padding: 0 !important; border-radius: 12px !important;
+}
+.split-compose-actions #splitVoice[aria-pressed="true"] { border-color: var(--br-accent) !important; background: var(--br-accent-soft) !important; color: var(--br-text) !important; }
+.split-compose-actions .split-send {
+  width: 42px !important; height: 42px !important; flex: 0 0 42px !important;
+  margin-left: auto; padding: 0 !important; border-radius: 50% !important;
+}
+.split-compose-actions button:focus-visible,
+.split-chat-head-actions button:focus-visible { outline: 2px solid var(--br-accent) !important; outline-offset: 2px; }
+html[data-theme="obsidian"] #experienceRoot .split-chat-logo,
+html[data-theme="midnight"] #experienceRoot .split-chat-logo { filter: brightness(0) invert(1); }

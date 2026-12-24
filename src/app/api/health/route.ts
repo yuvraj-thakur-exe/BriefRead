@@ -12,8 +12,15 @@ import {
   resolveDecisionModel,
   resolveDecisionThresholds,
 } from '@/lib/ai/decision-gate';
-import { isFirebaseAdminConfigured } from '@/lib/auth/firebase-admin';
-import { applyStandardSecurityAndTraceHeaders, resolveRequestId } from '@/lib/http/guard';
+import {
+  isFirebaseAdminConfigured,
+  isFirebaseTokenVerificationConfigured,
+} from '@/lib/auth/firebase-admin';
+import {
+  applyStandardSecurityAndTraceHeaders,
+  getRequestLatencyMs,
+  resolveRequestId,
+} from '@/lib/http/guard';
 import { corsPreflightResponse } from '@/lib/http/cors';
 import { isMongoConfigured, pingMongo } from '@/lib/mongodb/client';
 import { getUpstashRedisClient } from '@/lib/rate-limit';
@@ -70,6 +77,7 @@ export async function GET(request: Request) {
       {
         status,
         request_id: requestId,
+        latency_ms: getRequestLatencyMs(request),
         prompt_version: PROMPT_VERSION,
         features: {
           extract: true,
@@ -83,6 +91,17 @@ export async function GET(request: Request) {
           fallback_allowed: fallbackAllowed,
           ollama_fallback_configured: isOllamaFallbackConfigured(),
         },
+        calendar_api: {
+          oauth_scope: 'https://www.googleapis.com/auth/calendar.events',
+          direct_write_supported: true,
+          ics_fallback: true,
+        },
+        mcp: {
+          endpoint: '/api/mcp',
+          tools_count: 7,
+          oauth_discovery: true,
+          scoped_tokens_enabled: true,
+        },
         decision_api: {
           configured: isDecision2Configured(),
           model: isDecision2Configured() ? decisionModel : null,
@@ -92,6 +111,7 @@ export async function GET(request: Request) {
         },
         auth: {
           firebase_configured: isFirebaseAdminConfigured(),
+          firebase_jwks_configured: isFirebaseTokenVerificationConfigured(),
           supabase_configured: isSupabaseServerConfigured(),
         },
         persistence: {

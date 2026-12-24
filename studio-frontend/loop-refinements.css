@@ -91,6 +91,41 @@ h2{font-size:clamp(35px,4vw,62px);letter-spacing:-.045em;font-weight:600}
  .folder-layout>div:first-child{min-height:230px}.converge-ring{width:150px}
 }
 .price-note{text-align:center;font-size:11px;color:#666;margin:-12px 0 12px}
+
+/* Keep the question chips separate and readable at every width. */
+.problem-cloud {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  justify-items: stretch;
+  width: min(620px, 100%);
+  min-height: 0;
+  gap: 10px;
+  margin: 24px auto;
+  padding: 16px 26px;
+}
+.problem-cloud span {
+  position: relative !important;
+  inset: auto !important;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  max-width: none;
+  padding: 10px 13px;
+  text-align: center;
+  white-space: normal;
+  font-size: clamp(11px, 1.05vw, 15px);
+  line-height: 1.35;
+  transform: none;
+}
+.problem-cloud span:nth-child(odd) { transform: rotate(-1deg); }
+.problem-cloud span:nth-child(even) { transform: rotate(1deg); }
+.problem-cloud:before, .problem-cloud:after { font-size: 110px; top: 50%; transform: translateY(-50%); left: 0; }
+.problem-cloud:after { left: auto; right: 0; }
+@media(max-width:520px) {
+  .problem-cloud { grid-template-columns: minmax(0, 1fr); width: min(390px, 100%); padding: 12px 18px; }
+  .problem-cloud span { min-height: 42px; }
+}
 .kanban-mini{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;position:relative}
 .kanban-mini>div{background:#e1e1df;border-radius:7px;padding:4px;min-height:130px}
 .kanban-mini b{display:block;font-size:8px;padding:5px;border-radius:5px}

@@ -10,13 +10,23 @@ import { enforceRateLimit, type RateLimitResult, type RateLimitTier } from '@/li
 
 export const DEFAULT_MAX_JSON_BODY_BYTES = 512 * 1024;
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9_.:-]{8,128}$/;
+const REQUEST_START_TIMES = new WeakMap<Request, number>();
 
 export function resolveRequestId(request: Request): string {
+  if (!REQUEST_START_TIMES.has(request)) {
+    REQUEST_START_TIMES.set(request, Date.now());
+  }
   const header = request.headers.get('x-request-id')?.trim();
   if (header && /^[A-Za-z0-9_.:-]{6,96}$/.test(header)) {
     return header;
   }
   return `req_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+
+export function getRequestLatencyMs(request: Request): number {
+  const startedAt = REQUEST_START_TIMES.get(request);
+  if (!startedAt) return 1;
+  return Math.max(1, Date.now() - startedAt);
 }
 
 /**
@@ -67,6 +77,7 @@ export function applyStandardSecurityAndTraceHeaders<T extends Response>(
 ): T {
   withCors(request, response);
   response.headers.set('X-Request-Id', requestId);
+  response.headers.set('X-Response-Time-Ms', String(getRequestLatencyMs(request)));
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('Cache-Control', 'no-store');

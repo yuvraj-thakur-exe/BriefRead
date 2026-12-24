@@ -118,3 +118,26 @@
 - The selectable themes are Obsidian, Atelier, and Midnight. Old Forest preferences fall back to Obsidian.
 - Verification: Node syntax passed for seven Studio scripts; `npm run build:firebase` passed with `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`; `npm run check` passed security scan (381 files plus `out/`), TypeScript, and 27 test suites / 148 tests. ESLint reported 0 errors and 51 warnings.
 - Local browser access was unavailable during the final pass, so the newest navigation changes were not visually reviewed in Chrome. No deployment was performed.
+
+## BriefReady UI follow-up — 2026-12-24
+
+- Added a Back button to generated policy pages. It returns to same-site history or falls back to `index.html`; regenerated pages are in `studio-frontend/` and the local `out/` preview.
+- Home hides the topbar; the floating dock keeps New brief only. Calendar event preparation is a draft flow with Google Calendar template and `.ics` fallbacks; OAuth write access is not connected.
+- Settings → Integrations exposes the authenticated MCP endpoint. External assistants still need a valid Bearer session token and their own secure connection setup.
+- Studio toolbar technical labels were removed, tab states and local comment notes were refined, and notes remain copy/download only until an external agent connection is explicitly configured.
+- `node --check` passed for six changed JavaScript files. `npm run build:firebase` passed and refreshed `out/`; local HTTP checks returned `200` and confirmed the policy Back button/script are served. Chrome UI access was unavailable, so visual review and deployment remain open.
+- Continue the shared implementation log and backlog in root [`anti-gravity.py.md`](../../../anti-gravity.py.md).
+## Latest implementation and review — 2026-12-24
+
+- Calendar and Connect MCP now have dedicated workspace pages and Tools sidebar entries. Calendar remains a user-reviewed draft / .ics workflow. MCP has a signed-in in-app check; external client OAuth setup is still open.
+- The Studio checklist now follows the supplied Google AI Studio reference more closely. Saved project cards open directly; the redundant Open brief menu item is removed and Rename persists its result. The duplicate floating Assistant launcher is removed from the main workspace shell.
+- CMS dashboard now surfaces provider readiness, key health, rotation activity and storage durability. Production readiness still depends on durable database and Redis configuration and a live owner-session review.
+- Static source review score: 6.8/10. node --check passed for changed workspace scripts and npm run build:firebase passed. No test suite, visual browser pass or deployment was run for this pass.
+- Authoritative current report and open work: root anti-gravity.py.md and docs/PROJECT_REVIEW.md. Treat older validation counts above as historical, not as newly rerun checks.
+
+## Latest reconciliation & Public Release Audit — 2026-12-24 (`feat/antigravity-sync`)
+
+- Reconciled all Codex `docs/align-official-rubric-100pt` changes (`PROJECT_REVIEW.md`, `cms-panel.js`, `workspace-shell.js`, `studio-preview.js`, `src/app/api/ops/**`, docs/audit) into `D:\briefread-antigravity` without dropping Multi-Language support, Continuous Voice Dictation, Senior AI Chat, or RFC 9728 MCP metadata (`src/app/.well-known/oauth-protected-resource/route.ts` + `WWW-Authenticate` on `401` `/api/mcp`).
+- Fixed UI defects caught in headless Chrome audit: restored Sidebar Search box styling (`workspace-shell.css`), shortened `#loader` reveal curtain (`loop-landing.js`), removed `loading="lazy"` from team SVG portraits (`section-motion.js`), and preserved Unicode `generateSmartBriefTitle` (`studio.js`).
+- Authored [`docs/REVIEWER_GUIDE.md`](../../../docs/REVIEWER_GUIDE.md) for Orin/Codex/reviewers and [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](../../../docs/07-audit/PUBLIC_RELEASE_AUDIT.md).
+- Verification on `feat/antigravity-sync`: `npm run check` PASS (`security:scan` clean across `453` files + `out/`, `0` ESLint errors / `55` warnings, `0` TS errors, `27/27` Vitest / `154/154` tests); `npm run build:firebase` PASS (`9/9` routes; `.env.local` lives in `D:\New folder` so production Firebase builds must copy `.env.local`); headless Chrome `74/74` checks PASS (`0` errors, `0` broken images, `0` overflow across `21` static pages × 2 viewports + `16` workspace views × 2 viewports). Live cloud provisioning, key rotation in `/cms`, and production deploy remain manual blockers before public traffic.

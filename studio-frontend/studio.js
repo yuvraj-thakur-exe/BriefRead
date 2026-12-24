@@ -22,6 +22,8 @@ const paths = {
   up:'<path d="M7 17 18 6M8 6h10v10"/>',
   play:'<path d="m8 5 12 7-12 7z"/>',
   phone:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
+  plug:'<path d="M9 7V3m6 4V3M7 7h10v4a5 5 0 0 1-10 0V7Zm5 9v5"/>',
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m8 12 3 3 5-6"/>',
@@ -110,17 +112,10 @@ function recordBriefView(key){
 let activeDocId='getting-started';
 let activeDocCodeTab='prompt';
 let docFeedbackState={};
-const reviewNavItems=[
-  ['overview','Brief overview','grid'],
-  ['evidence','Evidence','scan'],
-  ['decision','Decisions','gauge'],
-  ['questions','Client questions','chat'],
-  ['research','Web research','globe']
-];
+const reviewNavItems=[['tasks','Tasks','list']];
 const groups=[
-  ['Workspace',[['saved','My briefs','file'],['samples','Sample gallery','layers'],['dashboard','Dashboard','grid']]],
-  ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file']]],
-  ['Delivery',[['tasks','Task plan','list'],['dod','Definition of Done','check'],['changes','Change orders','compare'],['blueprint','IDE Blueprint','code'],['exports','Export center','download']]],
+  ['Workspace',[['dashboard','Home','grid'],['saved','Projects','file'],['tasks','Tasks','list'],['samples','Templates','layers'],['workspace-clients','Clients','chat'],['workspace-documents','Documents','file']]],
+  ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file'],['calendar','Calendar','calendar'],['mcp','Connect MCP','plug']]],
   ['General',[['settings','Settings','settings'],['policies','Policies & terms','file'],['help','Help & guide','help']]]
 ];
 const pages=Object.fromEntries([...groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])),...reviewNavItems.map(([id,name])=>[id,name])]);
@@ -133,13 +128,158 @@ let evidenceFilter='all';
 Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
 const legacyComposerPages=new Set(['playground','images','video','audio','teacher','activity']);
 const retiredComposerRoutes=new Set(['new','welcome',...legacyComposerPages]);
-function resolvePage(page){if(!page||retiredComposerRoutes.has(page))return 'dashboard';if(page==='permissions'){window.__brSettingsTab='permissions';return 'settings';}return pages[page]?page:'dashboard';}
-const independent=new Set(['samples','saved','settings','cms','help','dashboard','plugins']);
+const retiredBriefRoutes=new Set(['overview','evidence','decision','questions','research','dod','changes','blueprint','exports']);
+function resolvePage(page){if(!page||retiredComposerRoutes.has(page))return 'dashboard';if(retiredBriefRoutes.has(page))return 'studio';if(page==='permissions'){window.__brSettingsTab='permissions';return 'settings';}return pages[page]?page:'dashboard';}
+const independent=new Set(['samples','saved','tasks','calendar','mcp','settings','cms','help','dashboard','plugins']);
 const storageKey='briefread.studio.projects.v1';
 function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
 function writeLocal(key,value){localStorage.setItem(key,JSON.stringify(value));}
 const defaultApiOrigin='https://briefread-api.vercel.app';
 const state={page:'dashboard',text:'',context:'',files:[],brief:null,demo:false,saved:readLocal(storageKey,[]),events:[],api:readLocal('briefread.studio.api',defaultApiOrigin),research:null,change:null,blueprint:null,health:null,gate:null,busy:false};
+const taskStatuses=[['todo','To Do'],['in_progress','In Progress'],['in_review','In Review'],['done','Done'],['backlog','Backlog']];
+const taskPriorities=[['low','Low'],['medium','Normal'],['high','High'],['urgent','Urgent']];
+let taskOwnerKey='',workspaceTasks=[],taskFormOpen=false,taskFormStatus='todo',taskViewMode='board',taskProjectFilter='all',taskPriorityFilter='all';
+let taskSyncStatus='device',taskSyncMessage='',taskLoadingOwner='',taskLoadedOwner='';
+let mcpConnectionStatus='unknown',mcpConnectionMessage='';
+function taskOwnerContext(){
+  const user=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+  const key=user?.uid?'google:'+user.uid:'guest';
+  if(key!==taskOwnerKey){const stored=readLocal('briefread.tasks.v1.'+key,[]);taskOwnerKey=key;workspaceTasks=Array.isArray(stored)?stored.map(normalizeWorkspaceTask):[];taskLoadedOwner='';taskLoadingOwner='';taskSyncMessage='';taskSyncStatus=user?'checking':'device';}
+  return {user,key};
+}
+function normalizeWorkspaceTask(task){
+  return {id:String(task?.id||('local_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7))),title:String(task?.title||''),description:String(task?.description||''),status:taskStatuses.some(([id])=>id===task?.status)?task.status:'todo',priority:taskPriorities.some(([id])=>id===task?.priority)?task.priority:'medium',project_id:task?.project_id||null,due_date:task?.due_date||null,updated_at:task?.updated_at||new Date().toISOString(),localOnly:Boolean(task?.localOnly||String(task?.id||'').startsWith('local_'))};
+}
+function saveWorkspaceTasks(){
+  const {key}=taskOwnerContext();
+  try{writeLocal('briefread.tasks.v1.'+key,workspaceTasks);}catch{}
+}
+function requestWorkspaceTasks(){
+  const {user,key}=taskOwnerContext();
+  if(!user||taskLoadedOwner===key||taskLoadingOwner===key)return;
+  taskLoadingOwner=key;taskSyncStatus='checking';taskSyncMessage='';
+  void api('/api/ops/tasks').then(result=>{
+    if(taskOwnerKey!==key)return;
+    const localOnly=workspaceTasks.filter(task=>task.localOnly);
+    const remote=Array.isArray(result.data)?result.data.map(normalizeWorkspaceTask):[];
+    workspaceTasks=[...remote,...localOnly.filter(task=>!remote.some(item=>item.id===task.id))];
+    taskLoadedOwner=key;taskSyncStatus='connected';saveWorkspaceTasks();
+  }).catch(()=>{
+    if(taskOwnerKey!==key)return;
+    taskLoadedOwner=key;taskSyncStatus='device';taskSyncMessage='Server tasks are unavailable; changes are saved on this device.';
+  }).finally(()=>{
+    if(taskLoadingOwner===key)taskLoadingOwner='';
+    if(state.page==='tasks'&&taskOwnerKey===key)render();
+  });
+}
+function taskProjectChoices(){
+  const choices=new Map();
+  if(state.brief?.request_id)choices.set(state.brief.request_id,generateSmartBriefTitle(state.brief));
+  for(const saved of state.saved||[]){const id=saved.brief?.request_id;if(id&&!choices.has(id))choices.set(id,saved.title||'Saved project');}
+  for(const task of workspaceTasks){if(task.project_id&&!choices.has(task.project_id))choices.set(task.project_id,'Project '+String(task.project_id).slice(0,8));}
+  return [...choices.entries()];
+}
+function taskProjectLabel(id){return taskProjectChoices().find(([key])=>key===id)?.[1]||'No project';}
+function taskCard(task){
+  const statusOptions=taskStatuses.map(([id,label])=>`<option value="${id}" ${task.status===id?'selected':''}>${label}</option>`).join('');
+  return `<article class="task-card"><div class="task-card-head"><strong>${esc(task.title)}</strong><span class="task-priority priority-${esc(task.priority)}">${taskPriorities.find(([id])=>id===task.priority)?.[1]||'Normal'}</span></div>${task.description?`<p>${esc(task.description)}</p>`:''}<div class="task-card-meta">${task.project_id?`<span>${esc(taskProjectLabel(task.project_id))}</span>`:''}${task.due_date?`<time datetime="${esc(task.due_date)}">Due ${esc(new Date(task.due_date+'T12:00:00').toLocaleDateString())}</time>`:''}${task.localOnly?'<span class="task-local-badge">On this device</span>':''}</div><label class="task-move"><span>Move to</span><select data-task-status="${esc(task.id)}" aria-label="Move ${esc(task.title)} to a status">${statusOptions}</select></label></article>`;
+}
+function workspaceTasksView(){
+  requestWorkspaceTasks();
+  const projects=taskProjectChoices();
+  const filtered=workspaceTasks.filter(task=>(taskProjectFilter==='all'||task.project_id===taskProjectFilter)&&(taskPriorityFilter==='all'||task.priority===taskPriorityFilter));
+  const syncText=taskSyncStatus==='connected'?'Synced to workspace':taskSyncStatus==='checking'?'Checking workspace…':'Saved on this device';
+  const createForm=taskFormOpen?`<form id="taskCreateForm" class="task-create-form card panel"><h2>New task</h2><label class="field"><span>Task name</span><input id="taskTitle" name="title" required maxlength="200" placeholder="What needs to get done?"></label><label class="field"><span>Notes</span><textarea name="description" rows="3" maxlength="2000" placeholder="Add useful details (optional)"></textarea></label><div class="task-form-row"><label class="field"><span>Project</span><select name="project_id"><option value="">No project</option>${projects.map(([id,name])=>`<option value="${esc(id)}" ${state.brief?.request_id===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label><label class="field"><span>Priority</span><select name="priority">${taskPriorities.map(([id,label])=>`<option value="${id}" ${id==='medium'?'selected':''}>${label}</option>`).join('')}</select></label><label class="field"><span>Due date</span><input name="due_date" type="date"></label></div><input type="hidden" name="status" value="${esc(taskFormStatus)}"><div class="row"><button class="primary" type="submit">Create task</button><button class="secondary" type="button" data-task-cancel>Cancel</button></div></form>`:'';
+  const controls=`<div class="task-toolbar"><label><span>Project</span><select id="taskProjectFilter"><option value="all">All projects</option>${projects.map(([id,name])=>`<option value="${esc(id)}" ${taskProjectFilter===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label><label><span>Priority</span><select id="taskPriorityFilter"><option value="all">Any priority</option>${taskPriorities.map(([id,label])=>`<option value="${id}" ${taskPriorityFilter===id?'selected':''}>${label}</option>`).join('')}</select></label><span class="task-sync-state">${esc(syncText)}</span><div class="task-view-switch" role="group" aria-label="Task layout"><button type="button" data-task-view="board" aria-pressed="${taskViewMode==='board'}" class="${taskViewMode==='board'?'active':''}">Board</button><button type="button" data-task-view="list" aria-pressed="${taskViewMode==='list'}" class="${taskViewMode==='list'?'active':''}">List view</button></div></div>`;
+  const body=taskViewMode==='board'?`<div class="task-board">${taskStatuses.map(([status,label])=>{const items=filtered.filter(task=>task.status===status);return `<section class="task-column" aria-label="${label}"><div class="task-column-head"><div><h2>${label}</h2><span>${items.length}</span></div><button type="button" data-task-new-status="${status}" aria-label="Add task to ${label}">+ New task</button></div><div class="task-column-items">${items.map(taskCard).join('')||'<p class="task-empty">No tasks yet.</p>'}</div></section>`;}).join('')}</div>`:`<div class="task-list">${filtered.length?filtered.map(task=>`<div class="task-list-row">${taskCard(task)}</div>`).join(''):'<div class="card panel task-empty-state">No tasks match these filters. Add a task or change the filters.</div>'}</div>`;
+  return `<section class="tasks-page"><div class="tasks-page-head"><div><span class="workspace-kicker">WORKSPACE</span><h1>Tasks</h1><p>Organize the next actions across your projects.</p></div><button type="button" class="primary" data-task-new-status="todo">${icon('plus',16)} New task</button></div>${controls}${taskSyncMessage?`<p class="task-sync-message" role="status">${esc(taskSyncMessage)}</p>`:''}${createForm}${body}</section>`;
+}
+function readCalendarDraft(){
+  const form=$('workspaceCalendarForm');
+  if(form){
+    const data=new FormData(form);
+    return {title:String(data.get('eventTitle')||'').trim(),date:String(data.get('eventDate')||''),time:String(data.get('eventTime')||''),duration:Number(data.get('eventDuration')||30),agenda:String(data.get('eventAgenda')||'').trim()};
+  }
+  return {title:$('calTitle')?.value.trim()||'',date:$('calDate')?.value||'',time:$('calTime')?.value||'',duration:30,agenda:$('calAgenda')?.value.trim()||''};
+}
+function createCalendarDraft(mode){
+  const draft=readCalendarDraft();
+  if(!draft.title||!draft.date||!draft.time){toast('Add an event title, date, and start time first.');return;}
+  const start=new Date(`${draft.date}T${draft.time}:00`);
+  if(!Number.isFinite(start.getTime())){toast('Choose a valid event date and time.');return;}
+  const end=new Date(start.getTime()+Math.max(15,Math.min(240,draft.duration||30))*60*1000);
+  const utcStamp=value=>value.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+  const localStamp=value=>[value.getFullYear(),String(value.getMonth()+1).padStart(2,'0'),String(value.getDate()).padStart(2,'0')].join('')+'T'+[value.getHours(),value.getMinutes(),value.getSeconds()].map(part=>String(part).padStart(2,'0')).join('');
+  if(mode==='google'){
+    const url=new URL('https://calendar.google.com/calendar/render');
+    url.searchParams.set('action','TEMPLATE');url.searchParams.set('text',draft.title);url.searchParams.set('dates',`${localStamp(start)}/${localStamp(end)}`);url.searchParams.set('details',draft.agenda);
+    const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone;if(timezone)url.searchParams.set('ctz',timezone);
+    window.open(url.toString(),'_blank','noopener,noreferrer');
+    $('calendarPrepDialog')?.close();toast('Review the event in Google Calendar, then save it there.');return;
+  }
+  const escapeIcs=value=>String(value||'').replace(/\\/g,'\\\\').replace(/,/g,'\\,').replace(/;/g,'\\;').replace(/\r?\n/g,'\\n');
+  const file=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//BriefReady//Calendar Draft//EN','BEGIN:VEVENT','UID:briefready-'+Date.now()+'@briefready.local','DTSTAMP:'+utcStamp(new Date()),'DTSTART:'+utcStamp(start),'DTEND:'+utcStamp(end),'SUMMARY:'+escapeIcs(draft.title),'DESCRIPTION:'+escapeIcs(draft.agenda),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  download('briefready-calendar-event.ics',file,'text/calendar;charset=utf-8');$('calendarPrepDialog')?.close();toast('Calendar invite downloaded.');
+}
+function calendarPageView(){
+  const now=new Date(),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  const dateValue=`${tomorrow.getFullYear()}-${String(tomorrow.getMonth()+1).padStart(2,'0')}-${String(tomorrow.getDate()).padStart(2,'0')}`;
+  const brief=state.brief;
+  const titleValue=brief?`BriefReady · ${generateSmartBriefTitle(brief)}`:'BriefReady planning session';
+  const openDecisions=brief?active(brief.missing_decisions).filter(item=>!(item.resolved_value||'').trim()).map(item=>`- ${item.field}`):[];
+  const agenda=openDecisions.length?`Open decisions to confirm:\n${openDecisions.join('\n')}`:'Review project requirements and agree on next steps.';
+  return heading('Calendar','Prepare a project check-in from your active brief. You review and save the event in Google Calendar.',
+    '<span class="integration-state is-manual">Draft only</span>')+`
+    <div class="integration-layout">
+      <form id="workspaceCalendarForm" class="card panel integration-form" novalidate>
+        <div class="integration-card-heading"><div><span class="workspace-kicker">EVENT DETAILS</span><h2>Plan a check-in</h2><p>Draft an event using this browser’s local time zone.</p></div>${icon('calendar',24)}</div>
+        <label class="field"><span>Event title</span><input name="eventTitle" required maxlength="160" value="${esc(titleValue)}"></label>
+        <div class="calendar-field-grid"><label class="field"><span>Date</span><input name="eventDate" type="date" required value="${dateValue}"></label><label class="field"><span>Start time</span><input name="eventTime" type="time" required value="10:00"></label><label class="field"><span>Length</span><select name="eventDuration"><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1.5 hours</option></select></label></div>
+        <label class="field"><span>Agenda and open questions</span><textarea name="eventAgenda" rows="5" maxlength="4000">${esc(agenda)}</textarea></label>
+        <div class="integration-form-actions"><button type="button" class="secondary" data-action="downloadCalendarPageIcs">Download .ics</button><button type="button" class="primary" data-action="openCalendarPageDraft">Open Google Calendar ${icon('up',14)}</button></div>
+      </form>
+      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>Review before saving</h2><p>This opens a prefilled Google Calendar draft. BriefReady does not write to your calendar or invite anyone automatically.</p><div class="integration-status-row"><span class="integration-state is-manual">Manual save</span><span>Google Calendar OAuth is not connected</span></div><a href="https://developers.google.com/workspace/calendar/api/auth" target="_blank" rel="noreferrer">Calendar access details ${icon('up',13)}</a></aside>
+    </div>`;
+}
+function mcpPageView(){
+  const endpoint=(state.api||location.origin).replace(/\/+$/,'')+'/api/mcp';
+  const status=mcpConnectionStatus==='connected'?'<span class="integration-state is-ready">Connected for this session</span>':mcpConnectionStatus==='checking'?'<span class="integration-state is-manual">Checking connection…</span>':mcpConnectionStatus==='error'?'<span class="integration-state is-error">Connection check failed</span>':'<span class="integration-state is-manual">Sign-in required to test</span>';
+  return heading('Connect MCP','Give a compatible AI client permissioned access to BriefReady projects and tasks.',status)+`
+    <div class="integration-layout">
+      <section class="card panel integration-form">
+        <div class="integration-card-heading"><div><span class="workspace-kicker">MODEL CONTEXT PROTOCOL</span><h2>BriefReady MCP</h2><p>Authenticated tools for reading projects and tasks, plus explicitly confirmed task staging.</p></div>${icon('plug',24)}</div>
+        <div class="mcp-endpoint-block"><label for="mcpEndpoint">Server address</label><div class="mcp-endpoint-line"><code id="mcpEndpoint">${esc(endpoint)}</code><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy address</button></div></div>
+        <div class="integration-status-row"><span>Session check</span><strong>${mcpConnectionStatus==='connected'?'Ready':mcpConnectionStatus==='error'?'Needs attention':'Not checked'}</strong></div>
+        ${mcpConnectionMessage?`<p class="task-sync-message" role="status">${esc(mcpConnectionMessage)}</p>`:''}
+        <div class="integration-form-actions"><button type="button" class="primary" data-action="testMcpConnection">Test signed-in connection</button></div>
+      </section>
+      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>What a connected client can do</h2><ul><li>Read projects and task lists in your workspace.</li><li>Create a task only when the tool call includes human confirmation.</li><li>Use your current authenticated session for the in-app check, or inspect <code>/.well-known/oauth-protected-resource</code> for RFC 9728 metadata.</li></ul><p>One-click interactive OAuth 2.1 authorization-code consent for external ChatGPT or Claude clients is not implemented yet, so this page does not claim they are auto-connected.</p><a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization" target="_blank" rel="noreferrer">MCP authorization requirements ${icon('up',13)}</a></aside>
+    </div>`;
+}
+async function createWorkspaceTask(form){
+  const data=new FormData(form);const {user,key}=taskOwnerContext();
+  const payload={title:String(data.get('title')||'').trim(),description:String(data.get('description')||'').trim(),status:String(data.get('status')||'todo'),priority:String(data.get('priority')||'medium'),project_id:String(data.get('project_id')||'')||null,due_date:String(data.get('due_date')||'')||null};
+  if(!payload.title)return;
+  const localTask=normalizeWorkspaceTask({...payload,id:'local_'+Date.now().toString(36),localOnly:true});
+  workspaceTasks=[localTask,...workspaceTasks];saveWorkspaceTasks();taskFormOpen=false;render();
+  if(!user){toast('Task saved on this device. Sign in to sync it across devices.');return;}
+  try{
+    const result=await api('/api/ops/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(taskOwnerKey!==key)return;
+    const remote=normalizeWorkspaceTask(result.data);workspaceTasks=workspaceTasks.filter(task=>task.id!==localTask.id);workspaceTasks.unshift(remote);taskSyncStatus='connected';taskSyncMessage='';saveWorkspaceTasks();render();toast('Task added to your workspace.');
+  }catch{
+    localTask.localOnly=true;saveWorkspaceTasks();taskSyncStatus='device';taskSyncMessage='Task saved on this device because workspace sync is unavailable.';render();toast('Task saved on this device.');
+  }
+}
+async function updateWorkspaceTaskStatus(id,status){
+  if(!taskStatuses.some(([value])=>value===status))return;
+  const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
+  const previous=task.status;task.status=status;saveWorkspaceTasks();render();
+  const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
+  try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});if(taskOwnerKey===key){taskSyncStatus='connected';taskSyncMessage='';saveWorkspaceTasks();}}
+  catch{if(taskOwnerKey===key){task.status=status;task.localOnly=true;taskSyncStatus='device';taskSyncMessage='Status saved on this device because workspace sync is unavailable.';saveWorkspaceTasks();toast('Status saved on this device.');}}
+  if(state.page==='tasks')render();
+}
 let toastTimer;
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
 function log(message){
@@ -178,6 +318,7 @@ function go(page,opts={}){
     page='share';
   }
   if(retiredComposerRoutes.has(page))page='dashboard';
+  if(retiredBriefRoutes.has(page))page='studio';
   if(page==='permissions'){window.__brSettingsTab='permissions';page='settings';}
   if(!pages[page])return;
   const prev=state.page;
@@ -289,7 +430,7 @@ function demoBrief(){
 async function api(path,options={}){
   const origin=state.api.replace(/\/+$/,'');
   const headers={...(options.headers||{})};
-  const needsAuth=/^\/api\/(cms|briefs|workspaces|auth)(\/|$|\?)/.test(path);
+  const needsAuth=/^\/api\/(cms|briefs|workspaces|auth|ops|mcp)(\/|$|\?)/.test(path);
   if(needsAuth){
     try{
       if(window.briefreadAuth?.getIdToken && !headers.Authorization && !headers.authorization){
@@ -348,7 +489,6 @@ function renderSavedMenu(i){
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
     </button>
     ${isOpen?`<div class="saved-menu-pop" role="menu">
-      <button type="button" role="menuitem" data-open="${i}">Open brief</button>
       <button type="button" role="menuitem" data-rename-saved="${i}">Rename</button>
       <button type="button" role="menuitem" data-dup="${i}">Duplicate</button>
       <button type="button" role="menuitem" data-export-saved="${i}">Export JSON</button>
@@ -441,6 +581,9 @@ function suggestedResearchQueries(b){
 }
 function view(){
   const b=state.brief;
+  if(state.page==='tasks')return workspaceTasksView();
+  if(state.page==='calendar')return calendarPageView();
+  if(state.page==='mcp')return mcpPageView();
   if(state.page==='workspace-clients')return briefWorkspaceClients();
   if(state.page==='workspace-documents')return briefWorkspaceDocuments();
   if(state.page==='policies')return policyView();
@@ -907,6 +1050,15 @@ document.addEventListener('click',async event=>{
   if(card&&!event.target.closest('button,a,input,select,textarea,[role="menu"]')){openSavedBrief(card.dataset.openBrief);return;}
   const el=event.target.closest('button');if(!el)return;
   const d=el.dataset;
+  if(d.taskNewStatus!==undefined){
+    taskFormOpen=true;
+    taskFormStatus=taskStatuses.some(([status])=>status===d.taskNewStatus)?d.taskNewStatus:'todo';
+    render();
+    requestAnimationFrame(()=>$('taskTitle')?.focus());
+    return;
+  }
+  if(d.taskCancel!==undefined){taskFormOpen=false;render();return;}
+  if(d.taskView){taskViewMode=d.taskView==='list'?'list':'board';render();return;}
   if(d.savedMenu!==undefined){const idx=+d.savedMenu;openSavedMenuIndex=openSavedMenuIndex===idx?null:idx;render();return;}
   if(d.settingsTab){window.__brSettingsTab=d.settingsTab;render();return;}
   if(d.sampleCat){sampleCategoryFilter=d.sampleCat;render();return;}
@@ -931,8 +1083,17 @@ document.addEventListener('click',async event=>{
     return;
   }
   if(d.renameSaved!==undefined){
-    const src=state.saved[+d.renameSaved];
-    if(src){const next=prompt('Rename saved brief:',src.title);if(next&&next.trim()){src.title=next.trim().slice(0,80);saveProjects();render();toast('Brief renamed.');}}
+    const index=Number(d.renameSaved),src=state.saved[index];
+    openSavedMenuIndex=null;
+    if(src){
+      const next=prompt('Rename saved brief:',src.title);
+      const clean=String(next||'').trim().replace(/\s+/g,' ').slice(0,80);
+      if(clean&&clean!==src.title){
+        const previous=src.title;src.title=clean;
+        if(saveProjects()){render();toast('Brief renamed.');}
+        else{src.title=previous;render();}
+      }else render();
+    }
     return;
   }
   if(d.exportSaved!==undefined){
@@ -984,42 +1145,23 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'openGoogleCalTemplate':{
-        const title=$('calTitle')?.value.trim();
-        const date=$('calDate')?.value;
-        const time=$('calTime')?.value;
-        if(!title||!date||!time){toast('Add an event title, date, and start time first.');break;}
-        const start=new Date(`${date}T${time}:00`);
-        if(!Number.isFinite(start.getTime())){toast('Choose a valid event date and time.');break;}
-        const end=new Date(start.getTime()+30*60*1000);
-        const stamp=value=>value.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
-        const url=new URL('https://calendar.google.com/calendar/render');
-        url.searchParams.set('action','TEMPLATE');
-        url.searchParams.set('text',title);
-        url.searchParams.set('dates',`${stamp(start)}/${stamp(end)}`);
-        url.searchParams.set('details',$('calAgenda')?.value.trim()||'');
-        window.open(url.toString(),'_blank','noopener,noreferrer');
-        $('calendarPrepDialog')?.close();
-        toast('Review the event in Google Calendar, then save it there.');
+        createCalendarDraft('google');
         break;
       }
       case 'downloadCalendarIcs':{
-        const title=$('calTitle')?.value.trim();
-        const date=$('calDate')?.value;
-        const time=$('calTime')?.value;
-        if(!title||!date||!time){toast('Add an event title, date, and start time first.');break;}
-        const start=new Date(`${date}T${time}:00`);
-        if(!Number.isFinite(start.getTime())){toast('Choose a valid event date and time.');break;}
-        const end=new Date(start.getTime()+30*60*1000);
-        const stamp=value=>value.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
-        const escapeIcs=value=>String(value||'').replace(/\\/g,'\\\\').replace(/,/g,'\\,').replace(/;/g,'\\;').replace(/\r?\n/g,'\\n');
-        const content=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//BriefReady//Calendar Draft//EN','BEGIN:VEVENT','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'DTEND:'+stamp(end),'SUMMARY:'+escapeIcs(title),'DESCRIPTION:'+escapeIcs($('calAgenda')?.value.trim()||''),'END:VEVENT','END:VCALENDAR'].join('\r\n');
-        const blob=new Blob([content],{type:'text/calendar;charset=utf-8'});
-        const link=document.createElement('a');
-        link.href=URL.createObjectURL(blob);link.download='briefready-calendar-event.ics';link.click();
-        setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-        $('calendarPrepDialog')?.close();
-        toast('Calendar invite downloaded.');
+        createCalendarDraft('ics');
         break;
+      }
+      case 'openCalendarPageDraft':createCalendarDraft('google');break;
+      case 'downloadCalendarPageIcs':createCalendarDraft('ics');break;
+      case 'testMcpConnection':{
+        mcpConnectionStatus='checking';mcpConnectionMessage='Checking the protected server with your signed-in session…';render();
+        try{
+          const result=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'workspace-connection-check',method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'briefready-workspace',version:'1.0.0'}}})});
+          if(result?.result?.serverInfo?.name!=='briefready-mcp')throw new Error('The endpoint responded but did not identify as BriefReady MCP.');
+          mcpConnectionStatus='connected';mcpConnectionMessage='BriefReady MCP responded to the signed-in connection check. External clients still need OAuth setup.';toast('Signed-in MCP connection is working.');
+        }catch(error){mcpConnectionStatus='error';mcpConnectionMessage=error?.status===401?'Sign in with Google to test this protected connection.':error?.message||'Could not reach the MCP endpoint.';toast('MCP connection check did not pass.');}
+        render();break;
       }
       case 'copyMcpEndpoint':{
         const endpoint=$('mcpEndpoint')?.textContent?.trim();
@@ -1080,10 +1222,14 @@ document.addEventListener('change',event=>{
   const el=event.target;
   if(el.id==='savedTypeSelect'){savedTypeFilter=el.value;render();return;}
   if(el.id==='savedSortSelect'){savedSortOrder=el.value;render();return;}
+  if(el.id==='taskProjectFilter'){taskProjectFilter=el.value;render();return;}
+  if(el.id==='taskPriorityFilter'){taskPriorityFilter=el.value;render();return;}
+  if(el.dataset.taskStatus){void updateWorkspaceTaskStatus(el.dataset.taskStatus,el.value);return;}
   if(el.dataset.dod){const item=state.brief.definition_of_done.find(x=>x.id===el.dataset.dod);if(item)item.checked=el.checked;}
 });
 document.addEventListener('submit',async event=>{
   const form=event.target;
+  if(form.id==='taskCreateForm'){event.preventDefault();await createWorkspaceTask(form);return;}
   if(form.id==='settingsForm'){
     event.preventDefault();const raw=$('apiOrigin').value.trim().replace(/\/+$/,'');
     if(raw){try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.pathname!=='/'||u.search||u.hash||u.username||u.password)throw new Error();}catch{toast('Enter a valid HTTP or HTTPS origin.');return;}}
@@ -1128,10 +1274,12 @@ window.addEventListener('popstate',()=>{
   state.page=resolved;
   syncDocumentTitle(resolved);
   if(retiredComposerRoutes.has(raw))history.replaceState({page:'dashboard'},'', '#dashboard');
+  else if(retiredBriefRoutes.has(raw))history.replaceState({page:'studio'},'', '#studio');
   closeMenu();render();window.scrollTo(0,0);$('content')?.scrollTo(0,0);
 });
 const initialPage=location.hash.slice(1);
 state.page=parseHashRoute(initialPage);
 if(retiredComposerRoutes.has(initialPage))history.replaceState({page:'dashboard'},'', '#dashboard');
+else if(retiredBriefRoutes.has(initialPage))history.replaceState({page:'studio'},'', '#studio');
 syncDocumentTitle(state.page);
 render();

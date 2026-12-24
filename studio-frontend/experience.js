@@ -3,6 +3,7 @@ const embeddedPreview=new URLSearchParams(location.search).has('preview');
 let studioMounted=false,waitingForReview=true,studioProcessing=false,studioResultReady=false,processingRun=0,processingIndex=0;
 let landingObserver=null,landingScrollHandler=null;
 let tipIndex=0,tipTimer=null,tipPaused=false,msgSeq=0;
+const tipAddedToInput=new Set();
 const studioMessages=[];
 const STUDIO_SVGS={
   spark:'<svg class="studio-svg-spark" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="brSparkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs><path fill="url(#brSparkG)" d="M12 2c1.1 5.2 3.4 7.5 8.6 8.6-5.2 1.1-7.5 3.4-8.6 8.6-1.1-5.2-3.4-7.5-8.6-8.6C8.6 9.5 10.9 7.2 12 2z"/></svg>',
@@ -40,7 +41,7 @@ const studioTips=[
   {
     id:'options',
     title:'Option A vs Option B',
-    desc:'Compare a lean first release against full scope in Task Plan with phased tasks and acceptance checks.',
+    desc:'Compare a lean first release with full scope, then capture the next actions and acceptance checks.',
     tone:'cyan',
     svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG4" x1="10" y1="10" x2="46" y2="46"><stop stop-color="#38bdf8"/><stop offset="60%" stop-color="#818cf8"/><stop offset="100%" stop-color="#c084fc"/></linearGradient></defs><rect x="10" y="12" width="16" height="32" rx="4" stroke="url(#tipG4)" stroke-width="3"/><rect x="30" y="12" width="16" height="20" rx="4" stroke="#94a3b8" stroke-width="2.5" opacity=".75"/><path d="M15 21h6M15 28h6M35 21h6" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/></svg>'
   },
@@ -113,6 +114,24 @@ function buildDynamicChecklist(rawText,files=[],routeTier='auto'){
 function formatElapsed(ms){
   const sec=Math.max(0.1,(ms||100)/1000);
   return sec<1?`${sec.toFixed(1)}s`:`${Math.round(sec)}s`;
+}
+function friendlyProviderLabel(provider,model){
+  const providerId=String(provider||'').trim().toLowerCase();
+  const modelId=String(model||'').trim();
+  if(!modelId){
+    if(providerId==='gemini')return 'Gemini';
+    if(providerId==='groq')return 'Groq';
+    if(providerId==='openrouter')return 'OpenRouter';
+    return providerId?providerId.replace(/[_-]+/g,' ').replace(/\b\w/g,s=>s.toUpperCase()):'AI review';
+  }
+  const shortModel=modelId.split('/').pop().replace(/[_-]+/g,' ').trim();
+  let readable=shortModel;
+  if(/^gpt\s/i.test(readable))readable=readable.replace(/^gpt\s/i,'GPT ');
+  else if(/^claude\s/i.test(readable))readable=readable.replace(/^claude\s/i,'Claude ');
+  else if(/^gemini\s/i.test(readable))readable=readable.replace(/^gemini\s/i,'Gemini ');
+  else readable=readable.replace(/^([a-z])/i,(_,letter)=>letter.toUpperCase());
+  const source=providerId==='openrouter'?(/\bgpt\b/i.test(readable)?'OpenAI · OpenRouter':/claude/i.test(readable)?'Anthropic · OpenRouter':'OpenRouter'):providerId==='groq'?'Groq':providerId==='gemini'?'Google':'AI service';
+  return `${readable.slice(0,56)} · ${source}`;
 }
 function tierLabel(route){
   if(route==='deterministic')return 'Local Rules · 0 AI calls';
@@ -533,6 +552,7 @@ function paintStudioWait(){
   const prev=studioTips[(tipIndex-1+total)%total];
   const curr=studioTips[tipIndex];
   const next=studioTips[(tipIndex+1)%total];
+  const tipAdded=tipAddedToInput.has(curr.id);
   const eyebrow=studioProcessing?'<span class="tips-live-dot" aria-hidden="true"></span> Working on your brief':'Waiting for content';
   const card=(tip,cls,delta)=>`<button type="button" class="tip-card ${cls} tone-${tip.tone}" ${delta?`data-tip-step="${delta}"`:''} aria-label="${esc(tip.title)}"><span class="tip-icon">${tip.svg}</span><strong>${esc(tip.title)}</strong><small>${esc(tip.desc)}</small></button>`;
   wait.innerHTML=`<div class="tips-stage" data-tips-stage="1">
@@ -548,6 +568,7 @@ function paintStudioWait(){
       ${card(next,'side right',1)}
     </div>
     <div class="tip-dots" role="tablist" aria-label="Choose tip">${studioTips.map((t,i)=>`<button type="button" class="${i===tipIndex?'active':''}" data-tip-goto="${i}" role="tab" aria-selected="${i===tipIndex}" aria-label="Tip ${i+1}: ${esc(t.title)}"></button>`).join('')}</div>
+    <button type="button" class="tip-add-button" data-tip-add="${esc(curr.id)}" aria-pressed="${tipAdded}" ${tipAdded?'disabled':''}><span aria-hidden="true">${tipAdded?'✓':'+'}</span>${tipAdded?'Added to chat':'Add tip to chat'}</button>
   </div>`;
   if(!tipTimer)startTipTimer();
 }
@@ -573,7 +594,7 @@ async function startStudioAnalysis(){
   const activeMsg={
     id:'m'+(++msgSeq),
     role:'assistant',
-    meta:'Reviewing your request…',
+    meta:'Choosing a review path…',
     text:'',
     checklist:checklist.length?checklist:null,
     streaming:true,
@@ -586,6 +607,7 @@ async function startStudioAnalysis(){
     paintStudioMessages();
   };
   paintStudioMessages();paintStudioWait();
+  let completedWithProvider='';
   const advance=async idx=>{
     if(activeMsg.checklist){
       activeMsg.checklist.forEach((s,i)=>{
@@ -619,7 +641,7 @@ async function startStudioAnalysis(){
           execute_decision_if_selected:true,
         }).catch(()=>({route:'decision_then_llm',use_decision_model:true,use_llm_model:true,reason:'Default dual-model pipeline.',estimated_usage:'Decision Gate + LLM'}));
         state.routeDecision=routeRes;
-        activeMsg.meta='Checking your request…';
+        activeMsg.meta=routeRes.route==='decision_only'?'Quick check · gathering missing details':'Full brief review · checking source material';
 
         if(routeRes.route==='deterministic'){
           activeMsg.checklist=null;
@@ -653,6 +675,7 @@ async function startStudioAnalysis(){
             : Promise.resolve(null),
         ]);
         if(!result.decision_gate||!Array.isArray(result.confirmed_items))throw new Error('Unexpected response');
+        completedWithProvider=friendlyProviderLabel(result.provider_metadata?.provider,result.provider_metadata?.model);
         const hasBinaryFiles=state.files.some(f=>!/\.(txt|md|csv|json)$/i.test(f.name));
         brief={...result,original_request:hasBinaryFiles?(result.original_request||collected.source):collected.source,
           confirmed_items:result.confirmed_items.map(item=>({...item,human_approved:false}))};
@@ -672,7 +695,7 @@ async function startStudioAnalysis(){
     if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
     log('Analyzed & saved brief '+brief.request_id);
     if(activeMsg.checklist)activeMsg.checklist.forEach(s=>{s.status='done';});
-    activeMsg.meta='Draft ready for review';
+    activeMsg.meta=completedWithProvider?`${completedWithProvider} · Ready for review`:state.api?'Local draft · service unavailable':'Local draft · saved on this device';
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
     const replyText='Your brief is ready. Review the requirements, source quotes, and open questions on the right before sharing it.';
     paintStudioMessages();paintStudioWait();
@@ -711,7 +734,7 @@ function briefChatAnswer(text,brief){
   }
   if(kind==='options'){
     const opts=typeof buildLocalSolutionOptions==='function'?buildLocalSolutionOptions(brief):[];
-    return opts.length?opts.map(o=>`- **${o.label}:** ${o.summary}`).join('\n'):'Open Task Plan to compare Option A vs Option B.';
+    return opts.length?opts.map(o=>`- **${o.label}:** ${o.summary}`).join('\n'):'Ask me to compare a lean first release with the full requested scope.';
   }
   const items=kind==='summary'?(brief.confirmed_items||[]).map(x=>`\`${x.id}\` ${x.detail}`):
     kind==='missing'?(brief.missing_decisions||[]).map(x=>`**${x.field}:** `+(x.resolved_value||x.why_it_matters||'To be confirmed')):
@@ -736,7 +759,7 @@ function sendStudioMessage(text,options={}){
     return;
   }
 
-  // Run structured extraction in ANY language/script whenever the message is substantial non-question prose (not limited to English "plan" phrases)
+  // Run structured extraction in ANY language/script whenever the message is substantial non-question prose
   const isQuestionEnd=/[?？؟]$/.test(text.trim());
   const nonAsciiMultiClause=/[^\x00-\x7F]/.test(text)&&(text.length>=40||text.split(/[।॥。？！\n,]/).filter(Boolean).length>=2);
   const latinRequestCues=/\b(we need|i need|create|build|make|looking for|promotional|website|landing page|mobile app|video|logo|draft|convert|analyze|summarise|summarize)\b/i.test(text);
@@ -782,7 +805,7 @@ function sendStudioMessage(text,options={}){
         });
         if(res?.reply){
           pendingMsg.kind='analysis';
-          pendingMsg.meta=`${res.model||res.provider||'BriefReady AI'} · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+          pendingMsg.meta=`${friendlyProviderLabel(res.provider,res.model)} · ${formatElapsed(performance.now()-startedAt)}`;
           pendingMsg.followUps=Array.isArray(res.follow_ups)?res.follow_ups.slice(0,3):[];
           if(res.suggested_title&&currentBrief&&!currentBrief.custom_title){
             const cleanTitle=String(res.suggested_title).trim().slice(0,80);
@@ -851,6 +874,20 @@ function splitNotice(text){
   clearTimeout(splitNotice.timer);splitNotice.timer=setTimeout(()=>el.hidden=true,3200);
 }
 document.addEventListener('click',async e=>{
+  const addTipBtn=e.target.closest('[data-tip-add]');
+  if(addTipBtn){
+    const tip=studioTips.find(item=>item.id===addTipBtn.dataset.tipAdd);
+    const input=$('splitInput');
+    if(!tip||!input)return;
+    const suggestion=`Help me apply this BriefReady tip to the current brief:\n${tip.title}\n${tip.desc}`;
+    if(!input.value.includes(suggestion))input.value=input.value.trim()?`${input.value.trim()}\n\n${suggestion}`:suggestion;
+    tipAddedToInput.add(tip.id);
+    input.refreshComposer?.();
+    input.focus();
+    paintStudioWait();
+    splitNotice('Tip added to the chat draft. Review it before sending.');
+    return;
+  }
   const tipBtn=e.target.closest('[data-tip-step],[data-tip-goto]');
   if(tipBtn){
     if(tipBtn.dataset.tipStep)stepStudioTip(Number(tipBtn.dataset.tipStep));
@@ -977,7 +1014,7 @@ document.addEventListener('click',async e=>{
   if(a==='device'){if(window.briefreadStudioPreview){window.briefreadStudioPreview.state.mobileView=!window.briefreadStudioPreview.state.mobileView;window.briefreadStudioPreview.paint();}return;}
   if(a==='fullscreen'){try{if(document.fullscreenElement)await document.exitFullscreen();else await $('splitStage').requestFullscreen();}catch{splitNotice('Fullscreen is unavailable in this browser.');}}
   if(a==='attach')$('splitFile').click();
-  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;pushAssistantReply('Chat cleared. Paste a new client request or ask about the active brief.',{meta:'BriefReady Studio · Ready',stream:false});}
+  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;tipAddedToInput.clear();pushAssistantReply('Chat cleared. Paste a new client request or ask about an active brief.',{meta:'BriefReady Studio · Ready',stream:false});paintStudioWait();}
 });
 document.addEventListener('submit',e=>{
   if(e.target.id==='splitForm'){
@@ -1001,25 +1038,6 @@ document.addEventListener('change',async e=>{
 });
 if(embeddedPreview){
   document.body.classList.add('is-preview');
-  const mountPreviewSubnav=()=>{
-    const bar=document.querySelector('.topbar');
-    if(!bar)return;
-    let nav=document.querySelector('.preview-subnav');
-    if(!nav){
-      nav=document.createElement('nav');
-      nav.className='preview-subnav';
-      nav.setAttribute('aria-label','Preview pages');
-      bar.insertAdjacentElement('afterend',nav);
-    }
-    const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
-    const items=[['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],['questions','Questions'],['research','Research'],['tasks','Task Plan'],['dod','DoD'],['changes','Changes'],['blueprint','Blueprint'],['exports','Exports'],['plugins','Plugins'],['freelance','Freelance'],['permissions','Permissions'],...(isOwner?[['cms','Vault']]:[]),['settings','Settings']];
-    nav.innerHTML=items.map(([id,label])=>`<button type="button" data-nav="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('');
-  };
-  setTimeout(mountPreviewSubnav,0);
-  window.addEventListener('briefread:auth-change',mountPreviewSubnav);
-  window.addEventListener('hashchange',()=>{
-    document.querySelectorAll('.preview-subnav button').forEach(b=>b.classList.toggle('active',b.dataset.nav===state.page));
-  });
   window.addEventListener('message',e=>{
     if(e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='briefread-studio-command')return;
     const {action,value}=e.data;

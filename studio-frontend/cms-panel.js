@@ -5,6 +5,7 @@ let cmsState = {
   loading: false,
   error: '',
   status: 0,
+  checkedAt: 0,
   dashboard: null,
   deepHealth: null,
   notice: '',
@@ -40,6 +41,7 @@ async function fetchCmsDashboard() {
     else if (/403|forbidden|owner/i.test(cmsState.error)) cmsState.status = 403;
   } finally {
     cmsState.loading = false;
+    cmsState.checkedAt = Date.now();
     if (state.page === 'cms') render();
   }
 }
@@ -50,7 +52,7 @@ function cmsPoolCards(pools) {
     const pol = p.policy || {};
     const keys = Array.isArray(p.keys) ? p.keys : [];
     const targetSlots = pol.target_slots || 0;
-    return `<article class="card panel stack">
+    return `<article class="card panel stack cms-pool-card">
       <div class="row" style="flex-wrap:wrap;gap:8px">
         <div class="grow">
           <h2>${esc(pol.label || pol.pool)}</h2>
@@ -159,23 +161,39 @@ function cmsView() {
   const healthyKeys = pools.reduce((acc, p) => acc + (p.healthy_count || 0), 0);
   const totalReqs = pools.reduce((acc, p) => acc + (p.total_requests || 0), 0);
   const total429 = pools.reduce((acc, p) => acc + (p.total_rate_limit_hits || 0), 0);
+  const configuredServices = [
+    Boolean(cmsState.deepHealth?.providers?.gemini?.configured),
+    Boolean(cmsState.deepHealth?.decision_api?.configured),
+    Boolean(cmsState.deepHealth?.auth?.firebase_configured),
+    Boolean(d?.storage_mode === 'durable_db'),
+  ].filter(Boolean).length;
+  const storageMode = d?.storage_mode || 'runtime_memory';
+  const durable = storageMode === 'durable_db';
+  const checkedLabel = cmsState.checkedAt ? new Date(cmsState.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Not checked yet';
 
-  return heading('Owner Vault', 'Manage encrypted 3-Decision & 5-LLM rotation pools, probe live health, and inspect rotation events.',
+  return heading('CMS dashboard', 'Manage provider key pools, inspect service readiness, and review rotation activity.',
     '<div class="row"><button type="button" class="secondary" data-cms-action="refresh">Refresh</button><a class="primary" href="/cms" style="text-decoration:none;display:inline-flex;align-items:center;padding:8px 14px">Standalone Vault</a></div>') + `
     ${cmsState.notice ? `<div class="notice" style="margin-bottom:14px">${esc(cmsState.notice)}</div>` : ''}
     ${cmsState.error ? `<div class="notice error" style="margin-bottom:14px">${esc(cmsState.error)}</div>` : ''}
     ${cmsState.loading && !d ? '<div class="card panel"><p class="muted">Loading encrypted CMS dashboard from Vercel API…</p></div>' : ''}
     ${d ? `<div class="view-stack">
-      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <section class="card panel cms-status-hero" aria-label="CMS service overview">
+        <div><span class="workspace-kicker">SYSTEM OVERVIEW</span><h2>Provider operations</h2><p>${cmsState.deepHealth ? `${configuredServices}/4 core service checks ready.` : 'Service health is unavailable until the live probe completes.'} Key material stays masked in this dashboard.</p></div>
+        <span class="integration-state ${durable ? 'is-ready' : 'is-manual'}">${durable ? 'Durable storage' : 'Runtime storage'}</span>
+        <div class="cms-status-meta"><span><i class="cms-status-dot ${durable ? 'is-ready' : ''}"></i>${durable ? 'Vault changes persist in database' : 'Vault changes may reset when the server restarts'}</span><span>Health checked ${checkedLabel}</span></div>
+      </section>
+      <div class="grid cms-metric-grid">
         <div class="card metric"><span class="metric-icon">${icon('shield', 18)}</span><b>${healthyKeys}/${totalKeys}</b><small>Healthy keys</small></div>
         <div class="card metric"><span class="metric-icon">${icon('layers', 18)}</span><b>${pools.length}</b><small>Key pools</small></div>
         <div class="card metric"><span class="metric-icon">${icon('activity', 18)}</span><b>${totalReqs}</b><small>Total requests</small></div>
         <div class="card metric"><span class="metric-icon">${icon('gauge', 18)}</span><b>${total429}</b><small>429 failovers</small></div>
       </div>
-      <div class="row" style="flex-wrap:wrap">
-        <button type="button" class="${cmsState.tab === 'pools' ? 'primary' : 'secondary'}" data-cms-tab="pools">Pools & Slots</button>
-        <button type="button" class="${cmsState.tab === 'events' ? 'primary' : 'secondary'}" data-cms-tab="events">Events & Logs</button>
-        <button type="button" class="${cmsState.tab === 'infra' ? 'primary' : 'secondary'}" data-cms-tab="infra">Infra & Flags</button>
+      <div class="cms-tab-row">
+        <div class="cms-tabs" role="tablist" aria-label="CMS dashboard sections">
+          <button type="button" role="tab" aria-selected="${cmsState.tab === 'pools'}" class="${cmsState.tab === 'pools' ? 'is-active' : ''}" data-cms-tab="pools">Pools &amp; Slots</button>
+          <button type="button" role="tab" aria-selected="${cmsState.tab === 'events'}" class="${cmsState.tab === 'events' ? 'is-active' : ''}" data-cms-tab="events">Events &amp; Logs</button>
+          <button type="button" role="tab" aria-selected="${cmsState.tab === 'infra'}" class="${cmsState.tab === 'infra' ? 'is-active' : ''}" data-cms-tab="infra">Infrastructure</button>
+        </div>
         ${tag('Storage: ' + (d.storage_mode || 'runtime_memory'), d.storage_mode !== 'durable_db')}
       </div>
       ${cmsState.tab === 'pools' ? `

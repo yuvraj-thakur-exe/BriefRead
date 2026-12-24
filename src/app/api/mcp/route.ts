@@ -153,6 +153,14 @@ export async function POST(request: Request) {
       rl.rateLimit.headers
     );
   } catch (err) {
-    return buildApiErrorResponse(request, requestId, err, 'MCP request failed.');
+    const res = buildApiErrorResponse(request, requestId, err, 'MCP request failed.');
+    if (res.status === 401) {
+      const origin = new URL(request.url).origin;
+      res.headers.set(
+        'WWW-Authenticate',
+        `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`
+      );
+    }
+    return res;
   }
 }

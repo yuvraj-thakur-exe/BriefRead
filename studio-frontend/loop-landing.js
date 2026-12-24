@@ -39,12 +39,12 @@ if(!reduced){
  const lenis=new Lenis({lerp:.09,anchors:true});
  lenis.on('scroll',ScrollTrigger.update);
  gsap.ticker.add(t=>lenis.raf(t*1000));gsap.ticker.lagSmoothing(0);
- gsap.from(tiles,{scale:.4,opacity:0,duration:.7,stagger:{amount:.6,from:'center'},ease:'power2.out',delay:1.4});
+ gsap.from(tiles,{scale:.4,opacity:0,duration:.6,stagger:{amount:.45,from:'center'},ease:'power2.out',delay:.5});
  setInterval(cycle,2400);
  gsap.to('.tile:not(:nth-child(17))',{y:18,scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:true}});
 }else{$('#loader').hidden=true}
 if(!reduced){
- const counter={n:0};gsap.to(counter,{n:100,duration:1.4,ease:'power2.inOut',onUpdate(){ $('#percent').textContent=Math.round(counter.n)+' %'},onComplete(){gsap.to('#loader',{yPercent:-100,duration:.75,ease:'power4.inOut',onComplete(){$('#loader').hidden=true}})}});
+ const counter={n:0};gsap.to(counter,{n:100,duration:.45,ease:'power2.out',onUpdate(){ $('#percent').textContent=Math.round(counter.n)+' %'},onComplete(){gsap.to('#loader',{yPercent:-100,duration:.35,ease:'power4.inOut',onComplete(){$('#loader').hidden=true}})}});
 }
 const orbitColors=[0,2,1,3,0,2,1];
 $('#orbit').innerHTML='<div class="orbit-core">'+mark+'</div><div class="orbit-ring">'+orbitColors.map((c,i)=>{

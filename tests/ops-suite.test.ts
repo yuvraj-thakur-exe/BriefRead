@@ -15,6 +15,7 @@ import { GET as getDocuments, POST as postDocument } from '@/app/api/ops/documen
 import { GET as getRecordings, POST as postRecording } from '@/app/api/ops/recordings/route';
 import { GET as getOverview } from '@/app/api/ops/overview/route';
 import { POST as postMcp } from '@/app/api/mcp/route';
+import { GET as getProtectedResourceMeta } from '@/app/.well-known/oauth-protected-resource/route';
 
 describe('BriefReady Freelance Ops Suite — Schemas & Fail-Closed Routes', () => {
   it('validates client, project 4-stage pipeline, Kanban task, timer, document, and recording schemas', () => {
@@ -179,5 +180,25 @@ describe('BriefReady Freelance Ops Suite — Schemas & Fail-Closed Routes', () =
       expect(res.headers.get('x-request-id'), label).toBeTruthy();
       expect(res.headers.get('x-content-type-options'), label).toBe('nosniff');
     }
+
+    const mcpUnauth = await postMcp(
+      new Request('https://briefread-api.vercel.app/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+      })
+    );
+    expect(mcpUnauth.status).toBe(401);
+    expect(mcpUnauth.headers.get('www-authenticate')).toContain(
+      'https://briefread-api.vercel.app/.well-known/oauth-protected-resource'
+    );
+
+    const metaRes = await getProtectedResourceMeta(
+      new Request('https://briefread-api.vercel.app/.well-known/oauth-protected-resource')
+    );
+    expect(metaRes.status).toBe(200);
+    const metaJson = await metaRes.json();
+    expect(metaJson.resource).toBe('https://briefread-api.vercel.app/api/mcp');
+    expect(metaJson.scopes_supported).toContain('tasks:stage_confirmed');
   });
 });

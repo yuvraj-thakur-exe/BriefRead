@@ -461,4 +461,11 @@ document.addEventListener('click', async (event) => {
     setupExit();
     toast('Signed out.');
   }
+  if (action === 'switch-account') {
+    await window.briefreadAuth?.signOut?.();
+    try { writeLocal('briefread.studio.profile.active', false); } catch {}
+    setupDraft = null; authErrorMessage = ''; authConsentChecked = false;
+    go('signin');
+    toast('Choose the Google account you want to use.');
+  }
 });

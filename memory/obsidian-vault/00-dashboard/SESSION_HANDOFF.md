@@ -170,3 +170,25 @@
 - Removed Forest from theme choices; stored Forest preference falls back to Obsidian. Home remains the new brief composer, with no separate sidebar New brief item.
 - Verified seven Studio scripts with `node --check`; Firebase build passed with the Vercel API base URL; `npm run check` passed security, TypeScript, and all 27 suites / 148 tests. Lint: 0 errors, 51 warnings.
 - The local browser connector reported access unavailable, so this final nav change still needs a visual review at desktop and mobile widths. No deployment was performed.
+
+## UI integration follow-up — 2026-12-24
+
+- Added and generated the standalone policy Back button; rebuilt the static preview at `out/`.
+- Removed the Home topbar and floating timer; retained sidebar search/theme access and the Home card timer.
+- Added reviewable Calendar draft/export controls and a Settings → Integrations MCP endpoint surface. Neither Google OAuth writes nor guided MCP client authentication are connected.
+- Simplified Studio toolbar and AI copy; comment queue stays local and offers copy/download only.
+- Node syntax checks and `npm run build:firebase` passed. HTTP checks verified the built policy Back button/script and workspace route. Local Chrome access was unavailable; no visual review or deployment was done.
+- Use root [`anti-gravity.py.md`](../../../anti-gravity.py.md) as the authoritative handoff and append new ChatGPT/Anti-gravity updates there.
+## Latest handoff — Calendar, MCP, CMS and Studio — 2026-12-24
+
+This section supersedes earlier “latest work pending” notes. Calendar and Connect MCP now appear in Tools with dedicated pages; Calendar is draft-only, MCP has an authenticated in-app check, and external OAuth discovery is pending. The Studio checklist has been restyled, the saved-project Open brief menu duplicate is removed, Rename writes to local storage, and the main floating Ask Assistant launcher is gone. The CMS dashboard has been redesigned to show key health, service checks and the durable/runtime storage mode.
+
+node --check passed for the changed workspace JavaScript and npm run build:firebase completed. No test suite, browser visual pass, live Calendar/MCP connection or deployment was run. Project score is 6.8/10; read docs/PROJECT_REVIEW.md for evidence and the prioritized backlog. Continue by checking hosted durable storage, implementing external MCP OAuth if required, deciding Calendar OAuth, and performing the desktop/mobile browser pass. Keep root anti-gravity.py.md current.
+
+## Latest handoff — Public Release Audit & Reviewer Guide (`feat/antigravity-sync`) — 2026-12-24
+
+- Reconciled `docs/align-official-rubric-100pt` into isolated worktree `D:\briefread-antigravity` (`feat/antigravity-sync`), keeping Unicode/Multi-Language analysis, continuous Voice Dictation, Senior AI Chat, and adding RFC 9728 `/.well-known/oauth-protected-resource` + `WWW-Authenticate` on `401` `/api/mcp`.
+- Fixed live Chrome audit findings: sidebar Search input borders, fast `#loader` reveal, inline SVG team portraits without lazy stall.
+- Added [`docs/REVIEWER_GUIDE.md`](../../../docs/REVIEWER_GUIDE.md) and [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](../../../docs/07-audit/PUBLIC_RELEASE_AUDIT.md), and appended detailed merge + deployment steps to `anti-gravity.py.md`.
+- Verified: `npm run check` (`27/27` suites, `154/154` tests, `0` ESLint/TS errors), `npm run build:firebase` (`9/9` routes; requires `.env.local` Firebase keys on production build), and `74/74` headless Chrome desktop+mobile checks (`0` errors/overflow/broken images).
+- Next milestone: merge `feat/antigravity-sync`, provision Vercel cloud DB/Redis/migrations (`001–009` + Mongo indexes), rotate & load `/cms` keys, deploy Vercel + Firebase with `.env.local` populated, and run live signed-in + physical mic QA.

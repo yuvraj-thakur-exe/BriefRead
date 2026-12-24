@@ -25,17 +25,7 @@ function toggleWorkspaceClock(){
   updateWorkspaceClock();
 }
 function workspaceWorkflowBar(){
-  const stages=[
-    ['overview','Overview'],['evidence','Evidence'],['decision','Decisions'],
-    ['questions','Questions'],['research','Web research'],['tasks','Task plan'],
-    ['dod','Definition of Done'],['changes','Change orders'],
-    ['blueprint','IDE Blueprint'],['exports','Export center']
-  ];
-  if(!state.brief||!stages.some(([id])=>id===state.page)&&!['dod','changes','blueprint','research'].includes(state.page))return '';
-  return `<nav class="ws-workflow-bar" aria-label="Active brief workflow">
-    <button type="button" class="ws-workflow-title" data-nav="overview">${icon('file',16)}<span>${esc(generateSmartBriefTitle(state.brief))}</span></button>
-    <div class="ws-workflow-links">${stages.map(([id,label])=>`<button type="button" data-nav="${id}" ${state.page===id?'aria-current="page"':''}>${label}</button>`).join('')}</div>
-  </nav>`;
+  return '';
 }
 function workspaceNextAction(){
   const brief=state.brief;
@@ -96,51 +86,6 @@ function briefWorkspaceActivity(){
     </article>`).join(''):'<div class="ws-recent-empty">No workspace activity yet.</div>'}</section>
   </div>`;
 }
-let wsAssistantOpen=false;
-let wsAssistantBusy=false;
-const wsAssistantMessages=[];
-function paintWorkspaceAssistant(){
-  const panel=document.getElementById('workspaceAssistantPanel');
-  if(!panel)return;
-  panel.hidden=!wsAssistantOpen;
-  const launcher=document.getElementById('workspaceAssistantLaunch');
-  launcher?.setAttribute('aria-expanded',String(wsAssistantOpen));
-  const list=panel.querySelector('.ws-assistant-messages');
-  list.replaceChildren();
-  if(!wsAssistantMessages.length){
-    const intro=document.createElement('p');intro.textContent='How can BriefReady help?';list.append(intro);
-    ['Review my active brief','What decisions are open?','Help me start a brief'].forEach(text=>{
-      const button=document.createElement('button');button.type='button';button.className='ws-suggestion';button.textContent=text;
-      button.addEventListener('click',()=>{panel.querySelector('textarea').value=text;panel.querySelector('textarea').focus();});
-      list.append(button);
-    });
-  }
-  wsAssistantMessages.forEach(m=>{
-    const wrap=document.createElement('div');
-    wrap.className='ws-message '+m.role;
-    if(m.role==='assistant'&&typeof window.briefreadRenderChatMarkdown==='function'){
-      wrap.innerHTML=window.briefreadRenderChatMarkdown(m.text);
-    }else{
-      wrap.textContent=m.text;
-    }
-    list.append(wrap);
-    if(m.role==='assistant'&&Array.isArray(m.followUps)&&m.followUps.length){
-      const row=document.createElement('div');
-      row.className='ws-assistant-followups';
-      m.followUps.slice(0,3).forEach(q=>{
-        const b=document.createElement('button');b.type='button';b.className='ws-suggestion';b.textContent=q;
-        b.addEventListener('click',()=>{
-          const ta=panel.querySelector('textarea');
-          if(ta){ta.value=q;panel.querySelector('form')?.requestSubmit();}
-        });
-        row.append(b);
-      });
-      list.append(row);
-    }
-  });
-  if(wsAssistantBusy){const p=document.createElement('p');p.textContent='Thinking…';list.append(p);}
-  list.scrollTop=list.scrollHeight;
-}
 function mountWorkspaceShell(){
   if(!document.getElementById('workspaceQuickActions')){
     const quick=document.createElement('div');
@@ -150,52 +95,13 @@ function mountWorkspaceShell(){
     quick.innerHTML='<button type="button" data-ws-new aria-label="Start a new brief"><span aria-hidden="true">+</span> New brief</button>';
     document.body.append(quick);
   }
-  if(!document.getElementById('workspaceAssistant')){
-    const host=document.createElement('div');host.id='workspaceAssistant';
-    host.innerHTML=`<button type="button" id="workspaceAssistantLaunch" aria-expanded="false" aria-controls="workspaceAssistantPanel">${icon('chat',19)} Ask BriefReady</button>
-      <section id="workspaceAssistantPanel" class="ws-assistant-panel" aria-label="BriefReady assistant" hidden>
-        <header><strong>BriefReady AI</strong><div class="ws-assistant-actions"><button type="button" data-ws-clear aria-label="Clear chat">Clear</button><button type="button" data-ws-close aria-label="Close assistant">×</button></div></header>
-        <div class="ws-assistant-messages" role="log" aria-live="polite"></div>
-        <form id="workspaceAssistantForm"><textarea aria-label="Message BriefReady" placeholder="Ask anything in any language…" rows="2" maxlength="20000" required></textarea><button type="submit">Send</button></form>
-      </section>`;
-    document.body.append(host);
-    host.querySelector('#workspaceAssistantLaunch').onclick=()=>{wsAssistantOpen=!wsAssistantOpen;paintWorkspaceAssistant();if(wsAssistantOpen)host.querySelector('textarea').focus();};
-    host.querySelector('[data-ws-close]').onclick=()=>{wsAssistantOpen=false;paintWorkspaceAssistant();host.querySelector('#workspaceAssistantLaunch').focus();};
-    host.querySelector('[data-ws-clear]').onclick=()=>{wsAssistantMessages.length=0;paintWorkspaceAssistant();};
-    const dockTa=host.querySelector('textarea');
-    dockTa?.addEventListener('keydown',e=>{
-      if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();host.querySelector('form')?.requestSubmit();}
-    });
-    host.querySelector('form').onsubmit=async event=>{
-      event.preventDefault();
-      const input=host.querySelector('textarea'),text=input.value.trim();
-      if(!text||wsAssistantBusy)return;
-      const history=wsAssistantMessages.filter(m=>m.role!=='error').slice(-8).map(m=>({role:m.role,text:m.text.slice(0,2000)}));
-      wsAssistantMessages.push({role:'user',text});input.value='';wsAssistantBusy=true;paintWorkspaceAssistant();
-      try{
-        const result=await post('/api/ai/chat',{message:text,history,...(state.brief?{brief_context:buildChatBriefContext(state.brief)}:{})});
-        if(!result?.reply)throw Error('The assistant returned no reply.');
-        wsAssistantMessages.push({role:'assistant',text:result.reply,followUps:Array.isArray(result.follow_ups)?result.follow_ups:[]});
-      }catch(err){
-        const local=typeof briefChatAnswer==='function'?briefChatAnswer(text,state.brief):null;
-        if(local){
-          wsAssistantMessages.push({role:'assistant',text:local});
-        }else{
-          wsAssistantMessages.push({role:'error',text:'Could not get a reply. Your message is still here. '+(err?.message||'Please try again.')});
-          input.value=text;
-        }
-      }finally{wsAssistantBusy=false;paintWorkspaceAssistant();}
-    };
-    paintWorkspaceAssistant();
-  }
+  document.querySelectorAll('#workspaceQuickActions [data-ws-timer],#workspaceQuickActions .ws-start-timer').forEach(button=>button.remove());
+  document.getElementById('workspaceAssistant')?.remove();
   updateWorkspaceClock();
 }
 document.addEventListener('click',event=>{
   if(event.target.closest('[data-ws-timer]')){toggleWorkspaceClock();return;}
   if(event.target.closest('[data-ws-new]'))startFreshBrief();
-});
-document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&wsAssistantOpen){wsAssistantOpen=false;paintWorkspaceAssistant();document.getElementById('workspaceAssistantLaunch')?.focus();}
 });
 setInterval(()=>{if(workspaceClock.started)updateWorkspaceClock();},1000);
 document.addEventListener('DOMContentLoaded',()=>{if(typeof mountWorkspaceShell==='function')mountWorkspaceShell();});

@@ -57,7 +57,7 @@ const examples=[
  ['Tanvi Neelam','Templates, QA and documentation','Three starter shells, studio integration, responsive checks, test execution and documentation.']
 ];
 function avatar(i){
- return '<img src="team-portraits/portrait-'+i+'.svg" alt="" width="320" height="320" loading="lazy">';
+ return '<img src="team-portraits/portrait-'+i+'.svg" alt="" width="320" height="320" decoding="async">';
 }
 host.setAttribute('aria-label','BriefReady team profiles');
 host.innerHTML=examples.map(([name,role,body],i)=>'<article class="quote-panel"><div class="quote-panel-top"><div class="quote-portrait">'+avatar(i)+'</div><div><h3>'+role+'</h3><p>'+body+'</p></div></div><div class="quote-panel-sign"><em>'+name+'</em></div><small class="quote-source">BriefReady team · SVG portrait</small></article>').join('');

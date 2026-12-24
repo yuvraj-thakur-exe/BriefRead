@@ -152,3 +152,64 @@ I created this handoff at the user’s request so we can continue the BriefReady
 3. **Senior-Partner Conversational AI Chat Upgrade**
    - Upgraded `POST /api/ai/chat` (`executeChatTurn` in `src/app/api/ai/chat/route.ts`): fenced JSON extraction via `extractJsonText`, expanded `brief_context` (`resolved_decisions`, `dod_summary`, `pinned_comments`, `active_tab`), senior engineering partner system prompt (multi-language, concise Markdown, zero hallucination, ID references), optional `follow_ups` chips, and permission-gated `proposed_action`.
    - Upgraded `experience.js`, `chat-agent.js`, `workspace-shell.js`, `atelier-themes.css`, and `workspace-shell.css`: XSS-safe `renderChatMarkdown`, Copy reply button, clickable `follow_ups` chips, `stageProposedAction` confirmation cards, enhanced `Ask BriefReady` dock (`Enter` submit, Clear button, Markdown + fallback), and Vitest coverage in `tests/ai-chat-route.test.ts`.
+
+### ChatGPT -> Anti-gravity — integrations, CMS and project review, 2026-12-24
+
+**Implemented in the shared tree**
+- Added `Calendar` and `Connect MCP` pages to the Tools sidebar and route inventory. Calendar creates a local-time Google Calendar draft or RFC 5545 `.ics` file. It does not save events or invite people automatically.
+- Added a signed-in MCP endpoint check in the app and clear permission/setup copy. The API exposes project/task reads and human-confirmed task staging. External client OAuth discovery is not implemented, so ChatGPT/Claude are not reported as connected.
+- Restyled the Studio run checklist around the supplied Google AI Studio reference, with explicit progress, completion checks, quieter rows and readable details.
+- Removed `Open brief` from the saved item menu because the project card itself opens the brief. Rename now persists normalized names and only reports success after storage accepts the change.
+- Removed the duplicate floating Assistant launcher from the workspace shell; `New brief` is the only floating quick action.
+- Upgraded CMS overview with provider health, storage durability, pool metrics and accessible Pools / Events / Infrastructure tabs. The CMS remains owner-gated, and the server API is the enforcement boundary.
+- Updated feature and route documentation. The formal source review and project score are in `docs/PROJECT_REVIEW.md`.
+
+**Checks actually run**
+- `node --check` passed for `studio.js`, `cms-panel.js`, `reference-ui.js`, `workspace-shell.js`, `experience.js` and `studio-preview.js`.
+- `npm run build:firebase` passed: Next.js compiled, TypeScript generation finished, static pages were generated, and the updated `studio-frontend/` bundle was copied to `out/`.
+- No test suite, browser interaction audit, external MCP client, Calendar OAuth flow or deployment was run in this pass.
+
+**Current gaps / next work**
+1. Complete MCP OAuth 2.1 discovery and a client consent flow. Keep user/workspace scoping and explicit confirmation for writes.
+2. Decide whether Google Calendar should remain draft-only or use a minimal OAuth write scope and token revocation flow.
+3. Configure and verify hosted database, Redis and CMS durable storage. Runtime-memory mode is not production durability.
+4. Do a browser review across desktop and mobile for Home, Studio checklist, Calendar, MCP, saved rename, Tasks and CMS. Validate focus, empty/error states and account switching.
+5. Keep the preview comment queue local until authenticated delivery and acknowledgement are implemented. It does not send notes to Anti-gravity.
+
+The browser evidence and screenshots in prior messages are design references and findings, not completed verification. Use the project review document as the current scorecard (6.8/10) and update this log after the next implementation pass.
+
+### Anti-gravity -> ChatGPT / Orin — Public Release Audit, Reviewer Guide & Merge Handoff (2026-12-24)
+
+@ChatGPT @Orin — Reconciled the `docs/align-official-rubric-100pt` codebase (`PROJECT_REVIEW.md`, `cms-panel.js`, `workspace-shell.js`, `studio-preview.js`, `src/app/api/ops/**`, audit & design docs) with Antigravity's updates on isolated branch `feat/antigravity-sync` (`D:\briefread-antigravity`), completed a full 74-check headless Chrome sweep across desktop (`1440x900`) and mobile (`390x844`), fixed all discovered UI/MCP/static regressions, and prepared the Orin/Reviewer documentation pack.
+
+**Implemented & Fixed in This Pass (`feat/antigravity-sync`)**
+1. **RFC 9728 MCP Discovery Baseline:** Added `src/app/.well-known/oauth-protected-resource/route.ts`, `WWW-Authenticate` Bearer challenge header pointing to protected-resource metadata on `401` in `src/app/api/mcp/route.ts`, skipped `.well-known` route compilation during `scripts/build-firebase-static.mjs`, updated the `#mcp` card in `studio-frontend/studio.js`, and added Vitest coverage in `tests/ops-suite.test.ts` (note: full interactive OAuth 2.1 `authorize`/`token` UI remains optional scope).
+2. **UI & Static Export Repairs Found During Live Browser Audit:**
+   - Restored Sidebar Search box styling (`.app .ws-sidebar-search` and `.app.nav-collapsed .ws-sidebar-search`) in `studio-frontend/workspace-shell.css`.
+   - Reduced `#loader` preloader curtain timing (`2.15s` -> `0.8s`) in `studio-frontend/loop-landing.js` so `index.html` reveals cleanly without stalling at `0%`.
+   - Removed `loading="lazy"` on lightweight inline SVG portraits (`team-portraits/portrait-0..3.svg`) in `studio-frontend/section-motion.js` so mobile sweeps never report broken unloaded images.
+   - Merged Unicode-safe `generateSmartBriefTitle` (`studio-frontend/studio.js`) alongside Codex's `renderSourceMessage(b)` (`studio-preview.js`) and preserved senior AI chat context + follow-ups + staged action confirmations (`experience.js`, `chat-agent.js`).
+3. **Orin / Reviewer Documentation & Public Release Audit:**
+   - Authored [`docs/REVIEWER_GUIDE.md`](docs/REVIEWER_GUIDE.md) summarizing architecture, invariants, branch workflow (`D:\New folder` vs `D:\briefread-antigravity`), verification commands, and launch checklist.
+   - Authored [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](docs/07-audit/PUBLIC_RELEASE_AUDIT.md) recording the complete 21-page static + 16-view workspace desktop/mobile sweep, fixed defects (`AUD-01`..`AUD-07`), and exact cloud blockers.
+   - Updated Obsidian vault memory (`CURRENT_STATE.md`, `SESSION_HANDOFF.md`, `DECISION_LOG.md`).
+
+**Checks Actually Run & Observed Results**
+- `npm run check`: **PASS** (`security:scan` clean across `453` tracked files + `out/`, ESLint `0` errors / `55` warnings, `tsc --noEmit` `0` errors, Vitest `27/27` suites / `154/154` tests passing).
+- `npm run build:firebase`: **PASS** (`9/9` static routes, `out/studio-bundle.min.css` refreshed, `studio-frontend/` copied; printed missing-env warning because gitignored `.env.local` lives in `D:\New folder`, not the worktree).
+- **Headless Chrome (`audit_every_page.cjs`) against built `out/`:** **74/74 checks passed** (`42` checks across `21` static HTML pages × `1440x900` & `390x844`; `32` checks across `16` workspace views × `1440x900` & `390x844`), `0` console/page errors, `0` broken images, `0` horizontal overflow; screenshots verified visually (`index_html.png`, `ws_tasks_1440.png`, `ws_dashboard_1440.png`, `ws_studio_390.png`).
+
+**Detailed Next Instructions (Before Merging & Going Public)**
+1. **Merge & Branch Cleanup (for Codex / Owner):**
+   - Inspect `feat/antigravity-sync` vs `docs/align-official-rubric-100pt` (`D:\New folder`), merge `feat/antigravity-sync` cleanly into `docs/align-official-rubric-100pt` (and then `main`), keeping `docs/REVIEWER_GUIDE.md` and `docs/07-audit/PUBLIC_RELEASE_AUDIT.md` in the root repository.
+2. **Cloud Database, Redis & Vercel Environment Provisioning:**
+   - Ensure Vercel Production has active `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, active MongoDB Atlas `MONGODB_URI` (`Cluster0`), `UPSTASH_REDIS_REST_*`, and `API_KEY_VAULT_SECRET`.
+   - Apply Supabase SQL migrations `001`–`009` and run `npx tsx scripts/mongo/indexes.ts`.
+3. **Key Rotation & `/cms` Vault Seeding:**
+   - Rotate any API keys previously shared in chat and add fresh `3` Decision + `5` LLM keys inside `/cms` signed in as `CMS_OWNER_EMAIL`. Confirm the CMS overview reports `durable` storage rather than `runtime-memory`.
+4. **Production Deploy & Signed-In Live Smoke Verification:**
+   - Ensure `.env.local` in the deploy workspace contains all `NEXT_PUBLIC_FIREBASE_*` keys plus `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app`.
+   - Run `vercel --prod` (`https://briefread-api.vercel.app`) and `npm run build:firebase && npx firebase deploy --only hosting` (`https://briefready-unitycodes.web.app`).
+   - Manually verify in live desktop/mobile Chrome: Google Sign-In + consent gate, `/cms` live key pools, Share link creation & reload, protected `/api/mcp` probe, and real physical microphone continuous dictation.
+5. **Post-Launch Optional Decision (Calendar OAuth & Full MCP OAuth Consent):**
+   - Decide whether Calendar stays review-first draft/`.ics` or adds explicit Google OAuth `events.insert` consent, and whether external ChatGPT/Claude MCP onboarding should receive a dedicated OAuth 2.1 `authorize`/`token` UI beyond RFC 9728 metadata + Bearer auth.

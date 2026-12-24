@@ -78,3 +78,22 @@ Clip the roadmap artwork within its stage and use explicit controls on compact l
 - Keep review and delivery destinations as direct sidebar links without the “Brief tools” and “Delivery” group labels. Put permission controls under Settings.
 - Keep `index.html` reachable as the Product site from the app sidebar. Forest is not a selectable theme; stale Forest preferences resolve to Obsidian.
 - Evidence: production static build passed with the configured API base URL; full `npm run check` passed (0 ESLint errors, 51 warnings; TypeScript passed; 27 suites / 148 tests). The browser connector was unavailable during final visual review; no deployment was made.
+
+## 2026-12-24 — External integrations and local change notes
+
+- Keep Calendar event creation review-first: provide a prefilled Google Calendar draft and `.ics` export, but do not claim OAuth-connected writes until configured and verified.
+- Keep MCP access behind authenticated Bearer tokens and human-confirmed task staging. The UI may expose the endpoint but must not imply that an assistant is connected or that comments/messages were sent.
+- Keep preview comments local with explicit copy/download actions until an agent transport and delivery acknowledgment exist.
+- Evidence: implementation and static build recorded in root [`anti-gravity.py.md`](../../../anti-gravity.py.md); local Chrome browser access was unavailable in this pass.
+## 2026-12-24 — Calendar, MCP, CMS and review handoff
+
+- Put Calendar and Connect MCP in the workspace Tools sidebar with separate pages. Keep Calendar manual-save and MCP external-client OAuth status explicit.
+- Remove duplicate saved-project actions when the card already provides the behavior; persist Rename before reporting success.
+- Keep the CMS dashboard explicit about provider health and storage durability; do not treat runtime-memory vault storage as durable.
+- Evidence: current source review and build results in root anti-gravity.py.md; scorecard and remaining work in docs/PROJECT_REVIEW.md. Browser visual review and tests were not run in this pass.
+
+## 2026-12-24 — Public release readiness & RFC 9728 MCP discovery baseline (`feat/antigravity-sync`)
+
+- Add `GET /.well-known/oauth-protected-resource` (`src/app/.well-known/oauth-protected-resource/route.ts`) and `WWW-Authenticate` Bearer challenge metadata on `401` `/api/mcp`, excluded cleanly from static Firebase export (`scripts/build-firebase-static.mjs`), while leaving interactive OAuth 2.1 consent (`authorize`/`token`) as explicit open scope.
+- Treat `D:\briefread-antigravity` (`feat/antigravity-sync`) as the reconciled candidate containing Codex's workspace/CMS/ops work plus multi-language normalization, continuous voice dictation, senior AI chat, Chrome audit UI fixes, [`docs/REVIEWER_GUIDE.md`](../../../docs/REVIEWER_GUIDE.md), and [`docs/07-audit/PUBLIC_RELEASE_AUDIT.md`](../../../docs/07-audit/PUBLIC_RELEASE_AUDIT.md).
+- Evidence: `npm run check` (`154/154` Vitest, `0` TS/ESLint errors), `npm run build:firebase` (`9/9` routes), and `74/74` Chrome desktop+mobile checks (`0` errors/overflow); production cloud DB/Redis provisioning and `.env.local` public Firebase keys remain manual pre-launch requirements.

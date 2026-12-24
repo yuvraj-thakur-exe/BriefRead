@@ -28,6 +28,8 @@
     reportBusy: false,
     reportError: '',
     reportResult: null,
+    sourceEditOpen: false,
+    sourceDraft: '',
     sharedCache: {},
   };
 
@@ -158,6 +160,62 @@
     </div>`;
   }
 
+  function renderSourceMessage(b) {
+    const source = String(b?.original_request || '');
+    const ranges = [];
+    const addExactRanges = (value, kind, id) => {
+      const needle = String(value || '').trim();
+      if (!needle || needle.length > source.length) return;
+      const haystack = kind === 'unclear' ? source.toLocaleLowerCase() : source;
+      const wanted = kind === 'unclear' ? needle.toLocaleLowerCase() : needle;
+      let at = 0, count = 0;
+      while ((at = haystack.indexOf(wanted, at)) >= 0 && count < 4) {
+        ranges.push({ start: at, end: at + needle.length, kind, id });
+        at += Math.max(1, needle.length); count++;
+      }
+    };
+    active(b.confirmed_items).forEach((item) => {
+      addExactRanges(item.detail, 'source-linked', item.id);
+      if (!ranges.some((range) => range.kind === 'source-linked' && range.id === item.id)) {
+        addExactRanges(item.source_quote, 'source-linked', item.id);
+      }
+    });
+    active(b.unclear_items).forEach((item) => addExactRanges(item.term, 'unclear', item.id));
+    const boundaries = [...new Set([0, source.length, ...ranges.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
+    const chunks = [];
+    for (let i = 0; i < boundaries.length - 1; i++) {
+      const start = boundaries[i], end = boundaries[i + 1];
+      if (end <= start) continue;
+      const matches = ranges.filter((range) => range.start < end && range.end > start);
+      const kind = matches.some((range) => range.kind === 'unclear') ? 'unclear' : matches.length ? 'source-linked' : '';
+      const text = source.slice(start, end);
+      const previous = chunks[chunks.length - 1];
+      if (previous?.kind === kind) previous.text += text;
+      else chunks.push({ kind, text });
+    }
+    const sourceHtml = source
+      ? chunks.map((chunk) => chunk.kind
+        ? `<mark class="sp-source-mark is-${chunk.kind}">${esc(chunk.text)}</mark>`
+        : esc(chunk.text)).join('')
+      : '<span class="sp-source-empty">No client message has been saved for this brief.</span>';
+    const editing = spState.sourceEditOpen;
+    return `<section class="sp-source-card" aria-labelledby="spSourceTitle" data-sp-select="source-message">
+      <header class="sp-source-head">
+        <div><span class="sp-source-kicker">SOURCE</span><h3 id="spSourceTitle">Client message</h3><p>Pasted request · original wording</p></div>
+        <div class="sp-source-actions">
+          <button type="button" class="secondary sp-sm-btn" data-sp-action="copySourceMessage" ${source ? '' : 'disabled'}>Copy</button>
+          <button type="button" class="secondary sp-sm-btn" data-sp-action="${editing ? 'cancelSourceEdit' : 'editSourceMessage'}" ${source ? '' : 'disabled'}>${editing ? 'Cancel edit' : 'Edit message'}</button>
+        </div>
+      </header>
+      <div class="sp-source-legend" aria-label="Highlight legend">
+        <span><i class="is-source-linked"></i>Source-linked wording</span>
+        <span><i class="is-unclear"></i>Unclear wording</span>
+        <span><i class="is-plain"></i>Not highlighted</span>
+      </div>
+      ${editing ? `<div class="sp-source-editor"><label for="spSourceDraft">Edit the client message before updating this brief</label><textarea id="spSourceDraft" maxlength="20000" rows="9">${esc(spState.sourceDraft)}</textarea><p>Reanalyzing replaces the current draft and refreshes its evidence links. Nothing is sent to the client.</p><button type="button" class="primary sp-sm-btn" data-sp-action="reanalyzeSource">Update brief from message</button></div>` : `<div class="sp-source-body">${sourceHtml}</div><p class="sp-source-note">Highlights show extraction signals. Review the full message before approving requirements.</p>`}
+    </section>`;
+  }
+
   function renderPreviewTab(b) {
     if (!b) return renderEmptyState();
     const rec = art(b);
@@ -246,6 +304,8 @@
             : `<h2>${esc(getBriefTitle(b))}</h2><p class="sp-muted">${esc(getBriefSummary(b))}</p>`}
         </div>
       </div>
+
+      ${renderSourceMessage(b)}
 
       <div class="sp-kpi-strip" role="region" aria-label="Brief summary counts">
         <div class="sp-kpi-cell"><span>Requirements</span><strong>${confirmed.length}</strong></div>
@@ -892,6 +952,8 @@
     },
     resetForNewBrief() {
       spState.editMode = false;
+      spState.sourceEditOpen = false;
+      spState.sourceDraft = '';
       spState.activeFile = 'README.md';
       spState.lastEditMeta = null;
       spState.syncProposal = null;
@@ -1020,6 +1082,46 @@
     const a = btn.dataset.spAction;
     if (!a) return;
     const b = state.brief;
+    if (a === 'copySourceMessage' && b) {
+      const source = String(b.original_request || '');
+      if (source) {
+        if (typeof copy === 'function') await copy(source);
+        else await navigator.clipboard.writeText(source);
+        splitNotice('Client message copied.');
+      }
+      return;
+    }
+    if (a === 'editSourceMessage' && b) {
+      spState.sourceEditOpen = true;
+      spState.sourceDraft = String(b.original_request || '');
+      paintStudioPane();
+      $('spSourceDraft')?.focus();
+      return;
+    }
+    if (a === 'cancelSourceEdit') {
+      spState.sourceEditOpen = false;
+      spState.sourceDraft = '';
+      paintStudioPane();
+      return;
+    }
+    if (a === 'reanalyzeSource' && b) {
+      const revisedSource = String($('spSourceDraft')?.value || '').trim();
+      if (!revisedSource) { splitNotice('Add the client message before updating the brief.'); return; }
+      state.text = revisedSource;
+      state.context = '';
+      state.files = [];
+      state.brief = null;
+      state.demo = false;
+      spState.sourceEditOpen = false;
+      spState.sourceDraft = '';
+      if (typeof studioMessages !== 'undefined') {
+        studioMessages.push({ id: 'm' + Date.now().toString(36), role: 'user', text: revisedSource });
+        if (typeof paintStudioMessages === 'function') paintStudioMessages();
+      }
+      if (typeof startStudioAnalysis === 'function') startStudioAnalysis();
+      else splitNotice('Brief analysis is unavailable right now. Your edited message is still in the chat.');
+      return;
+    }
     if (a === 'loadSample') {
       state.brief = demoBrief();
       state.demo = true;
@@ -1299,6 +1401,7 @@
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (el.id === 'spSourceDraft') { spState.sourceDraft = el.value; return; }
     const b = state.brief;
     if (!b) return;
     const rec = art(b);

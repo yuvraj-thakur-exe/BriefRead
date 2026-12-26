@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -163,6 +164,64 @@ try {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
   fs.cpSync(builtOutDir, outDir, { recursive: true });
+
+  // Serve the exact handoff BriefRead Studio frontend as the live root site (/)
+  // while preserving Next.js static utility routes (/cms, /freelancer, /signin, /policies).
+  const studioFrontendDir = path.join(rootDir, 'studio-frontend');
+  if (fs.existsSync(studioFrontendDir)) {
+    fs.cpSync(studioFrontendDir, outDir, { recursive: true, force: true });
+    // Emit ONLY browser-safe NEXT_PUBLIC_FIREBASE_* values for real Google Sign-In
+    const firebasePublicConfig = {
+      apiKey: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_API_KEY ?? '',
+      authDomain: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? '',
+      projectId: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '',
+      appId: mergedPublicEnv.NEXT_PUBLIC_FIREBASE_APP_ID ?? '',
+    };
+    fs.writeFileSync(
+      path.join(outDir, 'firebase-public-config.js'),
+      `window.__BRIEFREAD_FIREBASE_CONFIG__ = ${JSON.stringify(firebasePublicConfig)};\n`,
+      'utf8'
+    );
+    // Bundle all studio-frontend CSS into one fast stylesheet (14 requests -> 1 request!)
+    const indexHtmlPath = path.join(outDir, 'index.html');
+    if (fs.existsSync(indexHtmlPath)) {
+      let html = fs.readFileSync(indexHtmlPath, 'utf8');
+      const cssMatches = [...html.matchAll(/<link\s+rel="stylesheet"\s+href="([^"?]+)(?:\?[^"]*)?">/g)];
+      if (cssMatches.length > 1) {
+        const bundledCssParts = [];
+        for (const m of cssMatches) {
+          const cssFile = path.join(outDir, m[1]);
+          if (fs.existsSync(cssFile)) {
+            const raw = fs.readFileSync(cssFile, 'utf8');
+            const minified = raw
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .replace(/\s*\n\s*/g, ' ')
+              .replace(/\s{2,}/g, ' ')
+              .trim();
+            bundledCssParts.push(minified);
+          }
+        }
+        const bundleBody = bundledCssParts.join('\n');
+        const bundleHash = crypto.createHash('sha256').update(bundleBody).digest('hex').slice(0, 8);
+        fs.writeFileSync(
+          path.join(outDir, 'studio-bundle.min.css'),
+          bundleBody,
+          'utf8'
+        );
+        html = html.replace(
+          /<link\s+rel="stylesheet"\s+href="[^"]+">\s*/g,
+          ''
+        );
+        html = html.replace(
+          '</head>',
+          `  <link rel="stylesheet" href="studio-bundle.min.css?v=${bundleHash}">\n</head>`
+        );
+        fs.writeFileSync(indexHtmlPath, html, 'utf8');
+        console.log(`Bundled ${cssMatches.length} CSS files into single out/studio-bundle.min.css.`);
+      }
+    }
+    console.log('Copied exact studio-frontend/ bundle + public Firebase config into out/.');
+  }
 } finally {
   cleanupTmpDir();
 }

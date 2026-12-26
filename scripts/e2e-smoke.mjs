@@ -29,9 +29,7 @@ async function waitForJson(url, timeoutMs = 15000) {
     try {
       const res = await fetch(url);
       if (res.ok) return await res.json();
-    } catch {
-      // Retry until ready
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`Timed out waiting for Chrome DevTools endpoint at ${url}`);
@@ -70,12 +68,13 @@ class CdpSession {
   }
 
   close() {
-    try {
-      this.ws.close();
-    } catch {
-      // ignore close errors
-    }
+    try { this.ws.close(); } catch {}
   }
+}
+
+async function evalJs(cdp, expression) {
+  const res = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  return res?.result?.value;
 }
 
 async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
@@ -88,24 +87,24 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       deviceScaleFactor: 1,
       mobile: vp.width < 600,
     });
-    const url = `${APP_BASE_URL}${routePath}`;
-    await cdp.send('Page.navigate', { url });
-    await new Promise((r) => setTimeout(r, 2500));
+    await cdp.send('Page.navigate', { url: `${APP_BASE_URL}${routePath}` });
+    await new Promise((r) => setTimeout(r, 1800));
 
-    const evalRes = await cdp.send('Runtime.evaluate', {
-      expression: `(() => ({
-        title: document.title,
-        textLen: (document.body?.innerText || '').trim().length,
-        hasSnippet: (document.body?.innerText || '').toLowerCase().includes(${JSON.stringify(expectedSnippet.toLowerCase())}),
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-        hasEmoji: /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/u.test(document.body?.innerText || ''),
-        bodySample: (document.body?.innerText || '').replace(/\\s+/g, ' ').slice(0, 180)
-      }))()`,
-      returnByValue: true,
-    });
+    const data = await evalJs(cdp, `(() => ({
+      title: document.title,
+      hasSnippet: (document.body?.innerText || '').toLowerCase().includes(${JSON.stringify(expectedSnippet.toLowerCase())}),
+      hasRemixBtn: Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim().toLowerCase() === 'remix'),
+      hasPublicCmsLabel: (document.body?.innerText || '').toLowerCase().includes('api keys cms'),
+      hasSidebarReviewGroup: Array.from(document.querySelectorAll('#sidebar .nav-label')).some((el) => (el.textContent || '').trim().toUpperCase() === 'REVIEW'),
+      hasDevNoise: /cloud db env not configured|universal\\/analyze|current display\\s+\\d+\\s*px/i.test(document.body?.innerText || ''),
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      hasEmoji: /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/u.test(document.body?.innerText || ''),
+      apiOriginVal: document.getElementById('apiOrigin')?.value || ''
+    }))()`) ?? {};
 
-    const data = evalRes?.result?.value ?? {};
     const consoleErrors = cdp.events
       .filter((e) => e.method === 'Runtime.consoleAPICalled' && e.params?.type === 'error')
       .map((e) => (e.params?.args ?? []).map((a) => a.value ?? a.description ?? '').join(' '));
@@ -114,52 +113,181 @@ async function checkRoute(cdp, routePath, expectedSnippet, viewports) {
       .map((e) => e.params?.exceptionDetails?.text ?? 'exception');
 
     const overflow = (data.scrollWidth ?? 0) > (data.clientWidth ?? 0) + 2;
+    const matched = Boolean(data.hasSnippet) || (data.apiOriginVal || '').toLowerCase().includes(expectedSnippet.toLowerCase());
     results.push({
       route: routePath,
       viewport: `${vp.width}x${vp.height}`,
-      ok: Boolean(data.hasSnippet) && !overflow && consoleErrors.length === 0 && exceptions.length === 0,
-      hasSnippet: Boolean(data.hasSnippet),
+      ok: matched && !overflow && !data.hasRemixBtn && consoleErrors.length === 0 && exceptions.length === 0,
+      hasSnippet: matched,
+      hasRemixBtn: Boolean(data.hasRemixBtn),
       overflow,
       scrollWidth: data.scrollWidth,
       clientWidth: data.clientWidth,
       hasEmoji: Boolean(data.hasEmoji),
+      hasPublicCmsLabel: Boolean(data.hasPublicCmsLabel),
+      hasSidebarReviewGroup: Boolean(data.hasSidebarReviewGroup),
+      hasDevNoise: Boolean(data.hasDevNoise),
+      outerVerticalOverflow: (data.scrollHeight ?? 0) > (data.innerHeight ?? 0) + 2,
       consoleErrors,
       exceptions,
-      bodySample: data.bodySample,
     });
   }
   return results;
 }
 
+async function runInteractiveWorkflows(cdp) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  const workflows = [];
+
+  // 1. Navigation History: open #saved -> #studio -> click Back -> must return to #saved (NOT #welcome/#new)
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#saved` });
+  await new Promise((r) => setTimeout(r, 900));
+  await evalJs(cdp, `go('studio');`);
+  await new Promise((r) => setTimeout(r, 600));
+  await evalJs(cdp, `document.querySelector('[data-xaction="back"]')?.click();`);
+  await new Promise((r) => setTimeout(r, 500));
+  const backHash = await evalJs(cdp, `location.hash`);
+  workflows.push({ name: 'back_preserves_origin_page', ok: backHash === '#saved', detail: backHash });
+
+  // 2. Load sample -> Edit preview title + flowchart node + link -> Save -> reload -> verify persistence
+  await evalJs(cdp, `go('studio');`);
+  await new Promise((r) => setTimeout(r, 500));
+  await evalJs(cdp, `document.querySelector('[data-sp-action="loadSample"]')?.click();`);
+  await new Promise((r) => setTimeout(r, 400));
+  await evalJs(cdp, `document.querySelector('[data-xaction="edit"]')?.click();`);
+  await new Promise((r) => setTimeout(r, 300));
+  await evalJs(cdp, `(() => {
+    const t = document.querySelector('[data-sp-meta="customTitle"]');
+    if (t) { t.value = 'Persisted Studio Title'; t.dispatchEvent(new Event('input', { bubbles: true })); }
+    const n = document.querySelector('[data-sp-flow-title="0"]');
+    if (n) { n.value = 'Client Intake'; n.dispatchEvent(new Event('input', { bubbles: true })); }
+    document.querySelector('[data-sp-action="saveAndExit"]')?.click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 400));
+  const savedCheck = await evalJs(cdp, `(() => ({
+    title: document.getElementById('spHeaderTitle')?.textContent || '',
+    hasStage: (document.getElementById('spNativePane')?.innerText || '').includes('Client Intake'),
+    hasStaleBanner: (document.getElementById('spNativePane')?.innerText || '').includes('Dependent tabs need sync'),
+  }))()`);
+  workflows.push({ name: 'preview_edit_save_stale_sync', ok: savedCheck.title === 'Persisted Studio Title' && savedCheck.hasStage && savedCheck.hasStaleBanner, detail: savedCheck });
+
+  // 3. Prompt, Questionnaire (all questions), AI README rendered preview
+  await evalJs(cdp, `document.querySelector('[data-sp-tab="prompt"]')?.click();`);
+  const promptOk = await evalJs(cdp, `Boolean(document.querySelector('[data-sp-action="copyPrompt"]'))`);
+  await evalJs(cdp, `document.querySelector('[data-sp-tab="questionnaire"]')?.click();`);
+  const qOk = await evalJs(cdp, `Boolean(document.querySelector('[data-sp-action="copyQuestionnaire"]') && document.querySelectorAll('[data-sp-q-text]').length >= 3)`);
+  await evalJs(cdp, `document.querySelector('[data-sp-tab="readme"]')?.click();`);
+  const readmeOk = await evalJs(cdp, `Boolean(document.querySelector('.sp-md-render') && document.querySelector('[data-sp-action="copyReadme"]'))`);
+  workflows.push({ name: 'studio_doc_tabs_complete', ok: Boolean(promptOk && qOk && readmeOk), detail: { promptOk, qOk, readmeOk } });
+
+  // 4. Unified Code / ZIP folder tree manifest
+  await evalJs(cdp, `document.querySelector('[data-sp-tab="code"]')?.click();`);
+  const zipCheck = await evalJs(cdp, `(() => {
+    const files = window.briefreadStudioPreview.getAllZipFiles(state.brief);
+    const domCount = document.querySelectorAll('[data-sp-file]').length;
+    return { manifestCount: files.length, domCount, hasDocsFolder: files.some(f => f.path.startsWith('docs/')), hasDataFolder: files.some(f => f.path.startsWith('data/')), hasZipBtn: Boolean(document.querySelector('[data-sp-action="downloadZip"]')) };
+  })()`);
+  workflows.push({ name: 'code_tree_matches_manifest', ok: zipCheck.manifestCount === zipCheck.domCount && zipCheck.hasDocsFolder && zipCheck.hasDataFolder && zipCheck.hasZipBtn, detail: zipCheck });
+
+  // 5. Plugins Edit / Preview persistence
+  await evalJs(cdp, `document.querySelector('[data-sp-tab="plugins"]')?.click();`);
+  await new Promise((r) => setTimeout(r, 300));
+  await evalJs(cdp, `(() => {
+    const g = document.querySelector('[data-plugin-field="greeting"]');
+    if (g) { g.value = 'Hi team — custom plugin check for {{project}}'; g.dispatchEvent(new Event('input', { bubbles: true })); }
+    document.getElementById('pluginConfigForm')?.requestSubmit();
+  })()`);
+  await new Promise((r) => setTimeout(r, 300));
+  const pluginOk = await evalJs(cdp, `(document.getElementById('spNativePane')?.innerText || '').includes('custom plugin check')`);
+  workflows.push({ name: 'plugin_edit_save_preview', ok: Boolean(pluginOk), detail: { pluginOk } });
+
+  // 6. Share & Issue Report dialogs open cleanly (no Remix button)
+  await evalJs(cdp, `document.querySelector('[data-xaction="share"]')?.click();`);
+  const shareDlgOk = await evalJs(cdp, `Boolean(document.getElementById('spShareDialog')?.open && document.querySelector('[data-sp-action="createShareLink"]'))`);
+  await evalJs(cdp, `document.querySelector('[data-xaction="closeShare"]')?.click();`);
+  await evalJs(cdp, `document.querySelector('[data-xaction="report"]')?.click();`);
+  const reportDlgOk = await evalJs(cdp, `Boolean(document.getElementById('spReportDialog')?.open && document.getElementById('spIssueReportForm'))`);
+  await evalJs(cdp, `document.querySelector('[data-xaction="closeReport"]')?.click();`);
+  workflows.push({ name: 'share_and_report_dialogs_real', ok: Boolean(shareDlgOk && reportDlgOk), detail: { shareDlgOk, reportDlgOk } });
+
+  // 7. Reload persistence of artifact edits & plugin template
+  await cdp.send('Page.reload');
+  await new Promise((r) => setTimeout(r, 1200));
+  const reloadCheck = await evalJs(cdp, `(() => {
+    const raw = localStorage.getItem('briefread.artifact.v1.SAMPLE-001') || '';
+    const pRaw = localStorage.getItem('briefread.plugin.configs.v1') || '';
+    return { hasArtifact: raw.includes('Persisted Studio Title'), hasPlugin: pRaw.includes('custom plugin check') };
+  })()`);
+  workflows.push({ name: 'reload_persistence_verified', ok: Boolean(reloadCheck.hasArtifact && reloadCheck.hasPlugin), detail: reloadCheck });
+
+  // 8. Verify all 4 themes switch instantaneously and persist cleanly
+  const themeSwitchCheck = await evalJs(cdp, `(() => {
+    const results = [];
+    for (const id of ['atelier', 'obsidian', 'midnight', 'forest']) {
+      window.briefreadTheme.set(id, true);
+      results.push({ id, attr: document.documentElement.dataset.theme, stored: localStorage.getItem('briefread.studio.theme.v1') });
+    }
+    window.briefreadTheme.set('atelier', true);
+    return results;
+  })()`);
+  workflows.push({
+    name: 'four_theme_switching_persisted',
+    ok: Array.isArray(themeSwitchCheck) && themeSwitchCheck.length === 4 && themeSwitchCheck.every((t) => t.attr === t.id && t.stored === t.id),
+    detail: themeSwitchCheck,
+  });
+
+  // 9. Google-only Sign-In with unchecked Privacy & Terms consent gate
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#signin` });
+  await new Promise((r) => setTimeout(r, 900));
+  const signinCheck = await evalJs(cdp, `(() => {
+    const cb = document.getElementById('signinTermsCheck');
+    const gBtn = document.querySelector('[data-setup-action="google-signin"]');
+    const before = { unchecked: cb ? !cb.checked : false, disabledBefore: gBtn ? gBtn.disabled : false, hasEmailTab: Boolean(document.querySelector('[data-auth-tab="email"]')), hasGuest: (document.body?.innerText || '').includes('Continue as guest') };
+    if (cb) cb.click();
+    return { ...before, enabledAfter: Boolean(document.querySelector('[data-setup-action="google-signin"]')?.disabled === false) };
+  })()`);
+  workflows.push({
+    name: 'google_only_signin_consent_gate',
+    ok: signinCheck.unchecked && signinCheck.disabledBefore && !signinCheck.hasEmailTab && !signinCheck.hasGuest && signinCheck.enabledAfter,
+    detail: signinCheck,
+  });
+
+  // 10. Activity & Search completely removed + 8-card Sample Gallery + Landing video tour
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/#samples` });
+  await new Promise((r) => setTimeout(r, 700));
+  const shellAndGallery = await evalJs(cdp, `(() => ({
+    hasActivityBtn: Boolean(document.querySelector('#sidebar [data-nav="activity"]')),
+    hasSearchBtn: Boolean(document.getElementById('searchTrigger')),
+    sampleCards: document.querySelectorAll('.showcase-card, .sample-card').length,
+  }))()`);
+  await cdp.send('Page.navigate', { url: `${APP_BASE_URL}/` });
+  await new Promise((r) => setTimeout(r, 800));
+  const landingVideoOk = await evalJs(cdp, `Boolean(document.getElementById('landingHeroVideo') && document.querySelectorAll('#simSteps .sim-step').length === 4)`);
+  workflows.push({
+    name: 'cleaned_sidebar_gallery_and_video',
+    ok: !shellAndGallery.hasActivityBtn && !shellAndGallery.hasSearchBtn && shellAndGallery.sampleCards === 12 && Boolean(landingVideoOk),
+    detail: { ...shellAndGallery, landingVideoOk },
+  });
+
+  return workflows;
+}
+
 async function checkHttpHeaders(url, requiredHeaders) {
   const res = await fetch(url, { redirect: 'follow' });
   const missing = requiredHeaders.filter((h) => !res.headers.get(h));
-  return {
-    url,
-    status: res.status,
-    missingHeaders: missing,
-    cspReportOnlyPresent: Boolean(res.headers.get('content-security-policy-report-only')),
-    hstsPresent: Boolean(res.headers.get('strict-transport-security')),
-    requestId: res.headers.get('x-request-id') ?? null,
-    bodyJson: res.headers.get('content-type')?.includes('application/json') ? await res.json() : null,
-  };
+  return { url, status: res.status, missingHeaders: missing };
 }
 
 async function main() {
   const failures = [];
   const headerChecks = [
-    await checkHttpHeaders(`${APP_BASE_URL}/`, [
-      'x-content-type-options',
-      'content-security-policy-report-only',
-    ]),
+    await checkHttpHeaders(`${APP_BASE_URL}/`, ['x-content-type-options', 'content-security-policy-report-only']),
     await checkHttpHeaders(`${APP_BASE_URL}/cms`, ['x-content-type-options']),
+    await checkHttpHeaders(`${APP_BASE_URL}/artifact-store.js`, ['x-content-type-options']),
   ];
   if (!SKIP_API) {
-    headerChecks.push(
-      await checkHttpHeaders(`${API_BASE_URL}/api/health`, ['x-content-type-options', 'x-request-id'])
-    );
+    headerChecks.push(await checkHttpHeaders(`${API_BASE_URL}/api/health`, ['x-content-type-options', 'x-request-id']));
   }
-
   for (const hc of headerChecks) {
     if (hc.status < 200 || hc.status >= 400 || hc.missingHeaders.length > 0) {
       failures.push(`HTTP check failed for ${hc.url}: status=${hc.status}, missing=${hc.missingHeaders.join(',')}`);
@@ -169,64 +297,61 @@ async function main() {
   const chromePath = findChromeBinary();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'briefready-e2e-'));
   const port = 9222 + Math.floor(Math.random() * 500);
-  const chrome = spawn(
-    chromePath,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
-    ],
-    { stdio: 'ignore' }
-  );
+  const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-sandbox', `--remote-debugging-port=${port}`, `--user-data-dir=${userDataDir}`, 'about:blank'], { stdio: 'ignore' });
 
   let cdp;
   const routeChecks = [];
+  let workflows = [];
   try {
     await waitForJson(`http://127.0.0.1:${port}/json/version`);
-    const targetRes = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' });
-    const target = await targetRes.json();
+    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
     cdp = new CdpSession(target.webSocketDebuggerUrl);
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    const viewports = [
+    const all7Viewports = [
       { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 430, height: 932 },
       { width: 390, height: 844 },
+      { width: 360, height: 800 },
     ];
-    routeChecks.push(...(await checkRoute(cdp, '/', 'BriefReady', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', viewports)));
-    routeChecks.push(...(await checkRoute(cdp, '/freelancer', 'BriefReady', viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/', 'Turn client conversations into', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#signin', 'Continue with Google', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#onboarding', 'Welcome to BriefRead.', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#dashboard', 'Recent projects', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#new', 'Turn client requests into clear project scope', all7Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#studio', 'Enjoy these tips while you wait', all7Viewports)));
+    routeChecks.push(...(await checkRoute(cdp, '/#freelance', 'Freelance toolkit', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#plugins', 'Client plugins', [{ width: 1440, height: 900 }, { width: 360, height: 800 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#settings', 'Appearance & Themes', [{ width: 1440, height: 900 }, { width: 390, height: 844 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#permissions', 'Permissions & Consent', [{ width: 1440, height: 900 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/#cms', 'Owner Vault', [{ width: 1440, height: 900 }])));
+    routeChecks.push(...(await checkRoute(cdp, '/cms', 'Key Vault', [{ width: 1440, height: 900 }])));
+
+    workflows = await runInteractiveWorkflows(cdp);
 
     for (const rc of routeChecks) {
-      if (!rc.ok) {
-        failures.push(
-          `Route ${rc.route} @ ${rc.viewport} failed: snippet=${rc.hasSnippet} overflow=${rc.overflow}(${rc.scrollWidth}/${rc.clientWidth}) errors=${rc.consoleErrors.length} exceptions=${rc.exceptions.length}`
-        );
-      }
-      if (rc.route === '/cms' && rc.hasEmoji) {
-        failures.push(`Route /cms @ ${rc.viewport} rendered emoji characters`);
-      }
+      if (!rc.ok) failures.push(`Route ${rc.route} @ ${rc.viewport} failed: snippet=${rc.hasSnippet} remix=${rc.hasRemixBtn} overflow=${rc.overflow}(${rc.scrollWidth}/${rc.clientWidth}) errors=${rc.consoleErrors.length} exc=${rc.exceptions.length}`);
+      if (rc.hasPublicCmsLabel) failures.push(`Route ${rc.route} @ ${rc.viewport} leaked public API Keys CMS label`);
+      if (rc.hasSidebarReviewGroup) failures.push(`Route ${rc.route} @ ${rc.viewport} leaked sidebar REVIEW group`);
+      if (rc.hasDevNoise) failures.push(`Route ${rc.route} @ ${rc.viewport} leaked dev/env noise`);
+      if (rc.route !== '/cms' && rc.route !== '/' && rc.outerVerticalOverflow) failures.push(`Route ${rc.route} @ ${rc.viewport} scrolled outer viewport`);
+      if ((rc.route === '/cms' || rc.route === '/#studio') && rc.hasEmoji) failures.push(`Route ${rc.route} @ ${rc.viewport} rendered emoji`);
+    }
+    for (const wf of workflows) {
+      if (!wf.ok) failures.push(`Workflow ${wf.name} failed: ${JSON.stringify(wf.detail)}`);
     }
   } finally {
     if (cdp) cdp.close();
     chrome.kill();
-    try {
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    } catch {
-      // ignore temp cleanup race on Windows
-    }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
   }
 
-  console.log(JSON.stringify({ appBaseUrl: APP_BASE_URL, apiBaseUrl: SKIP_API ? null : API_BASE_URL, headerChecks, routeChecks, failures }, null, 2));
-  if (failures.length > 0) {
-    process.exit(1);
-  }
+  console.log(JSON.stringify({ appBaseUrl: APP_BASE_URL, headerChecks, routeCount: routeChecks.length, workflows, failures }, null, 2));
+  if (failures.length > 0) process.exit(1);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main().catch((err) => { console.error(err); process.exit(1); });

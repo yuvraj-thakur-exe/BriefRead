@@ -22,7 +22,6 @@ import {
   FileSearch,
   FileText,
   FolderOpen,
-  GitBranch,
   GitCompare,
   HelpCircle,
   History,
@@ -32,6 +31,7 @@ import {
   Loader2,
   Lock,
   Maximize2,
+  MessageCircle,
   MessageSquareText,
   Minimize2,
   Monitor,
@@ -66,7 +66,14 @@ import {
 import { TaskPlanView } from '@/components/TaskPlanView';
 import { DefinitionOfDoneList } from '@/components/DefinitionOfDoneList';
 import { ClientQuestionsList } from '@/components/ClientQuestionsList';
+import { ClientPluginsPanel } from '@/components/ClientPluginsPanel';
+import { ScopeBoundariesPanel } from '@/components/ScopeBoundariesPanel';
 import { ChangeOrderView } from '@/components/ChangeOrderView';
+import {
+  buildDefaultScopeExclusions,
+  buildDraftBoundaryClauses,
+} from '@/lib/domain/scope-boundaries';
+import type { ProposedResolution } from '@/lib/schemas/plan-and-questionnaire';
 import { AgentPromptView } from '@/components/AgentPromptView';
 import { AuditTrail } from '@/components/AuditTrail';
 import { SaveBriefPopover } from '@/components/SaveBriefPopover';
@@ -89,6 +96,7 @@ export type StudioTab =
   | 'plan'
   | 'dod'
   | 'questions'
+  | 'plugins'
   | 'change_order'
   | 'blueprint'
   | 'history'
@@ -149,6 +157,10 @@ export interface StudioWorkspaceBindings {
   ) => void;
   onToggleDismissQuestion: (id: string) => void;
   onAddQuestion: (question: string, priority: QuestionPriority, reason: string) => void;
+  onAddExclusion: (item: string, reason: string) => void;
+  onToggleDismissExclusion: (id: string) => void;
+  onUpdateBoundaryClause: (id: string, clauseText: string) => void;
+  onApproveReplyResolution: (proposal: ProposedResolution) => void;
 }
 
 interface AnalyzingStudioViewProps {
@@ -163,7 +175,6 @@ interface AnalyzingStudioViewProps {
   onBackToStart: () => void;
   onOpenSettings?: () => void;
   onOpenFullBrief?: () => void;
-  onRemix?: (text: string) => void;
   onSubmitFollowup?: (message: string, modelTier: ModelTier) => void;
 }
 
@@ -390,7 +401,6 @@ export function AnalyzingStudioView({
   onBackToStart,
   onOpenSettings,
   onOpenFullBrief,
-  onRemix,
   onSubmitFollowup,
 }: AnalyzingStudioViewProps) {
   const [projectTitle, setProjectTitle] = useState('Untitled');
@@ -715,6 +725,11 @@ export function AnalyzingStudioView({
           badge: brief ? String(questionCount) : undefined,
         },
         {
+          id: 'plugins',
+          label: 'Plugins',
+          icon: MessageCircle,
+        },
+        {
           id: 'change_order',
           label: 'Changes',
           icon: GitCompare,
@@ -848,19 +863,6 @@ export function AnalyzingStudioView({
               CMS
             </Link>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              if (onRemix) onRemix(requestText);
-              else onBackToStart();
-            }}
-            className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-white/10 lg:inline-flex"
-            style={{ color: '#9ca3af' }}
-          >
-            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-            Remix
-          </button>
 
           <button
             type="button"
@@ -1999,6 +2001,21 @@ export function AnalyzingStudioView({
                         </section>
                       </div>
                     </div>
+
+                    <ScopeBoundariesPanel
+                      exclusions={
+                        brief.exclusions ??
+                        buildDefaultScopeExclusions(
+                          brief.decision_gate.project_type,
+                          brief.confirmed_items.filter((c) => !c.dismissed && c.verified).map((c) => c.detail)
+                        )
+                      }
+                      boundaryClauses={brief.boundary_clauses ?? buildDraftBoundaryClauses(brief)}
+                      readOnly={workspace.isReadOnly}
+                      onAddExclusion={workspace.onAddExclusion}
+                      onToggleDismissExclusion={workspace.onToggleDismissExclusion}
+                      onUpdateBoundaryClause={workspace.onUpdateBoundaryClause}
+                    />
                   </>
                 ) : (
                   <p className="text-xs" style={{ color: '#9ca3af' }}>
@@ -2060,10 +2077,28 @@ export function AnalyzingStudioView({
                     onUpdate={workspace.onUpdateQuestion}
                     onToggleDismiss={workspace.onToggleDismissQuestion}
                     onAdd={workspace.onAddQuestion}
+                    onOpenPlugins={() => setActiveTab('plugins')}
                   />
                 ) : (
                   <p className="text-xs" style={{ color: '#9ca3af' }}>
                     Run analysis first to inspect generated Client Questions.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 6b. CLIENT PLUGINS & REPLY MATCHER TAB */}
+            {activeTab === 'plugins' && (
+              <div className="mx-auto max-w-5xl p-4 sm:p-6">
+                {brief && workspace ? (
+                  <ClientPluginsPanel
+                    brief={brief}
+                    readOnly={workspace.isReadOnly}
+                    onApproveResolution={workspace.onApproveReplyResolution}
+                  />
+                ) : (
+                  <p className="text-xs" style={{ color: '#9ca3af' }}>
+                    Run analysis first to prepare WhatsApp, Email, Instagram, or Telegram drafts.
                   </p>
                 )}
               </div>

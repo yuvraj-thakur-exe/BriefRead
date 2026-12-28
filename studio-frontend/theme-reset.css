@@ -786,7 +786,7 @@ body {
   cursor: pointer;
   font-size: 13px;
   font-weight: 550;
-  color: #d4d4d8;
+  color: var(--br-text);
 }
 
 .fl-details[open] summary {

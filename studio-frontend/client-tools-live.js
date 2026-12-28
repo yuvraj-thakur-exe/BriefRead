@@ -118,16 +118,28 @@
       draftArea.value = nextDraft;
       draftArea.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    if (typeof clientTools === 'function') clientTools().draft = nextDraft;
     toast(`Updated draft with ${chosen.length} selected question(s).`);
+  }
+
+  function isClientToolsRoute() {
+    return state?.page === 'plugins' || state?.page === 'workspace-clients';
   }
 
   async function refreshServerInbox() {
     if (!hasClientFetchPermission()) {
-      toast('Enable Client Inbox Permission below before reading server messages.');
+      toast('Enable "Allow inbox fetch" below before reading server messages.');
+      return;
+    }
+    const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
+    if (!gUser || gUser.isDemo) {
+      liveState.lastStatus = 'Log in with Google to sync the live server inbox. Local queued messages remain ready below.';
+      toast('Log in with Google to sync the server inbox.');
+      if (typeof render === 'function' && isClientToolsRoute()) render();
       return;
     }
     liveState.busyInbox = true;
-    if (typeof render === 'function' && state?.page === 'plugins') render();
+    if (typeof render === 'function' && isClientToolsRoute()) render();
     try {
       const res = await api('/api/client-plugins/inbox', {
         headers: { 'X-Briefread-Client-Permission': 'granted' },
@@ -149,18 +161,42 @@
       toast(liveState.lastStatus);
     } finally {
       liveState.busyInbox = false;
-      if (typeof render === 'function' && state?.page === 'plugins') render();
+      if (typeof render === 'function' && isClientToolsRoute()) render();
     }
   }
 
   async function fetchAndMatchInbox() {
     if (!hasClientFetchPermission()) {
-      toast('Grant client inbox permission first.');
+      toast('Enable "Allow inbox fetch" first.');
       return;
     }
+    const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
     liveState.busyInbox = true;
-    if (typeof render === 'function' && state?.page === 'plugins') render();
+    if (typeof render === 'function' && isClientToolsRoute()) render();
     try {
+      if ((!gUser || gUser.isDemo) && liveState.queue.length && state?.brief) {
+        const joinedReply = liveState.queue.map((m) => String(m.text || '').trim()).filter(Boolean).join('\n');
+        const res = await post('/api/questionnaire/apply-reply', {
+          brief: typeof normalizeBriefForApi === 'function' ? normalizeBriefForApi(state.brief) : state.brief,
+          client_reply_text: joinedReply,
+        });
+        liveState.proposals = (res?.proposals || []).map((p) => ({
+          target_id: p.target_id,
+          field: p.target_label,
+          proposed_value: p.proposed_answer,
+          source_quote: p.source_quote,
+        }));
+        liveState.lastStatus = liveState.proposals.length
+          ? `Matched ${liveState.proposals.length} update(s) from your local queue (log in with Google for live server inbox sync).`
+          : `Checked ${liveState.queue.length} queued message(s); no new decision matches found.`;
+        toast(liveState.lastStatus);
+        return;
+      }
+      if (!gUser || gUser.isDemo) {
+        liveState.lastStatus = 'Log in with Google to use server inbox sync, or queue a local message above first.';
+        toast('Log in with Google to fetch the server inbox.');
+        return;
+      }
       const bodyPayload = { mode: 'fetch_and_match' };
       if (state?.brief) {
         bodyPayload.brief = typeof normalizeBriefForApi === 'function' ? normalizeBriefForApi(state.brief) : state.brief;
@@ -189,7 +225,7 @@
       toast(liveState.lastStatus);
     } finally {
       liveState.busyInbox = false;
-      if (typeof render === 'function' && state?.page === 'plugins') render();
+      if (typeof render === 'function' && isClientToolsRoute()) render();
     }
   }
 
@@ -203,8 +239,26 @@
     const projectTitle = state?.brief && typeof generateSmartBriefTitle === 'function'
       ? generateSmartBriefTitle(state.brief)
       : 'Client Follow-up';
+    const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
+    if (!gUser || gUser.isDemo) {
+      const demoDocs = readJson('briefread.demo.docs.v1', []);
+      const entry = {
+        id: 'doc_' + Date.now().toString(36),
+        title: `${projectTitle} — Client Questionnaire Draft`,
+        doc_type: 'brief',
+        status: 'draft',
+        content,
+        updated_at: new Date().toISOString(),
+      };
+      writeJson('briefread.demo.docs.v1', [entry, ...(Array.isArray(demoDocs) ? demoDocs : [])].slice(0, 20));
+      liveState.savedDocUrl = '#workspace-documents';
+      liveState.lastStatus = 'Saved draft locally in this browser. Log in with Google to sync Documents to the cloud.';
+      toast('Saved locally! Log in with Google to sync Documents to the cloud.');
+      if (typeof render === 'function' && isClientToolsRoute()) render();
+      return;
+    }
     liveState.busySaveDoc = true;
-    if (typeof render === 'function' && state?.page === 'plugins') render();
+    if (typeof render === 'function' && isClientToolsRoute()) render();
     try {
       const res = await api('/api/ops/documents', {
         method: 'POST',
@@ -223,10 +277,10 @@
       if (typeof log === 'function') log('Saved client message draft to Workspace Documents');
       toast('Draft saved to Workspace Documents.');
     } catch (err) {
-      toast(err?.status === 401 ? 'Sign in with Google to save drafts to Workspace Documents.' : (err?.message || 'Could not save document draft.'));
+      toast(err?.status === 401 ? 'Log in with Google to save drafts to Workspace Documents.' : (err?.message || 'Could not save document draft.'));
     } finally {
       liveState.busySaveDoc = false;
-      if (typeof render === 'function' && state?.page === 'plugins') render();
+      if (typeof render === 'function' && isClientToolsRoute()) render();
     }
   }
 

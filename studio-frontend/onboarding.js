@@ -130,6 +130,44 @@ function seedDemoWorkspaceIfEmpty() {
       writeLocal(demoKey, demoTasks);
       if (typeof taskOwnerKey !== 'undefined') taskOwnerKey = '';
     }
+    const existingContacts = readLocal('briefread.client.contacts.v1', []);
+    if (!Array.isArray(existingContacts) || existingContacts.length === 0) {
+      writeLocal('briefread.client.contacts.v1', [
+        { id: 'demo_c1', opsId: '', type: 'whatsapp', name: 'Aarav Mehta', address: '919820112233' },
+        { id: 'demo_c2', opsId: '', type: 'email', name: 'Maya Studio', address: 'maya@example.com' },
+      ]);
+      if (typeof clientToolState !== 'undefined' && clientToolState) {
+        clientToolState.contacts = readLocal('briefread.client.contacts.v1', []);
+      }
+    }
+    const existingQueue = readLocal('briefread.inbox.queue.v1', []);
+    if (!Array.isArray(existingQueue) || existingQueue.length === 0) {
+      writeLocal('briefread.inbox.queue.v1', [
+        {
+          id: 'demo_msg_1',
+          channel: 'whatsapp',
+          sender: 'Aarav Mehta',
+          text: 'Phase 1 needs only product catalog & WhatsApp inquiry (checkout later). Target launch date is 2027-02-15. Budget is $3,500 USD.',
+          received_at: new Date().toISOString(),
+        },
+      ]);
+    }
+    const existingCal = readLocal('briefread.calendar.drafts.v1', []);
+    if (!Array.isArray(existingCal) || existingCal.length === 0) {
+      const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
+      const dStr = `${tmr.getFullYear()}-${String(tmr.getMonth() + 1).padStart(2, '0')}-${String(tmr.getDate()).padStart(2, '0')}`;
+      writeLocal('briefread.calendar.drafts.v1', [
+        {
+          id: 'demo_cal_1',
+          title: 'BriefReady · Scope Alignment & Decision Review',
+          date: dStr,
+          time: '11:00',
+          duration: 30,
+          agenda: 'Confirm checkout scope, target launch date, and visual references.',
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    }
   } catch {}
 }
 

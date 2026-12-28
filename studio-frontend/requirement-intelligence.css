@@ -1796,3 +1796,45 @@ html[data-theme="atelier"] .docs-nav-link.active {
   background: rgba(200, 238, 63, 0.28) !important;
   color: #1B201B !important;
 }
+
+/* Tools Sign-In Banner & Freelance Workspace Theme Polish */
+.ws-signin-notice {
+  background: color-mix(in srgb, var(--br-accent) 12%, var(--br-raised)) !important;
+  border: 1px solid color-mix(in srgb, var(--br-accent) 42%, var(--br-border)) !important;
+  border-radius: 12px;
+  padding: 12px 16px;
+  color: var(--br-text) !important;
+}
+.ws-signin-notice p {
+  color: var(--br-muted) !important;
+}
+.app .freelance-progress {
+  background: var(--br-inset) !important;
+  border: 1px solid var(--br-border);
+}
+.app .freelance-progress i {
+  background: var(--br-accent) !important;
+}
+.app .freelance-check {
+  border-bottom-color: var(--br-border) !important;
+}
+.app .freelance-check small {
+  color: var(--br-label, var(--br-text)) !important;
+  font-weight: 600;
+}
+.app .freelance-details,
+.app .fl-details {
+  border-color: var(--br-border) !important;
+  color: var(--br-text) !important;
+  background: var(--br-inset) !important;
+}
+.app .freelance-details summary,
+.app .freelance-details legend,
+.app .fl-details summary {
+  color: var(--br-text) !important;
+}
+:root:not([data-theme="obsidian"]):not([data-theme="midnight"]) .integration-state.is-manual {
+  color: #7c4a03 !important;
+  border-color: rgba(180, 108, 12, 0.36) !important;
+  background: rgba(245, 166, 35, 0.14) !important;
+}

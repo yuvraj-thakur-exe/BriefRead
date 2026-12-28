@@ -340,3 +340,10 @@ node --check passed for the changed workspace JavaScript and npm run build:fireb
   - Frontend: `https://briefready-unitycodes.web.app` (`178` files — includes Demo Login, 60fps single-blit footer canvas, `"Every word is accounted for."` scripted multilingual bento demo, and live `workspace.html#intelligence`).
   - API: `https://briefread-api.vercel.app` (`dpl_2X3D6xg9GSVaUEgTZ2c6cZy6MdR2` — includes `POST /api/analyze/requirements`).
 - **Verification:** `npm run check` (`35/35` suites, `218/218` tests, `0` lint/TS errors), `npm run build:firebase` (`9/9`), live API probe (`200` with exact offsets), and live Chrome CDP + screenshots (`Hybrid AI + Rules`, `20` cards, `15` highlights, `liveDemoBtn: true`, `exceptions: []`, `overflowX: false`).
+
+
+## Tools (`Client tools`, `Freelance`, `Calendar`, `Connect MCP`) & Explore Polish — 2026-12-29
+
+- **Live Deployment Verified:** `https://briefready-unitycodes.web.app` (`178` files deployed).
+- **Implemented:** Separated `#plugins` (`Client tools`) from `#workspace-clients` (`Clients`), seeded Demo sandbox contacts/inbox/calendar drafts (`onboarding.js`), added shared non-error Google-login prompt banner (`toolsAuthBanner` in `studio.js`) across Tools & Documents, enabled local `briefread.demo.docs.v1` Preview/Copy/Download (`workspace-shell.js`, `studio.js`, `client-tools-live.js`), added `Fill example request` + `Import active brief` + `Open in Brief Studio →` in `freelance.js`, enabled Calendar local drafts & `.ics` + MCP live `/.well-known/*` OAuth discovery verification in Demo mode without red error badges, and fixed Light-theme contrast on `.fl-details summary` (`theme-reset.css`) and `.integration-state.is-manual` (`requirement-intelligence.css`).
+- **Verification:** `node --check`, `npm run build:firebase` (`9/9`), `npm run check` (**35/35** Vitest / **218/218** tests, `0` lint/TS errors, security scan passed), and 8/8 Chrome CDP E2E + contrast checks (`Atelier`, `Obsidian`, `390px` mobile: `0` contrast issues, `0` overflow, `0` exceptions).

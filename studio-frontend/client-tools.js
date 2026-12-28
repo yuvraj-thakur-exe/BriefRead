@@ -199,7 +199,8 @@ function clientPluginsView() {
   const type = current?.type || c.channel;
   const editing = contacts.find((x) => x.id === c.editing);
 
-  return heading('Clients & messages', 'Manage client contacts, prepare editable message drafts, and review replies against open scope decisions.', `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncLabel)}</span><button type="button" class="secondary" data-ops-action="refreshClients">Refresh contacts</button></div>`) + `
+  return heading('Client tools', 'Manage WhatsApp/Email/Instagram/Telegram templates, compose 3-format client messages, and match replies to open scope decisions.', `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncLabel)}</span><button type="button" class="secondary" data-ops-action="refreshClients">Refresh contacts</button></div>`) +
+    (typeof window.briefreadToolsAuthBanner === 'function' ? window.briefreadToolsAuthBanner('live cloud contact & inbox sync', 'Channel templates, local contacts, message drafting, and quote-verified reply matching work right here.') : '') + `
     ${opsClientsState.error ? `<p class="task-sync-message" role="status">${esc(opsClientsState.error)}</p>` : ''}
     <div class="client-tools-layout">
       <section class="tools-section">
@@ -228,7 +229,7 @@ function clientPluginsView() {
             <option value="detailed_intake" ${c.format === 'detailed_intake' ? 'selected' : ''}>Detailed intake form (MD)</option>
           </select></label>
         </div>
-        ${state.brief ? `<div class="row"><button type="button" class="primary" data-client-action="build">${icon('code', 15)} Generate from Brief</button><button type="button" class="secondary" data-client-action="buildPrompt">Insert Project Prompt</button></div>` : '<p class="notice">Analyze a brief first to auto-fill questions, or pick a quick snippet below.</p>'}
+        ${state.brief ? `<div class="row"><button type="button" class="primary" data-client-action="build">${icon('code', 15)} Generate from Brief</button><button type="button" class="secondary" data-client-action="buildPrompt">Insert Project Prompt</button></div>` : `<div class="notice row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Load a sample brief or pick a quick snippet below to compose client questions right away.</span><button type="button" class="secondary sp-sm-btn" data-client-action="loadSampleIntoTools">Load sample brief</button></div>`}
         <div class="snippet-bar" aria-label="Quick client message snippets">
           <button type="button" class="filter-pill" data-snippet="kickoff">Scope kickoff</button>
           <button type="button" class="filter-pill" data-snippet="budget">Budget & date</button>
@@ -363,7 +364,7 @@ document.addEventListener('click', async (event) => {
       render();
     }
     const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
-    if (gUser && target?.opsId && typeof api === 'function') {
+    if (gUser && !gUser.isDemo && target?.opsId && typeof api === 'function') {
       try {
         await api('/api/ops/clients/' + encodeURIComponent(target.opsId), { method: 'DELETE' });
         toast('Contact removed from workspace.');
@@ -416,6 +417,15 @@ document.addEventListener('click', async (event) => {
       toast('Template loaded into composer.');
       break;
     }
+    case 'loadSampleIntoTools':
+      if (typeof demoBrief === 'function') {
+        state.brief = window.briefreadSamples?.buildRichSampleBrief ? window.briefreadSamples.buildRichSampleBrief(0) : demoBrief();
+        state.demo = true;
+        await buildClientDraft();
+        render();
+        toast('Sample brief & questions loaded into Client tools.');
+      }
+      break;
     case 'add': c.editing = null; c.formOpen = true; render(); break;
     case 'cancel': c.formOpen = false; c.editing = null; render(); break;
     case 'build': if (await buildClientDraft()) { render(); toast('Questionnaire generated.'); } break;
@@ -552,7 +562,7 @@ document.addEventListener('submit', async (event) => {
     if (!persistClient('briefread.client.contacts.v1', next)) return;
     c.contacts = next; c.contactId = contact.id; c.formOpen = false; c.editing = null; render();
     const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
-    if (gUser && typeof api === 'function') {
+    if (gUser && !gUser.isDemo && typeof api === 'function') {
       const payload = {
         name: contact.name,
         email: type === 'email' ? contact.address : '',
@@ -570,7 +580,7 @@ document.addEventListener('submit', async (event) => {
         }
         toast('Contact saved to workspace.');
       } catch {
-        toast('Contact saved on this device; workspace sync unavailable.');
+        toast('Contact saved on this device.');
       }
       return;
     }

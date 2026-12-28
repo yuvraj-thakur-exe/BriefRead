@@ -97,12 +97,12 @@ function freelanceView(){
     </div>`;
   }
   return heading('Freelance toolkit','Build structured prompts, client proposals, and delivery checks for any project type.',
-    state.brief?'<button type="button" class="secondary" data-freelance-action="import">Import active brief</button>':'')+`
+    `<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="secondary" data-freelance-action="fillSample">Fill example request</button>${state.brief?'<button type="button" class="secondary" data-freelance-action="import">Import active brief</button>':''}<button type="button" class="primary" data-freelance-action="openInStudio" ${!f.request.trim()&&!state.brief?'disabled':''}>Open in Brief Studio →</button></div>`)+`
     ${f.analysis?`<section class="card panel row" style="margin-bottom:16px;flex-wrap:wrap;gap:12px">
       <div class="grow"><h2>${esc(workstreams.join(', ')||type.label)}</h2><p class="muted">${(f.analysis.deliverables||[]).length} deliverable(s) identified</p></div>
       ${score!==undefined?tag(`Readiness: ${score}/100`,score<70):''}
     </section>`:''}
-    ${f.analysisError?`<div class="notice error" style="margin-bottom:16px">${esc(f.analysisError)}</div>`:''}
+    ${f.analysisError?`<div class="notice" style="margin-bottom:16px">${esc(f.analysisError)}</div>`:''}
     <div class="fl-service-strip" role="group" aria-label="Service discipline">
       ${Object.entries(freelanceTypes).map(([id,t])=>`<button type="button" class="fl-service-pill ${id===f.type?'active':''}" data-fl-type-pill="${id}">${t.label}</button>`).join('')}
     </div>
@@ -157,6 +157,7 @@ document.addEventListener('submit',async event=>{
   if(event.target.id!=='freelanceForm')return;
   event.preventDefault();if(!freelanceState.request.trim()){toast('Enter the client request first.');return;}
   freelanceState.analyzing=true;freelanceState.analysisError='';render();
+  let serverCompiledPrompt='';
   try{
     if(state.api){
       const res=await post('/api/universal/analyze',{original_request:freelanceState.request.trim()});
@@ -172,18 +173,18 @@ document.addEventListener('submit',async event=>{
             title:freelanceTypes[freelanceState.type]?.label||'Freelance project',
           });
           if(promptRes?.spec?.compiled_prompt_markdown){
-            freelanceState.prompt=promptRes.spec.compiled_prompt_markdown;
+            serverCompiledPrompt=promptRes.spec.compiled_prompt_markdown;
           }
         }catch{}
       }
       log('Ran Universal V2 freelance analysis');
     }
-  }catch(err){
-    freelanceState.analysisError='Using a structured local draft right now.';
+  }catch{
+    freelanceState.analysisError='Structured local draft prepared (offline-safe mode).';
   }finally{
     freelanceState.analyzing=false;
   }
-  freelanceState.prompt=freelancePrompt(freelanceState);
+  freelanceState.prompt=serverCompiledPrompt||freelancePrompt(freelanceState);
   freelanceState.proposal=freelanceProposal(freelanceState);freelanceState.checks={};freelanceState.dirty=false;freelanceState.tab='prompt';render();toast('Prompt & proposal ready.');
 });
 document.addEventListener('click',async event=>{
@@ -192,6 +193,31 @@ document.addEventListener('click',async event=>{
   const flTab=event.target.closest('[data-fl-tab]')?.dataset.flTab;
   if(flTab){freelanceState.tab=flTab;render();return;}
   const action=event.target.closest('[data-freelance-action]')?.dataset.freelanceAction;if(!action)return;
+  if(action==='fillSample'){
+    const presetSamples={
+      website:{goal:'Local restaurant guests & takeaway customers',request:'We need a modern bilingual website for our new restaurant in Pune. Include home page, digital menu, table booking and online orders if possible. Need it ASAP, budget is around 40k.',deliverables:'Home page layout\nDigital menu\nTable booking flow\nOnline ordering scope',budget:'around 40k (to confirm currency)',deadline:'ASAP (to confirm exact date)',revisions:'2 rounds'},
+      video:{goal:'Social audience & launch campaign viewers',request:'Create a 45-second promotional launch video and 3 vertical Reels cutdowns for our new cafe using phone-shot footage and our logo.',deliverables:'Hero 16:9 launch cut\n3 vertical 9:16 Reels\nLogo outro card',budget:'To be confirmed',deadline:'Next Friday',revisions:'2 rounds'},
+      software:{goal:'Students & hostel managers',request:'Build a mobile/web app where students discover nearby hostels, compare rooms, and contact owners plus an admin dashboard.',deliverables:'Search & filter UI\nComparison cards\nOwner inquiry flow\nAdmin panel',budget:'To be confirmed',deadline:'Next month',revisions:'2 milestones'},
+      design:{goal:'B2B SaaS founders',request:'Visual identity kit for a B2B invoicing SaaS including primary logo, responsive marks, palette, typography rules, and social banners.',deliverables:'Primary + icon logos\nColor & type guide\nSocial banner pack',budget:'To be confirmed',deadline:'Next quarter',revisions:'3 rounds'},
+      other:{goal:'Operations team',request:'Scope an internal inventory & vendor intake workflow with weekly summary exports and approval alerts.',deliverables:'Intake form\nApproval queue\nWeekly CSV export',budget:'To be confirmed',deadline:'To be confirmed',revisions:'2 rounds'},
+    };
+    const ex=presetSamples[freelanceState.type]||presetSamples.website;
+    Object.assign(freelanceState,{...ex,dirty:false,analysisError:''});
+    render();toast('Example freelance brief prefilled — click Generate prompt & proposal.');
+    return;
+  }
+  if(action==='openInStudio'){
+    const text=freelanceState.request.trim()||state.brief?.original_request||'';
+    if(!text){toast('Enter a client request first.');return;}
+    if(freelanceState.request.trim()&&typeof window.briefreadReqIntel?.analyzeSync==='function'){
+      const analyzed=window.briefreadReqIntel.analyzeSync(text);
+      state.brief=analyzed;
+      state.text=text;
+    }
+    go('studio');
+    if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab('preview');
+    return;
+  }
   if(action==='import'&&state.brief){
     if(freelanceState.request&&!(await (window.briefreadConfirm?.('Replace the client request in this form with the current brief?',{title:'Replace form request?',confirmLabel:'Replace'})??Promise.resolve(true))))return;
     freelanceState.request=state.brief.original_request||'';markFreelanceDirty();render();toast('Current brief copied into the request field.');

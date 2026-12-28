@@ -197,7 +197,8 @@ function briefWorkspaceClients(){
   const syncBadge=opsClientsState.sync==='connected'?'Synced to workspace':opsClientsState.sync==='checking'?'Checking workspace…':'Saved on this device';
   return `<div class="ws-dashboard ws-directory">
     <div class="ws-section-heading"><div><h1>Clients</h1><p>Keep client records linked to your workspace and projects.</p></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncBadge)}</span><button type="button" class="secondary" data-ops-action="refreshClients">Refresh</button><button class="primary" data-client-action="add">${icon('plus',16)} Add contact</button></div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncBadge)}</span><button type="button" class="secondary" data-ops-action="refreshClients">Refresh</button><button class="secondary" data-nav="plugins">Open Client tools →</button><button class="primary" data-client-action="add">${icon('plus',16)} Add contact</button></div></div>
+    ${typeof window.briefreadToolsAuthBanner==='function'?window.briefreadToolsAuthBanner('cloud client directory sync','Contacts & edits save directly in this browser.'):''}
     ${opsClientsState.error?`<p class="task-sync-message" role="status">${esc(opsClientsState.error)}</p>`:''}
     ${c.formOpen?`<form id="contactForm" class="card panel stack"><h3>${editing?'Edit contact':'Add client contact'}</h3>
       <label class="field">Channel<select id="contactType" name="type">${Object.entries(channelTypes).map(([id,t])=>`<option value="${id}" ${channel===id?'selected':''}>${t.name}</option>`).join('')}</select></label>
@@ -206,29 +207,32 @@ function briefWorkspaceClients(){
       <p class="form-error" id="contactError" role="alert"></p><div class="row"><button class="primary" type="submit">Save contact</button><button type="button" class="secondary" data-client-action="cancel">Cancel</button></div></form>`:''}
     <section class="ws-recent"><div class="ws-section-heading"><h2>Contact directory</h2><input id="opsClientSearch" type="search" value="${esc(opsClientsState.search)}" placeholder="Search clients…" aria-label="Search clients" style="max-width:220px"><span>${visible.length} contacts</span></div>
     ${visible.length?visible.map(x=>`<article class="ws-contact-row">${channelIcon(x.type)}<div><strong>${esc(x.name)}</strong><p>${esc(channelTypes[x.type]?.name||'Client')} · ${esc(x.address)}${x.opsId?' · Synced':' · On device'}</p></div>
-      <button data-client-edit="${esc(x.id)}">Edit</button><button data-client-delete="${esc(x.id)}">Remove</button></article>`).join(''):
+      <button type="button" data-nav="plugins">Message</button><button type="button" data-client-edit="${esc(x.id)}">Edit</button><button type="button" data-client-delete="${esc(x.id)}">Remove</button></article>`).join(''):
     '<div class="ws-recent-empty">No matching contacts yet. Add a contact to prepare a client message.</div>'}</section>
-    <button class="secondary" data-nav="workspace-clients">Open Clients &amp; messages</button>
+    <button type="button" class="secondary" data-nav="plugins">Open Client tools (Templates, Composer &amp; Reply Matcher) →</button>
   </div>`;
 }
 function briefWorkspaceDocuments(){
   void requestOpsDocuments();
   const b=state.brief;
-  const {user}=currentOpsOwnerKey();
+  const {user,isDemo}=currentOpsOwnerKey();
   const docs=[['Project prompt','Copy the implementation prompt','copyPrompt','file'],['Questionnaire','Copy client questions','copyQuestionnaire','chat'],['AI README','Copy the project handoff','copyAgent','layers'],['Project ZIP','Download the document package','exportPack','download']];
   const types=[['all','All'],['brief','Brief'],['proposal','Proposal'],['agreement','Agreement'],['invoice','Invoice'],['deliverables','Deliverables']];
   const q=opsDocsState.search.trim().toLowerCase();
   const filteredRemote=opsDocsState.docs.filter(d=>(opsDocsState.filter==='all'||d.doc_type===opsDocsState.filter)&&(!q||`${d.title} ${d.doc_type}`.toLowerCase().includes(q)));
-  const previewDoc=opsDocsState.previewId?opsDocsState.docs.find(d=>d.id===opsDocsState.previewId):null;
-  const syncLabel=opsDocsState.sync==='connected'?'Synced to workspace':opsDocsState.sync==='checking'?'Checking documents…':user?'Device mode':'Sign in for cloud docs';
+  const localDemoDocs=readLocal('briefread.demo.docs.v1',[]);
+  const visibleLocalDemoDocs=(Array.isArray(localDemoDocs)?localDemoDocs:[]).filter(d=>opsDocsState.filter==='all'||d.doc_type===opsDocsState.filter);
+  const previewDoc=opsDocsState.previewId?(opsDocsState.docs.find(d=>d.id===opsDocsState.previewId)||visibleLocalDemoDocs.find(d=>d.id===opsDocsState.previewId)):null;
+  const syncLabel=opsDocsState.sync==='connected'?'Synced to workspace':opsDocsState.sync==='checking'?'Checking documents…':(user&&!isDemo)?'Device mode':'Local browser drafts';
   return `<div class="ws-dashboard ws-directory">
-    <div class="ws-section-heading"><div><h1>Documents</h1><p>Active brief exports and workspace documents.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncLabel)}</span>${b&&user?'<button type="button" class="primary" data-ops-action="saveDocSnapshot">Save brief snapshot</button>':''}<button class="secondary" data-nav="saved">Brief library</button></div></div>
+    <div class="ws-section-heading"><div><h1>Documents</h1><p>Active brief exports and workspace documents.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncLabel)}</span>${b&&user&&!isDemo?'<button type="button" class="primary" data-ops-action="saveDocSnapshot">Save brief snapshot</button>':''}<button class="secondary" data-nav="saved">Brief library</button></div></div>
+    ${typeof window.briefreadToolsAuthBanner==='function'?window.briefreadToolsAuthBanner('cloud workspace documents','Quick exports and local drafts work right here.'):''}
     ${opsDocsState.error?`<p class="task-sync-message" role="status">${esc(opsDocsState.error)}</p>`:''}
     ${b?`<section class="ws-recent"><h2>${esc(generateSmartBriefTitle(b))}</h2><div class="ws-doc-grid">${docs.map(([name,desc,action,ic])=>`<article class="ws-doc-card">${icon(ic,24)}<h3>${name}</h3><p>${desc}</p><button data-action="${action}">${action==='exportPack'?'Download':'Copy'}</button></article>`).join('')}</div></section>`:
     '<section class="ws-recent"><div class="ws-recent-empty">Open a saved brief or start a new one to access its quick exports.</div><div class="row"><button class="primary" data-action="freshBrief">New brief</button><button data-nav="saved">Open library</button></div></section>'}
     <section class="ws-recent" style="margin-top:16px">
       <div class="ws-section-heading"><h2>Saved workspace documents</h2><div class="row" style="gap:6px;flex-wrap:wrap">${types.map(([id,lbl])=>`<button type="button" class="${opsDocsState.filter===id?'primary':'secondary'}" data-ops-doc-filter="${id}">${lbl}</button>`).join('')}<button type="button" class="secondary" data-ops-action="refreshDocs">Refresh</button></div></div>
-      ${user?(filteredRemote.length?filteredRemote.map(d=>`<article class="ws-recent-row" style="cursor:default">${icon('file',18)}<div class="grow"><strong>${esc(d.title)}</strong><small style="display:block;opacity:.75">${esc(d.doc_type)} · ${esc(d.status)}${d.updated_at?' · '+esc(new Date(d.updated_at).toLocaleDateString()):''}</small></div><div class="row" style="gap:6px"><button type="button" class="secondary" data-ops-doc-view="${esc(d.id)}">${opsDocsState.previewId===d.id?'Hide':'Preview'}</button><button type="button" class="secondary" data-ops-doc-download="${esc(d.id)}">Download</button></div></article>`).join(''):'<div class="ws-recent-empty">No saved workspace documents yet. Click "Save brief snapshot" to store one.</div>'):'<div class="ws-recent-empty">Guest mode: quick exports stay in your browser. Sign in with Google to sync saved server documents.</div>'}
+      ${user&&!isDemo?(filteredRemote.length?filteredRemote.map(d=>`<article class="ws-recent-row" style="cursor:default">${icon('file',18)}<div class="grow"><strong>${esc(d.title)}</strong><small style="display:block;opacity:.75">${esc(d.doc_type)} · ${esc(d.status)}${d.updated_at?' · '+esc(new Date(d.updated_at).toLocaleDateString()):''}</small></div><div class="row" style="gap:6px"><button type="button" class="secondary" data-ops-doc-view="${esc(d.id)}">${opsDocsState.previewId===d.id?'Hide':'Preview'}</button><button type="button" class="secondary" data-ops-doc-download="${esc(d.id)}">Download</button></div></article>`).join(''):'<div class="ws-recent-empty">No saved workspace documents yet. Click "Save brief snapshot" to store one.</div>'):(visibleLocalDemoDocs.length?visibleLocalDemoDocs.map(d=>`<article class="ws-recent-row" style="cursor:default">${icon('file',18)}<div class="grow"><strong>${esc(d.title)}</strong><small style="display:block;opacity:.75">${esc(d.doc_type)} · Saved in browser</small></div><div class="row" style="gap:6px"><button type="button" class="secondary" data-ops-doc-view="${esc(d.id)}">${opsDocsState.previewId===d.id?'Hide':'Preview'}</button><button type="button" class="secondary" data-ops-doc-download="${esc(d.id)}">Download</button></div></article>`).join(''):'<div class="ws-recent-empty">Log in with Google to store and sync server workspace documents. Quick exports & Client Tools drafts work locally.</div>')}
       ${previewDoc?`<div class="card panel stack" style="margin-top:10px"><div class="row" style="justify-content:space-between"><strong>${esc(previewDoc.title)}</strong><button type="button" class="secondary" data-ops-doc-copy="${esc(previewDoc.id)}">Copy Markdown</button></div><pre style="white-space:pre-wrap;font-size:12px;max-height:280px;overflow:auto">${esc(previewDoc.content||'')}</pre></div>`:''}
     </section>
   </div>`;

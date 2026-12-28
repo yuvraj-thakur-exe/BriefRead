@@ -15,7 +15,7 @@
 
 ## Product
 
-BriefReady converts unstructured client project requests into evidence-linked, editable briefs, prioritized client questions, locked baselines, change-order deltas, Decision Gate approvals, 30-section implementation prompts, Universal V2/V2.1 multi-service specs, and 17-file IDE-agent starter packs (`README.md`, `MEMORY.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `.env.example`, and `docs/01`–`docs/11`).
+BriefReady converts unstructured client project requests into evidence-linked, editable briefs, prioritized client questions, locked baselines, change-order deltas, Decision Gate approvals, 30-section implementation prompts, Universal V2/V2.1 multi-service specs, and **problem-aware tailored project packages** (`POST /api/pack` / `project-packager.ts` — emitting only needed domain files across 12 disciplines, while preserving `preset: 'multi_file_zip'` 17-file blueprints explicitly for full-stack software).
 
 ## Core principles (Non-Negotiable)
 
@@ -65,4 +65,4 @@ Do not invent deadlines, budgets, prices, pages, integrations, assets, revisions
 - Atelier is the default workspace theme (`workspace-redesign.css` + `#f0efeb` paper, deep forest, brass accents), while valid Obsidian/Midnight theme preferences remain selectable.
 - Unified logo across web/Next (`src/app/icon.svg`, `public/media/mark.svg`, `studio-frontend/favicon.svg`), synced Codex landing copy (`loop-landing.js`, `index.html`), and removed unreferenced legacy `/app/`, `reference-sections.js`, and `example-brief.json`.
 - Operations views (`#tasks`, `#workspace-clients`, `#workspace-documents`, `#saved`) wire cleanly to `/api/ops/*` when signed in and stay explicitly badged local-only for guests.
-- Verified & deployed live (`https://briefread-api.vercel.app` & `https://briefready-unitycodes.web.app`): `npm run check` (`154/154` Vitest, `0` TS/ESLint errors), `build:firebase` (`9/9` routes), and live E2E (`31/31` routes + `10/10` workflows, `0` overflow, `failures: []`). Durable cloud DB/Redis env provisioning (`MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*`) remains the only cloud blocker.
+- Verified locally & synced (`2026-12-24`): added problem-aware tailored packaging (`POST /api/pack`, `project-packager.ts`, updated `studio-frontend/` Code/ZIP exports), adaptive 4-tier routing (`POST /api/ai/route-intent`), Google Calendar OAuth, OAuth 2.1 + PKCE 7-tool MCP, Operations suite (`009_freelance_ops_suite.sql`), magic-byte fake-MIME validation (`attachments.ts`), and Round 2 QA (`TEST_REPORT.md`); `npm run check` passes (`30/30` Vitest suites / `170/170` tests, `69` API routes + `2` `.well-known` discovery routes). Durable cloud DB provisioning (`MONGODB_URI`, `SUPABASE_*`, `UPSTASH_REDIS_*`) remains an optional post-credential activation step.

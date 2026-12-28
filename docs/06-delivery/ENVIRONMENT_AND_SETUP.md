@@ -5,7 +5,7 @@
 - Node.js LTS compatible with the installed Next.js version.
 - Package manager matching the repository lockfile (npm / pnpm / yarn / bun); do not mix lockfiles.
 - Git.
-- Optional Ollama with a suitable already-installed Qwen model.
+- Optional: an already-installed local Qwen/Ollama model for **developer-only** offline experiments (Ollama is intentionally NOT part of BriefReady runtime; production uses server-side `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `GROQ_API_KEY`).
 - Optional Obsidian for visual memory browsing.
 
 ## First setup
@@ -18,9 +18,9 @@
 6. Start the development server using the existing package script.
 7. Open the local app and verify `/api/health`.
 
-## Local model connectivity
+## Developer Tooling Notes
 
-Ollama commonly listens on `http://127.0.0.1:11434`. The application server must be able to reach that address from the same machine. If the app runs in a container / remote dev environment, localhost may refer to the container / remote host, not the desktop running Ollama. Configure an appropriate secure bridge only if needed; do not expose an unauthenticated Ollama endpoint publicly.
+If experimenting locally with non-runtime developer scripts using Ollama, it listens on `http://127.0.0.1:11434`. Never expose unauthenticated local model endpoints publicly or put provider API keys into `NEXT_PUBLIC_*` client env vars.
 
 ## Commands
 

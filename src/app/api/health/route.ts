@@ -22,6 +22,7 @@ import {
   resolveRequestId,
 } from '@/lib/http/guard';
 import { corsPreflightResponse } from '@/lib/http/cors';
+import { MCP_TOOLS_COUNT } from '@/lib/mcp/tools';
 import { isMongoConfigured, pingMongo } from '@/lib/mongodb/client';
 import { getUpstashRedisClient } from '@/lib/rate-limit';
 import { PROMPT_VERSION } from '@/lib/schemas/brief';
@@ -98,7 +99,8 @@ export async function GET(request: Request) {
         },
         mcp: {
           endpoint: '/api/mcp',
-          tools_count: 7,
+          tools_count: MCP_TOOLS_COUNT,
+          read_only: true,
           oauth_discovery: true,
           scoped_tokens_enabled: true,
         },

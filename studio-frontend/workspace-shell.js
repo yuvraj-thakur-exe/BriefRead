@@ -87,21 +87,23 @@ function briefWorkspaceActivity(){
   </div>`;
 }
 function mountWorkspaceShell(){
-  if(!document.getElementById('workspaceQuickActions')){
-    const quick=document.createElement('div');
-    quick.id='workspaceQuickActions';
-    quick.className='ws-floating-actions';
-    quick.setAttribute('aria-label','Workspace quick actions');
-    quick.innerHTML='<button type="button" data-ws-new aria-label="Start a new brief"><span aria-hidden="true">+</span> New brief</button>';
-    document.body.append(quick);
+  document.getElementById('workspaceQuickActions')?.remove();
+  const topActions=document.querySelector('.top-actions');
+  if(topActions&&!topActions.querySelector('[data-ws-new]')){
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='topbar-new-brief secondary';
+    btn.setAttribute('data-ws-new','');
+    btn.setAttribute('aria-label','Start a new brief');
+    btn.innerHTML='<span aria-hidden="true">+</span> New brief';
+    topActions.prepend(btn);
   }
-  document.querySelectorAll('#workspaceQuickActions [data-ws-timer],#workspaceQuickActions .ws-start-timer').forEach(button=>button.remove());
   document.getElementById('workspaceAssistant')?.remove();
   updateWorkspaceClock();
 }
 document.addEventListener('click',event=>{
   if(event.target.closest('[data-ws-timer]')){toggleWorkspaceClock();return;}
-  if(event.target.closest('[data-ws-new]'))startFreshBrief();
+  if(event.target.closest('[data-ws-new]'))void startFreshBrief();
 });
 setInterval(()=>{if(workspaceClock.started)updateWorkspaceClock();},1000);
 document.addEventListener('DOMContentLoaded',()=>{if(typeof mountWorkspaceShell==='function')mountWorkspaceShell();});
@@ -109,14 +111,15 @@ let opsClientsState={ownerKey:'',loading:false,loaded:false,sync:'device',error:
 let opsDocsState={ownerKey:'',loading:false,loaded:false,sync:'device',error:'',docs:[],filter:'all',search:'',previewId:''};
 function currentOpsOwnerKey(){
   const user=typeof activeGoogleUser==='function'?activeGoogleUser():null;
-  return {user,key:user?.uid?'google:'+user.uid:'guest'};
+  if(user?.isDemo)return {user,isDemo:true,key:'demo:'+(user.uid||'demo-tester-01')};
+  return {user,isDemo:false,key:user?.uid?'google:'+user.uid:'guest'};
 }
 async function requestOpsClients(force=false){
-  const {user,key}=currentOpsOwnerKey();
+  const {user,isDemo,key}=currentOpsOwnerKey();
   if(opsClientsState.ownerKey!==key){
-    opsClientsState={ownerKey:key,loading:false,loaded:false,sync:user?'checking':'device',error:'',search:opsClientsState.search};
+    opsClientsState={ownerKey:key,loading:false,loaded:false,sync:user&&!isDemo?'checking':'device',error:'',search:opsClientsState.search};
   }
-  if(!user||opsClientsState.loading||(opsClientsState.loaded&&!force))return;
+  if(!user||isDemo||opsClientsState.loading||(opsClientsState.loaded&&!force))return;
   opsClientsState.loading=true;opsClientsState.sync='checking';opsClientsState.error='';
   try{
     const res=await api('/api/ops/clients');
@@ -150,11 +153,11 @@ async function requestOpsClients(force=false){
   }
 }
 async function requestOpsDocuments(force=false){
-  const {user,key}=currentOpsOwnerKey();
+  const {user,isDemo,key}=currentOpsOwnerKey();
   if(opsDocsState.ownerKey!==key){
-    opsDocsState={ownerKey:key,loading:false,loaded:false,sync:user?'checking':'device',error:'',docs:[],filter:'all',search:opsDocsState.search,previewId:''};
+    opsDocsState={ownerKey:key,loading:false,loaded:false,sync:user&&!isDemo?'checking':'device',error:'',docs:[],filter:'all',search:opsDocsState.search,previewId:''};
   }
-  if(!user||opsDocsState.loading||(opsDocsState.loaded&&!force))return;
+  if(!user||isDemo||opsDocsState.loading||(opsDocsState.loaded&&!force))return;
   opsDocsState.loading=true;opsDocsState.sync='checking';opsDocsState.error='';
   try{
     const res=await api('/api/ops/documents');
@@ -172,8 +175,8 @@ async function requestOpsDocuments(force=false){
 }
 async function saveActiveBriefDocumentSnapshot(){
   const b=state.brief;if(!b){toast('Open or analyze a brief first.');return;}
-  const {user}=currentOpsOwnerKey();
-  if(!user){toast('Sign in with Google to save snapshots to workspace Documents.');return;}
+  const {user,isDemo}=currentOpsOwnerKey();
+  if(!user||isDemo){toast('Sign in with Google to save snapshots to workspace Documents. Quick downloads remain active.');return;}
   const title=typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'Project Brief';
   const content=typeof markdown==='function'?markdown(true):(b.original_request||'');
   try{
@@ -205,7 +208,7 @@ function briefWorkspaceClients(){
     ${visible.length?visible.map(x=>`<article class="ws-contact-row">${channelIcon(x.type)}<div><strong>${esc(x.name)}</strong><p>${esc(channelTypes[x.type]?.name||'Client')} · ${esc(x.address)}${x.opsId?' · Synced':' · On device'}</p></div>
       <button data-client-edit="${esc(x.id)}">Edit</button><button data-client-delete="${esc(x.id)}">Remove</button></article>`).join(''):
     '<div class="ws-recent-empty">No matching contacts yet. Add a contact to prepare a client message.</div>'}</section>
-    <button class="secondary" data-nav="plugins">Open client messaging tools</button>
+    <button class="secondary" data-nav="workspace-clients">Open Clients &amp; messages</button>
   </div>`;
 }
 function briefWorkspaceDocuments(){

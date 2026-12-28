@@ -114,23 +114,24 @@ let activeDocCodeTab='prompt';
 let docFeedbackState={};
 const reviewNavItems=[['tasks','Tasks','list']];
 const groups=[
-  ['Workspace',[['dashboard','Home','grid'],['saved','Projects','file'],['tasks','Tasks','list'],['samples','Templates','layers'],['workspace-clients','Clients','chat'],['workspace-documents','Documents','file']]],
-  ['Tools',[['plugins','Client plugins','chat'],['freelance','Freelance workspace','file'],['calendar','Calendar','calendar'],['mcp','Connect MCP','plug']]],
+  ['Workspace',[['dashboard','Home','grid'],['saved','Projects','file'],['tasks','Tasks','list'],['samples','Templates','layers'],['workspace-clients','Clients & messages','chat'],['workspace-documents','Documents','file']]],
+  ['Tools',[['freelance','Freelance workspace','file'],['calendar','Calendar','calendar'],['mcp','Connect MCP','plug']]],
   ['General',[['settings','Settings','settings'],['policies','Policies & terms','file'],['help','Help & guide','help']]]
 ];
 const pages=Object.fromEntries([...groups.flatMap(([,items])=>items.map(([id,name])=>[id,name])),...reviewNavItems.map(([id,name])=>[id,name])]);
 pages.studio='Brief studio';
-pages['workspace-clients']='Clients';
+pages['workspace-clients']='Clients & messages';
 pages['workspace-documents']='Documents';
+pages.plugins='Clients & messages';
 pages.cms='Owner Vault';
 pages.share='Shared brief';
 let evidenceFilter='all';
-Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences'});
+Object.assign(pages,{onboarding:'Welcome setup',signin:'Sign in',signup:'Sign up',account:'Profile & preferences',intelligence:'Requirement Intelligence'});
 const legacyComposerPages=new Set(['playground','images','video','audio','teacher','activity']);
 const retiredComposerRoutes=new Set(['new','welcome',...legacyComposerPages]);
 const retiredBriefRoutes=new Set(['overview','evidence','decision','questions','research','dod','changes','blueprint','exports']);
-function resolvePage(page){if(!page||retiredComposerRoutes.has(page))return 'dashboard';if(retiredBriefRoutes.has(page))return 'studio';if(page==='permissions'){window.__brSettingsTab='permissions';return 'settings';}return pages[page]?page:'dashboard';}
-const independent=new Set(['samples','saved','tasks','calendar','mcp','settings','cms','help','dashboard','plugins']);
+function resolvePage(page){if(!page||retiredComposerRoutes.has(page))return 'dashboard';if(page==='plugins')return 'workspace-clients';if(page==='intelligence'){window.__brPendingStudioTab='intelligence';setTimeout(()=>window.briefreadStudioPreview?.openTab?.('intelligence'),60);return 'studio';}if(retiredBriefRoutes.has(page))return 'studio';if(page==='permissions'){window.__brSettingsTab='permissions';return 'settings';}return pages[page]?page:'dashboard';}
+const independent=new Set(['samples','saved','tasks','calendar','mcp','settings','cms','help','dashboard','workspace-clients','intelligence']);
 const storageKey='briefread.studio.projects.v1';
 function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
 function writeLocal(key,value){localStorage.setItem(key,JSON.stringify(value));}
@@ -142,12 +143,23 @@ let taskOwnerKey='',workspaceTasks=[],taskFormOpen=false,taskFormStatus='todo',t
 let taskSyncStatus='device',taskSyncMessage='',taskLoadingOwner='',taskLoadedOwner='';
 let mcpConnectionStatus='unknown',mcpConnectionMessage='';
 let mcpProbeResult=null,mcpIssuedToken=null,mcpTokenBusy=false,mcpTokenLabel='Cursor / VS Code Client';
+let mcpTokenList=[],mcpTokensLoading=false,mcpTokensLoaded=false,mcpTokenTtlDays=30;
+let mcpSelectedScopes=new Set(['mcp:read','projects:read','tasks:read','clients:read','documents:read','briefs:read']);
+const ALL_MCP_SCOPE_OPTIONS=[
+  ['mcp:read','mcp:read — General read access (summary & workspaces)'],
+  ['projects:read','projects:read — List, search & get projects'],
+  ['tasks:read','tasks:read — List, search & get tasks'],
+  ['clients:read','clients:read — List, search & get clients'],
+  ['documents:read','documents:read — List, search & get documents'],
+  ['briefs:read','briefs:read — Read briefs, decisions, snapshots & change orders'],
+];
 let calendarEvents=[],calendarEventsLoaded=false,calendarLoading=false,calendarError='',calendarLastLatencyMs=null,calendarLastCreated=null;
 function taskOwnerContext(){
   const user=typeof activeGoogleUser==='function'?activeGoogleUser():null;
-  const key=user?.uid?'google:'+user.uid:'guest';
-  if(key!==taskOwnerKey){const stored=readLocal('briefread.tasks.v1.'+key,[]);taskOwnerKey=key;workspaceTasks=Array.isArray(stored)?stored.map(normalizeWorkspaceTask):[];taskLoadedOwner='';taskLoadingOwner='';taskSyncMessage='';taskSyncStatus=user?'checking':'device';}
-  return {user,key};
+  const isDemo=Boolean(user?.isDemo||user?.provider==='demo');
+  const key=isDemo?'demo:'+(user?.uid||'demo-tester-01'):(user?.uid?'google:'+user.uid:'guest');
+  if(key!==taskOwnerKey){const stored=readLocal('briefread.tasks.v1.'+key,[]);taskOwnerKey=key;workspaceTasks=Array.isArray(stored)?stored.map(normalizeWorkspaceTask):[];taskLoadedOwner='';taskLoadingOwner='';taskSyncMessage='';taskSyncStatus=user&&!isDemo?'checking':'device';}
+  return {user,isDemo,key};
 }
 function normalizeWorkspaceTask(task){
   return {id:String(task?.id||('local_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7))),title:String(task?.title||''),description:String(task?.description||''),status:taskStatuses.some(([id])=>id===task?.status)?task.status:'todo',priority:taskPriorities.some(([id])=>id===task?.priority)?task.priority:'medium',project_id:task?.project_id||null,due_date:task?.due_date||null,updated_at:task?.updated_at||new Date().toISOString(),localOnly:Boolean(task?.localOnly||String(task?.id||'').startsWith('local_'))};
@@ -157,8 +169,8 @@ function saveWorkspaceTasks(){
   try{writeLocal('briefread.tasks.v1.'+key,workspaceTasks);}catch{}
 }
 function requestWorkspaceTasks(){
-  const {user,key}=taskOwnerContext();
-  if(!user||taskLoadedOwner===key||taskLoadingOwner===key)return;
+  const {user,isDemo,key}=taskOwnerContext();
+  if(!user||isDemo||taskLoadedOwner===key||taskLoadingOwner===key)return;
   taskLoadingOwner=key;taskSyncStatus='checking';taskSyncMessage='';
   void api('/api/ops/tasks').then(result=>{
     if(taskOwnerKey!==key)return;
@@ -201,6 +213,9 @@ function workspaceTasksView(){
   const syncText=taskSyncStatus==='connected'?'Synced to workspace':taskSyncStatus==='checking'?'Checking workspace…':'Saved on this device';
   const createForm=taskFormOpen?`<form id="taskCreateForm" class="task-create-form card panel"><h2>New task</h2><label class="field"><span>Task name</span><input id="taskTitle" name="title" required maxlength="200" placeholder="What needs to get done?"></label><label class="field"><span>Notes</span><textarea name="description" rows="3" maxlength="2000" placeholder="Add useful details (optional)"></textarea></label><div class="task-form-row"><label class="field"><span>Project</span><select name="project_id"><option value="">No project</option>${projects.map(([id,name])=>`<option value="${esc(id)}" ${state.brief?.request_id===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label><label class="field"><span>Priority</span><select name="priority">${taskPriorities.map(([id,label])=>`<option value="${id}" ${id==='medium'?'selected':''}>${label}</option>`).join('')}</select></label><label class="field"><span>Due date</span><input name="due_date" type="date"></label></div><input type="hidden" name="status" value="${esc(taskFormStatus)}"><div class="row"><button class="primary" type="submit">Create task</button><button class="secondary" type="button" data-task-cancel>Cancel</button></div></form>`:'';
   const controls=`<div class="task-toolbar"><label><span>Project</span><select id="taskProjectFilter"><option value="all">All projects</option>${projects.map(([id,name])=>`<option value="${esc(id)}" ${taskProjectFilter===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label><label><span>Priority</span><select id="taskPriorityFilter"><option value="all">Any priority</option>${taskPriorities.map(([id,label])=>`<option value="${id}" ${taskPriorityFilter===id?'selected':''}>${label}</option>`).join('')}</select></label><span class="task-sync-state">${esc(syncText)}</span><div class="task-view-switch" role="group" aria-label="Task layout"><button type="button" data-task-view="board" aria-pressed="${taskViewMode==='board'}" class="${taskViewMode==='board'?'active':''}">Board</button><button type="button" data-task-view="list" aria-pressed="${taskViewMode==='list'}" class="${taskViewMode==='list'?'active':''}">List view</button></div></div>`;
+  if(!filtered.length && !workspaceTasks.length){
+    return `<section class="tasks-page"><div class="tasks-page-head"><div><span class="workspace-kicker">WORKSPACE</span><h1>Tasks</h1><p>Organize the next actions across your projects.</p></div><button type="button" class="primary" data-task-new-status="todo">${icon('plus',16)} New task</button></div>${taskSyncMessage?`<p class="task-sync-message" role="status">${esc(taskSyncMessage)}</p>`:''}${createForm}<section class="card panel ws-tasks-empty-hero"><div><span class="workspace-kicker">NO TASKS YET</span><h2>Add a workspace task — or explore a pre-scoped brief board</h2><p class="muted">Tasks stay linked to source requirements and open client decisions inside every brief, or tracked globally here.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="primary" data-task-new-status="todo">${icon('plus',16)} Create first task</button><button type="button" class="secondary" data-open-sample-tasks="0">Explore E-Commerce Sample Tasks →</button><button type="button" class="secondary" data-open-sample-tasks="1">Explore Video Sample Tasks →</button></div></section></section>`;
+  }
   const body=taskViewMode==='board'?`<div class="task-board">${taskStatuses.map(([status,label])=>{const items=filtered.filter(task=>task.status===status);return `<section class="task-column" aria-label="${label}"><div class="task-column-head"><div><h2>${label}</h2><span>${items.length}</span></div><button type="button" data-task-new-status="${status}" aria-label="Add task to ${label}">+ New task</button></div><div class="task-column-items">${items.map(taskCard).join('')||'<p class="task-empty">No tasks yet.</p>'}</div></section>`;}).join('')}</div>`:`<div class="task-list">${filtered.length?filtered.map(task=>`<div class="task-list-row">${taskCard(task)}</div>`).join(''):'<div class="card panel task-empty-state">No tasks match these filters. Add a task or change the filters.</div>'}</div>`;
   return `<section class="tasks-page"><div class="tasks-page-head"><div><span class="workspace-kicker">WORKSPACE</span><h1>Tasks</h1><p>Organize the next actions across your projects.</p></div><button type="button" class="primary" data-task-new-status="todo">${icon('plus',16)} New task</button></div>${controls}${taskSyncMessage?`<p class="task-sync-message" role="status">${esc(taskSyncMessage)}</p>`:''}${createForm}${body}</section>`;
 }
@@ -289,7 +304,7 @@ async function createCalendarEventViaApi(){
 async function deleteCalendarEventViaApi(eventId){
   const gcalToken=window.briefreadAuth?.getGoogleCalendarToken?.()||'';
   if(!gcalToken||!eventId)return;
-  if(!confirm('Delete this event from your Google Calendar?'))return;
+  if(!(await (window.briefreadConfirm?.('Delete this event from your Google Calendar?',{title:'Delete calendar event?',confirmLabel:'Delete'})??Promise.resolve(true))))return;
   try{
     const res=await api('/api/calendar/events/'+encodeURIComponent(eventId),{method:'DELETE',headers:{'X-Google-Calendar-Token':gcalToken}});
     calendarLastLatencyMs=Number.isFinite(res?.latency_ms)?res.latency_ms:calendarLastLatencyMs;
@@ -385,7 +400,7 @@ function mcpPendingOAuthParams(){
   const redirectUri=p.get('oauth_redirect_uri')||'';
   const challenge=p.get('oauth_code_challenge')||'';
   if(!clientId||!redirectUri||!challenge)return null;
-  return {client_id:clientId,redirect_uri:redirectUri,scope:p.get('oauth_scope')||'mcp:read mcp:write',state:p.get('oauth_state')||'',code_challenge:challenge,code_challenge_method:p.get('oauth_code_challenge_method')||'S256'};
+  return {client_id:clientId,redirect_uri:redirectUri,scope:p.get('oauth_scope')||'mcp:read projects:read tasks:read clients:read documents:read briefs:read',state:p.get('oauth_state')||'',code_challenge:challenge,code_challenge_method:p.get('oauth_code_challenge_method')||'S256'};
 }
 function mcpPageView(){
   const origin=(state.api||location.origin).replace(/\/+$/,'');
@@ -407,46 +422,72 @@ function mcpPageView(){
       </section>`
     :'';
   const toolsHtml=mcpProbeResult?.tools?.length
-    ?`<div class="stack" style="gap:6px;margin-top:8px"><strong style="font-size:12px">Discovered MCP Tools (${mcpProbeResult.tools.length})</strong>${mcpProbeResult.tools.map(t=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid var(--br-border);border-radius:8px;font-size:12px"><code style="font-size:11px">${esc(t.name)}</code><span class="muted">${esc(t.permission||'read')}</span></div>`).join('')}</div>`
+    ?`<div class="stack" style="gap:6px;margin-top:8px"><strong style="font-size:12px">Discovered MCP Tools (${mcpProbeResult.tools.length})</strong><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:240px;overflow:auto">${mcpProbeResult.tools.map(t=>`<div style="display:flex;flex-direction:column;gap:2px;padding:7px 9px;border:1px solid var(--br-border);border-radius:8px;font-size:12px"><code style="font-size:11px;word-break:break-all">${esc(t.name)}</code><span class="muted" style="font-size:11px">${esc((t.description||'').slice(0,72))}</span></div>`).join('')}</div></div>`
     :'';
   const tokenHtml=mcpIssuedToken?.access_token
     ?`<div class="stack" style="gap:8px;margin-top:10px;padding:10px 12px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-inset)">
-        <div class="row" style="justify-content:space-between;align-items:center"><strong style="font-size:12px">Scoped Token Active</strong><span class="muted" style="font-size:11px">Expires ${esc(new Date(mcpIssuedToken.expires_at).toLocaleString())}</span></div>
+        <div class="row" style="justify-content:space-between;align-items:center"><strong style="font-size:12px">New Scoped Token (Shown Once)</strong><span class="muted" style="font-size:11px">Expires ${esc(new Date(mcpIssuedToken.token?.expires_at||mcpIssuedToken.expires_at||Date.now()+864e5*30).toLocaleString())}</span></div>
+        <p class="muted" style="margin:0;font-size:11.5px">Copy this token now. BriefReady stores only its SHA-256 hash.</p>
         <code style="font-size:11px;word-break:break-all">${esc(mcpIssuedToken.access_token.slice(0,22))}…${esc(mcpIssuedToken.access_token.slice(-10))}</code>
         <div class="row" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="secondary" data-action="copyMcpToken">Copy Bearer Token</button>
+          <button type="button" class="primary" data-action="copyMcpToken">Copy Bearer Token</button>
           <button type="button" class="secondary" data-action="copyMcpConfig">Copy mcp.json</button>
           <button type="button" class="secondary" data-action="revokeMcpToken">Revoke</button>
         </div>
       </div>`
     :'';
-  return heading('Connect MCP','Give Cursor, VS Code, or Claude Code scoped, confirmed access to BriefReady projects, tasks, clients, and documents.',status+latencyTag+storageTag)+oauthBanner+`
+  const scopeGridHtml=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-top:6px">${ALL_MCP_SCOPE_OPTIONS.map(([sc,lbl])=>`<label style="display:flex;align-items:center;gap:6px;font-size:12px;padding:6px 8px;border:1px solid var(--br-border);border-radius:8px;cursor:pointer"><input type="checkbox" data-mcp-scope="${esc(sc)}" ${mcpSelectedScopes.has(sc)?'checked':''}><span>${esc(lbl)}</span></label>`).join('')}</div>`;
+  const tokenTableHtml=mcpTokenList.length
+    ?`<div class="stack" style="gap:6px;margin-top:8px">${mcpTokenList.map(tk=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--br-border);border-radius:8px;font-size:12px">
+        <div style="min-width:180px"><strong>${esc(tk.label||'MCP Token')}</strong> <span class="tag">${esc(tk.status||'active')}</span><div class="muted" style="font-size:11px;margin-top:2px"><code>${esc(tk.jti)}</code> · ${esc(tk.scope||'')}</div><div class="muted" style="font-size:11px">Last used: ${tk.last_used_at?esc(new Date(tk.last_used_at).toLocaleString()):'Never'} · Expires: ${esc(new Date(tk.expires_at).toLocaleDateString())}</div></div>
+        ${tk.status==='active'?`<div class="row" style="gap:6px"><button type="button" class="secondary" data-mcp-rotate="${esc(tk.jti)}">Rotate</button><button type="button" class="secondary" data-mcp-revoke="${esc(tk.jti)}">Revoke</button></div>`:''}
+      </div>`).join('')}</div>`
+    :`<p class="muted" style="font-size:12px;margin:6px 0 0">${mcpTokensLoading?'Loading tokens…':'No tokens issued in this view yet. Click Refresh Tokens or generate a scoped token above.'}</p>`;
+  return heading('Connect MCP','Give Cursor, VS Code, or Claude Code scoped, confirmed access to BriefReady projects, briefs, decisions, tasks, clients, and documents.',status+latencyTag+storageTag)+oauthBanner+`
     <div class="integration-layout">
       <section class="card panel integration-form">
-        <div class="integration-card-heading"><div><span class="workspace-kicker">MODEL CONTEXT PROTOCOL · OAUTH 2.1</span><h2>BriefReady MCP Server</h2><p>Supports initialize, tools/list, and tools/call with RFC 9728 + RFC 8414 discovery and scoped HMAC Bearer tokens.</p></div>${icon('plug',24)}</div>
-        <div class="mcp-endpoint-block"><label for="mcpEndpoint">MCP JSON-RPC endpoint</label><div class="mcp-endpoint-line"><code id="mcpEndpoint">${esc(endpoint)}</code><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy URL</button></div></div>
+        <div class="integration-card-heading"><div><span class="workspace-kicker">OFFICIAL MCP SDK · STREAMABLE HTTP · OAUTH 2.1</span><h2>BriefReady MCP Server v2</h2><p>Stateless Streamable HTTP powered by <code>@modelcontextprotocol/sdk</code> with Resources, Prompts, strict issuer/audience checks, SHA-256 hashed tokens, and workspace isolation.</p></div>${icon('plug',24)}</div>
+        <div class="mcp-endpoint-block"><label for="mcpEndpoint">MCP Streamable HTTP endpoint</label><div class="mcp-endpoint-line"><code id="mcpEndpoint">${esc(endpoint)}</code><button type="button" class="secondary" data-action="copyMcpEndpoint">Copy URL</button></div></div>
         <div class="mcp-endpoint-block"><label for="mcpMetadataUrl">RFC 9728 protected-resource metadata</label><div class="mcp-endpoint-line"><code id="mcpMetadataUrl">${esc(protectedMeta)}</code><button type="button" class="secondary" data-action="copyMcpMeta">Copy URL</button></div></div>
         <div class="mcp-endpoint-block"><label for="mcpAuthMetaUrl">RFC 8414 OAuth authorization server</label><div class="mcp-endpoint-line"><code id="mcpAuthMetaUrl">${esc(authServerMeta)}</code><button type="button" class="secondary" data-action="copyMcpAuthMeta">Copy URL</button></div></div>
         <div class="integration-status-row"><span>Live probe status</span><strong>${mcpConnectionStatus==='connected'?`Connected (${mcpProbeResult?.tools?.length||0} tools · ${mcpProbeResult?.projectCount??0} projects · ${mcpProbeResult?.latencyMs??0} ms)`:mcpConnectionStatus==='error'?'Needs sign-in or attention':'Not tested yet'}</strong></div>
         ${mcpConnectionMessage?`<p class="task-sync-message" role="status">${esc(mcpConnectionMessage)}</p>`:''}
         <div class="integration-form-actions">
           <button type="button" class="primary" data-action="testMcpConnection">Run Live MCP Probe</button>
-          <button type="button" class="secondary" data-action="issueMcpToken" ${mcpTokenBusy?'disabled':''}>${mcpTokenBusy?'Generating token…':'Generate Scoped MCP Token'}</button>
           <button type="button" class="secondary" data-action="copyMcpConfig">Copy mcp.json</button>
+          <button type="button" class="secondary" data-action="refreshMcpTokens" ${mcpTokensLoading?'disabled':''}>Refresh Tokens</button>
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--br-border)">
+          <strong style="font-size:13px">Issue Scoped Access Token</strong>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+            <input id="mcpTokenLabelInput" type="text" maxlength="80" value="${esc(mcpTokenLabel)}" placeholder="Token label (e.g. Cursor Laptop)" style="flex:1;min-width:180px">
+            <select id="mcpTokenTtlSelect" aria-label="Token expiry" style="min-width:130px">
+              <option value="7" ${mcpTokenTtlDays===7?'selected':''}>7 days</option>
+              <option value="30" ${mcpTokenTtlDays===30?'selected':''}>30 days</option>
+              <option value="60" ${mcpTokenTtlDays===60?'selected':''}>60 days</option>
+              <option value="90" ${mcpTokenTtlDays===90?'selected':''}>90 days</option>
+            </select>
+            <button type="button" class="primary" data-action="issueMcpToken" ${mcpTokenBusy?'disabled':''}>${mcpTokenBusy?'Generating…':'Generate Token'}</button>
+          </div>
+          ${scopeGridHtml}
         </div>
         ${tokenHtml}
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--br-border)">
+          <strong style="font-size:13px">Issued Tokens (${mcpTokenList.length})</strong>
+          ${tokenTableHtml}
+        </div>
         ${toolsHtml}
       </section>
-      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>Capabilities &amp; safety boundary</h2><ul><li><strong>5 Read Tools:</strong> projects, tasks, clients, documents, and workspace summary.</li><li><strong>2 Confirmed Write Tools:</strong> <code>briefready_stage_task</code> and <code>briefready_create_document_draft</code> require explicit <code>human_confirmed: true</code>.</li><li><strong>OAuth 2.1 + PKCE S256:</strong> Scoped <code>brmcp_*</code> tokens can be issued or revoked per client anytime.</li></ul><pre class="code-box" style="margin:8px 0;font-size:11px;padding:10px;overflow:auto">${esc(mcpClientConfigJson(endpoint,mcpIssuedToken?.access_token))}</pre></aside>
+      <aside class="card panel integration-side-card"><span class="integration-side-icon">${icon('shield',21)}</span><h2>Capabilities &amp; safety boundary</h2><ul><li><strong>20 Read-Only Tools:</strong> projects, tasks, clients, documents, summary, workspaces, briefs, decisions, confirmed requirements, baselines &amp; change orders.</li><li><strong>Resources &amp; Prompts:</strong> <code>briefready://workspace/overview</code>, <code>briefready://workspace/scopes</code>, <code>scope_review_checklist</code> &amp; <code>client_clarification_draft</code>.</li><li><strong>Strict Read-Only Boundary:</strong> scoped <code>mcp_access</code> tokens only; Firebase/Supabase user tokens rejected (<code>401</code>).</li><li><strong>Tenant Lock:</strong> workspace ID is locked strictly to the verified token claim.</li><li><strong>Token Safety:</strong> SHA-256 hash stored only; query-param tokens rejected (<code>401</code>).</li></ul><pre class="code-box" style="margin:8px 0;font-size:11px;padding:10px;overflow:auto">${esc(mcpClientConfigJson(endpoint,mcpIssuedToken?.access_token))}</pre></aside>
     </div>`;
 }
 async function createWorkspaceTask(form){
-  const data=new FormData(form);const {user,key}=taskOwnerContext();
+  const data=new FormData(form);const {user,isDemo,key}=taskOwnerContext();
   const payload={title:String(data.get('title')||'').trim(),description:String(data.get('description')||'').trim(),status:String(data.get('status')||'todo'),priority:String(data.get('priority')||'medium'),project_id:String(data.get('project_id')||'')||null,due_date:String(data.get('due_date')||'')||null};
   if(!payload.title)return;
   const localTask=normalizeWorkspaceTask({...payload,id:'local_'+Date.now().toString(36),localOnly:true});
   workspaceTasks=[localTask,...workspaceTasks];saveWorkspaceTasks();taskFormOpen=false;render();
-  if(!user){toast('Task saved on this device. Sign in to sync it across devices.');return;}
+  if(!user||isDemo){toast(isDemo?'Task saved in Demo workspace (this browser).':'Task saved on this device. Sign in to sync it across devices.');return;}
   try{
     const result=await api('/api/ops/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     if(taskOwnerKey!==key)return;
@@ -455,11 +496,101 @@ async function createWorkspaceTask(form){
     localTask.localOnly=true;saveWorkspaceTasks();taskSyncStatus='device';taskSyncMessage='Task saved on this device because workspace sync is unavailable.';render();toast('Task saved on this device.');
   }
 }
+window.briefreadWorkspaceTasks={
+  list:()=>workspaceTasks.slice(),
+  summaryByStatus:()=>{
+    const grouped={backlog:[],todo:[],in_progress:[],in_review:[],done:[]};
+    workspaceTasks.forEach(t=>{if(grouped[t.status])grouped[t.status].push(t);});
+    return grouped;
+  },
+  create:async(titleText,opts={})=>{
+    const {user,isDemo,key}=taskOwnerContext();
+    const payload={
+      title:String(titleText||'').trim().slice(0,140),
+      description:String(opts.description||'').trim(),
+      status:taskStatuses.some(([s])=>s===opts.status)?opts.status:'todo',
+      priority:taskPriorities.some(([p])=>p===opts.priority)?opts.priority:'medium',
+      project_id:opts.project_id||null,
+      due_date:opts.due_date||null,
+    };
+    if(!payload.title)return null;
+    const localTask=normalizeWorkspaceTask({...payload,id:'local_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,5),localOnly:true});
+    workspaceTasks=[localTask,...workspaceTasks];saveWorkspaceTasks();
+    if(state.page==='tasks')render();
+    if(typeof window.briefreadRefreshTasksBadge==='function')window.briefreadRefreshTasksBadge();
+    if(!user||isDemo)return localTask;
+    try{
+      const result=await api('/api/ops/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(taskOwnerKey===key&&result?.data){
+        const remote=normalizeWorkspaceTask(result.data);
+        workspaceTasks=workspaceTasks.filter(t=>t.id!==localTask.id);
+        workspaceTasks.unshift(remote);saveWorkspaceTasks();
+        if(state.page==='tasks')render();
+        return remote;
+      }
+    }catch{localTask.localOnly=true;saveWorkspaceTasks();}
+    return localTask;
+  },
+  move:async(idOrTitle,nextStatus)=>{
+    if(!taskStatuses.some(([s])=>s===nextStatus))return null;
+    const q=String(idOrTitle||'').trim().toLowerCase();
+    const hit=workspaceTasks.find(t=>t.id.toLowerCase()===q)||workspaceTasks.find(t=>t.title.toLowerCase()===q)||workspaceTasks.find(t=>q&&t.title.toLowerCase().includes(q));
+    if(!hit)return null;
+    await updateWorkspaceTaskStatus(hit.id,nextStatus);
+    if(typeof window.briefreadRefreshTasksBadge==='function')window.briefreadRefreshTasksBadge();
+    return hit;
+  },
+  remove:async(idOrTitle)=>{
+    const q=String(idOrTitle||'').trim().toLowerCase();
+    const hit=workspaceTasks.find(t=>t.id.toLowerCase()===q)||workspaceTasks.find(t=>t.title.toLowerCase()===q)||workspaceTasks.find(t=>q&&t.title.toLowerCase().includes(q));
+    if(!hit)return null;
+    workspaceTasks=workspaceTasks.filter(t=>t.id!==hit.id);saveWorkspaceTasks();
+    if(state.page==='tasks')render();
+    if(typeof window.briefreadRefreshTasksBadge==='function')window.briefreadRefreshTasksBadge();
+    const {user,isDemo}=taskOwnerContext();
+    if(user&&!isDemo&&!hit.localOnly){try{await api('/api/ops/tasks/'+encodeURIComponent(hit.id),{method:'DELETE'});}catch{}}
+    return hit;
+  },
+};
+window.briefreadCalendarAgent={
+  scheduleEvent:async(opts={})=>{
+    const brief=state.brief;
+    const tomorrow=new Date(Date.now()+86400000);
+    const defaultDate=new Date(tomorrow.getTime()-tomorrow.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const titleText=String(opts.title||'').trim()||(brief&&typeof generateSmartBriefTitle==='function'?`BriefReady · ${generateSmartBriefTitle(brief)}`:'Project Scope Review');
+    const dateVal=/^\d{4}-\d{2}-\d{2}$/.test(String(opts.date||''))?String(opts.date):defaultDate;
+    const timeVal=/^\d{1,2}:\d{2}$/.test(String(opts.time||''))?String(opts.time).padStart(5,'0'):'10:00';
+    const agendaVal=String(opts.agenda||'').trim()||'Review scope, open decisions & next deliverables.';
+    const durVal=Math.max(15,Math.min(240,Number(opts.duration||30)));
+    const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+    const gcalToken=window.briefreadAuth?.getGoogleCalendarToken?.()||'';
+    if(gcalToken){
+      try{
+        const res=await api('/api/calendar/events',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','X-Google-Calendar-Token':gcalToken},
+          body:JSON.stringify({title:titleText,date:dateVal,time:timeVal,duration_minutes:durVal,time_zone:timeZone,agenda:agendaVal})
+        });
+        if(res?.created){
+          log('Added Google Calendar event via AI agent: '+(res.event?.summary||titleText));
+          await refreshCalendarEvents(true);
+          return {created:true,event:res.event||null,title:titleText,date:dateVal,time:timeVal};
+        }
+      }catch{}
+    }
+    if($('calTitle'))$('calTitle').value=titleText;
+    if($('calDate'))$('calDate').value=dateVal;
+    if($('calTime'))$('calTime').value=timeVal;
+    if($('calAgenda'))$('calAgenda').value=agendaVal;
+    $('calendarPrepDialog')?.showModal?.();
+    return {created:false,openedDialog:true,title:titleText,date:dateVal,time:timeVal};
+  }
+};
 async function updateWorkspaceTaskStatus(id,status){
   if(!taskStatuses.some(([value])=>value===status))return;
   const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
   task.status=status;saveWorkspaceTasks();render();
-  const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
+  const {user,isDemo,key}=taskOwnerContext();if(!user||isDemo||task.localOnly)return;
   try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});if(taskOwnerKey===key){taskSyncStatus='connected';taskSyncMessage='';saveWorkspaceTasks();}}
   catch{if(taskOwnerKey===key){task.localOnly=true;taskSyncStatus='device';taskSyncMessage='Status saved on this device because workspace sync is unavailable.';saveWorkspaceTasks();toast('Status saved on this device.');}}
   if(state.page==='tasks')render();
@@ -468,15 +599,15 @@ async function updateWorkspaceTaskPriority(id,priority){
   if(!taskPriorities.some(([value])=>value===priority))return;
   const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
   task.priority=priority;saveWorkspaceTasks();render();
-  const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
+  const {user,isDemo,key}=taskOwnerContext();if(!user||isDemo||task.localOnly)return;
   try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({priority})});if(taskOwnerKey===key){taskSyncStatus='connected';taskSyncMessage='';saveWorkspaceTasks();}}
   catch{if(taskOwnerKey===key){task.localOnly=true;taskSyncStatus='device';taskSyncMessage='Priority saved on this device because workspace sync is unavailable.';saveWorkspaceTasks();toast('Priority saved on this device.');}}
 }
 async function deleteWorkspaceTask(id){
   const task=workspaceTasks.find(item=>item.id===id);if(!task)return;
-  if(!confirm(`Delete task "${task.title}"?`))return;
+  if(!(await (window.briefreadConfirm?.(`Delete task "${task.title}"?`,{title:'Delete task?',confirmLabel:'Delete'})??Promise.resolve(true))))return;
   workspaceTasks=workspaceTasks.filter(item=>item.id!==id);saveWorkspaceTasks();render();
-  const {user,key}=taskOwnerContext();if(!user||task.localOnly)return;
+  const {user,isDemo,key}=taskOwnerContext();if(!user||isDemo||task.localOnly)return;
   try{await api('/api/ops/tasks/'+encodeURIComponent(id),{method:'DELETE'});if(taskOwnerKey===key){taskSyncStatus='connected';toast('Task deleted from workspace.');}}
   catch{if(taskOwnerKey===key){taskSyncStatus='device';toast('Task deleted locally; workspace API deletion unavailable.');}}
 }
@@ -505,10 +636,40 @@ function parseHashRoute(rawHash){
     shareTokenRoute=clean.slice(6).replace(/[^a-zA-Z0-9_-]/g,'');
     return 'share';
   }
+  if(clean.startsWith('brief/')){
+    const briefRef=clean.slice(6).trim();
+    shareTokenRoute='';
+    if(briefRef && (!state.brief || state.brief.request_id!==briefRef)){
+      const sMatch=briefRef.match(/^SAMPLE-(\d+)$/i);
+      if(sMatch && window.briefreadSamples?.buildRichSampleBrief){
+        const idx=Math.max(0,Number(sMatch[1])-1);
+        state.brief=window.briefreadSamples.buildRichSampleBrief(idx);
+        state.demo=true;
+        state.text=state.brief.original_request||'';
+        state.files=[];
+        resetResults();
+        if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(state.brief);
+      }else{
+        const savedHit=(state.saved||[]).find(x=>String(x.brief?.request_id||'')===briefRef);
+        if(savedHit){
+          state.demo=Boolean(savedHit.demo);
+          state.brief=structuredClone(savedHit.brief);
+          state.text=state.brief.original_request||'';
+          resetResults();
+          if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(state.brief);
+        }
+      }
+    }
+    return 'studio';
+  }
   shareTokenRoute='';
   return resolvePage(clean);
 }
 function syncDocumentTitle(page){
+  if(page==='studio' && state.brief){
+    document.title=`${generateSmartBriefTitle(state.brief)} — BriefReady`;
+    return;
+  }
   const label=pages[page]||'Scoping Studio';
   document.title=`${label} — BriefReady`;
 }
@@ -518,6 +679,7 @@ function go(page,opts={}){
     page='share';
   }
   if(retiredComposerRoutes.has(page))page='dashboard';
+  if(page==='plugins')page='workspace-clients';
   if(retiredBriefRoutes.has(page))page='studio';
   if(page==='permissions'){window.__brSettingsTab='permissions';page='settings';}
   if(!pages[page])return;
@@ -533,7 +695,11 @@ function go(page,opts={}){
       writeNavStack(stack);
     }
   }
-  const hashStr=page==='share'&&shareTokenRoute?'#share/'+shareTokenRoute:'#'+page;
+  const hashStr=page==='share'&&shareTokenRoute
+    ? '#share/'+shareTokenRoute
+    : page==='studio'&&state.brief?.request_id
+      ? '#brief/'+state.brief.request_id
+      : '#'+page;
   if(!opts.skipPush&&(prev!==page||location.hash!==hashStr)){
     history.pushState({page,shareToken:shareTokenRoute||''},'',hashStr);
   }
@@ -594,46 +760,77 @@ function addFiles(files){
 }
 
 function demoBrief(){
-  return {
-    schema_version:'1.0',request_id:'SAMPLE-001',original_request:samples[0].text,
-    decision_gate:{project_type:'website',ambiguity_severity:3,has_clear_budget:false,has_hard_deadline:false,has_target_audience:false,has_deliverables:true,has_vague_adjectives:true,is_scope_creep_request:false},
-    confirmed_items:[
-      {id:'E1',category:'Deliverable',detail:'An e-commerce website for a clothing brand',source_quote:'We need a modern e-commerce website for our clothing brand.',verified:true},
-      {id:'E2',category:'Functionality',detail:'Customers can browse products',source_quote:'Customers should be able to browse products and contact us.',verified:true},
-      {id:'E3',category:'Functionality',detail:'Customers can contact the brand',source_quote:'Customers should be able to browse products and contact us.',verified:true},
-      {id:'E4',category:'Platform',detail:'The website should work well on mobile',source_quote:'It should look premium, load quickly, and work well on mobile.',verified:true},
-      {id:'E5',category:'Content',detail:'Client will provide product photos and logo',source_quote:'We will provide product photos and the logo.',verified:true}
-    ],
-    unclear_items:[
-      {id:'U1',term:'look premium',reason:'Visual references and brand direction are needed.',source_quote:'It should look premium, load quickly, and work well on mobile.'},
-      {id:'U2',term:'launched soon',reason:'No date or milestone has been specified.',source_quote:'We want it launched soon.'}
-    ],
-    missing_decisions:[
-      {id:'M1',field:'Launch date',status:'To be confirmed',why_it_matters:'A date helps establish delivery milestones.'},
-      {id:'M2',field:'Budget range',status:'To be confirmed',why_it_matters:'Budget guides the scope of the first release.'},
-      {id:'M3',field:'Checkout requirements',status:'To be confirmed',why_it_matters:'Product browsing is specified, but purchasing is not.'}
-    ],
-    definition_of_done:[
-      {id:'D1',text:'Visitors can browse the clothing product catalogue.',derived_from_item_ids:['E2']},
-      {id:'D2',text:'Visitors can access a way to contact the brand.',derived_from_item_ids:['E3']},
-      {id:'D3',text:'The website works on mobile devices.',derived_from_item_ids:['E4']}
-    ],
-    client_questions:[
-      {id:'Q1',question:'What is the target launch date?',priority:'high',reason:'The request says “soon” without a date.',source_refs:['U2']},
-      {id:'Q2',question:'Should customers be able to purchase products online?',priority:'high',reason:'Browsing is specified, while checkout is open.',source_refs:['E2','M3']},
-      {id:'Q3',question:'Can you share visual references for the desired look?',priority:'medium',reason:'The word “premium” needs a shared definition.',source_refs:['U1']}
-    ],
-    risk_alerts:[{id:'R1',title:'Unconfirmed launch timeline',severity:'medium',reason:'Delivery estimates depend on a confirmed launch date.',source_quote:'We want it launched soon.'}],
-    conflicts:[],validation_warnings:[],provider_metadata:{provider:'fake',model:'Curated sample',schema_version:'1.0'}
-  };
+  if(window.briefreadSamples?.buildRichSampleBrief)return window.briefreadSamples.buildRichSampleBrief(0);
+  return {schema_version:'1.0',request_id:'SAMPLE-001',original_request:samples[0].text,decision_gate:{project_type:'website',ambiguity_severity:3,has_clear_budget:false,has_hard_deadline:false,has_target_audience:false,has_deliverables:true,has_vague_adjectives:true,is_scope_creep_request:false},confirmed_items:[],unclear_items:[],missing_decisions:[],definition_of_done:[],client_questions:[],conflicts:[],risk_alerts:[],validation_warnings:[],provider_metadata:{provider:'fake',model:'Curated sample',schema_version:'1.0'}};
 }
+function openSampleBrief(sampleIdx,tab='preview'){
+  const idx=Math.max(0,Math.min(samples.length-1,Number(sampleIdx)||0));
+  const brief=window.briefreadSamples?.buildRichSampleBrief
+    ? window.briefreadSamples.buildRichSampleBrief(idx)
+    : demoBrief();
+  state.brief=brief;
+  state.demo=true;
+  state.text=brief.original_request||'';
+  state.context='';
+  state.files=[];
+  resetResults();
+  if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(brief);
+  if(window.briefreadStudioPreview)window.briefreadStudioPreview.resetForNewBrief();
+  if(typeof studioMessages!=='undefined'){
+    studioMessages.length=0;
+    studioMessages.push({
+      id:'m_sample_'+(idx+1),
+      role:'assistant',
+      meta:'Sample brief · Offline ready',
+      text:`Opened sample **${brief.custom_title||samples[idx]?.name||'Project'}**. Click any requirement to highlight its exact client quote, test resolving open decisions, inspect the task board, or preview exports.`,
+      streaming:false,
+      feedback:null,
+    });
+  }
+  log('Opened sample brief '+brief.request_id);
+  go('studio');
+  if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab(tab||'preview');
+}
+window.openSampleBrief=openSampleBrief;
+async function duplicateActiveSampleToWorkspace(requireSignIn=false){
+  if(!state.brief)return;
+  if(requireSignIn && !(typeof activeGoogleUser==='function'&&activeGoogleUser())){
+    try{sessionStorage.setItem('briefread.post_signin_hash',state.brief?.request_id?'#brief/'+state.brief.request_id:'#saved');}catch{}
+    toast('Sign in with Google to save this sample to your personal workspace.');
+    go('signin');
+    return;
+  }
+  const cloned=structuredClone(state.brief);
+  cloned.request_id='req_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6);
+  cloned.savedAt=new Date().toISOString();
+  const baseTitle=String(cloned.custom_title||generateSmartBriefTitle(cloned)).trim();
+  cloned.custom_title=state.demo?`${baseTitle} (Copy)`:baseTitle;
+  delete cloned.sample_index;
+  const tasksSeed=Array.isArray(cloned.sample_tasks)?cloned.sample_tasks:[];
+  state.brief=cloned;
+  state.demo=false;
+  if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(cloned);
+  const entry={title:cloned.custom_title,savedAt:cloned.savedAt,brief:structuredClone(cloned),demo:false,storage:'browser'};
+  state.saved=[entry,...state.saved.filter(x=>x.brief?.request_id!==cloned.request_id)].slice(0,60);
+  saveProjects();
+  if(tasksSeed.length && window.briefreadWorkspaceTasks?.create){
+    for(const t of tasksSeed.slice(0,4)){
+      await window.briefreadWorkspaceTasks.create(t.title,{status:t.status||'todo',priority:t.priority||'medium',project_id:cloned.request_id,description:t.ref?`Linked to ${t.ref}`:''});
+    }
+  }
+  log('Duplicated sample as editable project '+cloned.request_id);
+  go('studio');
+  window.briefreadStudioPreview?.paint?.();
+  toast('Saved to your workspace — edit freely.');
+}
+window.duplicateActiveSampleToWorkspace=duplicateActiveSampleToWorkspace;
 async function api(path,options={}){
   const origin=state.api.replace(/\/+$/,'');
   const headers={...(options.headers||{})};
   const needsAuth=/^\/api\/(cms|briefs|workspaces|auth|ops|mcp|oauth|calendar)(\/|$|\?)/.test(path);
   if(needsAuth){
     try{
-      if(window.briefreadAuth?.getIdToken && !headers.Authorization && !headers.authorization){
+      if(!window.briefreadAuth?.isDemoSession?.() && window.briefreadAuth?.getIdToken && !headers.Authorization && !headers.authorization){
         const token=await window.briefreadAuth.getIdToken();
         if(token)headers.Authorization='Bearer '+token;
       }
@@ -784,7 +981,7 @@ function view(){
   if(state.page==='tasks')return workspaceTasksView();
   if(state.page==='calendar')return calendarPageView();
   if(state.page==='mcp')return mcpPageView();
-  if(state.page==='workspace-clients')return briefWorkspaceClients();
+  if(state.page==='workspace-clients')return clientPluginsView();
   if(state.page==='workspace-documents')return briefWorkspaceDocuments();
   if(state.page==='policies')return policyView();
   if(state.page==='share')return window.briefreadStudioPreview?.renderSharedView?.(shareTokenRoute)||'<div class="card panel">Loading shared snapshot…</div>';
@@ -815,18 +1012,22 @@ function view(){
         <input type="search" id="sampleSearchInput" class="showcase-search" value="${esc(sampleSearchQuery)}" placeholder="Search templates…" aria-label="Search showcase templates">
       </div>
       ${filtered.length?`<div class="showcase-grid">
-        ${filtered.map(({s,i})=>`<article class="showcase-card br-reveal">
+        ${filtered.map(({s,i})=>{
+          const sb=window.briefreadSamples?.buildRichSampleBrief?window.briefreadSamples.buildRichSampleBrief(i):null;
+          const rd=sb&&window.briefreadSamples?.computeBriefReadiness?window.briefreadSamples.computeBriefReadiness(sb):null;
+          return `<article class="showcase-card br-reveal">
           ${typeof galleryArt==='function'?galleryArt(i,{cat:s.cat,level:s.level||'Standard'}):''}
           <div class="showcase-card-body">
-            <h3>${esc(s.name)}</h3>
+            <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><h3>${esc(s.name)}</h3>${rd?`<span class="br-readiness-mini ${rd.score>=80?'is-high':rd.score>=45?'is-mid':'is-low'}">${rd.score}% ready</span>`:''}</div>
             <p class="showcase-desc">${esc(s.text)}</p>
             <div class="sample-tags">${(s.tags||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
             <div class="row" style="gap:8px;margin-top:auto;padding-top:8px">
-              <button type="button" class="primary grow sp-sm-btn" data-sample="${i}">Use template ${icon('arrow',14)}</button>
-              <button type="button" class="secondary sp-sm-btn" data-sample-studio="${i}">Preview</button>
+              <button type="button" class="primary grow sp-sm-btn" data-sample-open="${i}">Open sample ${icon('arrow',14)}</button>
+              <button type="button" class="secondary sp-sm-btn" data-sample="${i}" title="Prefill prompt on Home">Prefill</button>
             </div>
           </div>
-        </article>`).join('')}
+        </article>`;
+        }).join('')}
       </div>`:`<div class="card panel empty" style="text-align:center;padding:40px 20px"><h3>No matching templates</h3><p class="muted">Clear your search or switch back to All categories.</p><button type="button" class="secondary" data-action="resetShowcase">Reset filters</button></div>`}`;
   }
   if(state.page==='saved'){
@@ -852,36 +1053,85 @@ function view(){
         return new Date(bItem.s.savedAt)-new Date(a.s.savedAt);
       });
     const localBody=filteredLocal.length?(savedViewMode==='grid'
-      ? `<div class="showcase-grid">${filteredLocal.map(({s,i})=>{
-          const reqCount=active(s.brief?.confirmed_items).length;
-          const pType=title(s.brief?.decision_gate?.project_type||'other');
-          const isDraft=s.brief?.provider_metadata?.provider==='local';
-          return `<article class="showcase-card">
-            ${typeof galleryArt==='function'?galleryArt(i,{cat:pType,level:isDraft?'Draft':'Reviewed'}):''}
-            <div class="showcase-card-body">
-              <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
-                <button type="button" class="saved-row-link" data-open="${i}"><h3>${esc(s.title)}</h3></button>
-                ${renderSavedMenu(i)}
-              </div>
-              <p class="muted" style="font-size:12.5px;margin:0">${reqCount} ${reqCount===1?'requirement':'requirements'} · ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
-            </div>
-          </article>`;
-        }).join('')}</div>`
+      ? (window.briefreadSamples?.renderBriefCardHtml
+          ? `<div class="showcase-grid">${filteredLocal.map(({s,i})=>{
+              const readiness=window.briefreadSamples.computeBriefReadiness(s.brief);
+              const pType=title(s.brief?.decision_gate?.project_type||'other');
+              const isDraft=s.brief?.provider_metadata?.provider==='local';
+              return window.briefreadSamples.renderBriefCardHtml({
+                titleText:s.title,
+                summaryText:(s.brief?.original_request||'').slice(0,115)+((s.brief?.original_request||'').length>115?'…':''),
+                category:pType,
+                level:isDraft?'Local Draft':'Reviewed',
+                readiness:readiness.score,
+                reqCount:readiness.reqTotal,
+                openDecCount:readiness.openDecisions,
+                updatedLabel:'Updated '+new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'}),
+                actionAttr:`data-open="${i}"`,
+                isSample:Boolean(s.demo),
+                menuHtml:renderSavedMenu(i),
+              });
+            }).join('')}</div>`
+          : `<div class="showcase-grid">${filteredLocal.map(({s,i})=>{
+              const reqCount=active(s.brief?.confirmed_items).length;
+              const pType=title(s.brief?.decision_gate?.project_type||'other');
+              const isDraft=s.brief?.provider_metadata?.provider==='local';
+              return `<article class="showcase-card">
+                ${typeof galleryArt==='function'?galleryArt(i,{cat:pType,level:isDraft?'Draft':'Reviewed'}):''}
+                <div class="showcase-card-body">
+                  <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+                    <button type="button" class="saved-row-link" data-open="${i}"><h3>${esc(s.title)}</h3></button>
+                    ${renderSavedMenu(i)}
+                  </div>
+                  <p class="muted" style="font-size:12.5px;margin:0">${reqCount} ${reqCount===1?'requirement':'requirements'} · ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
+                </div>
+              </article>`;
+            }).join('')}</div>`)
       : `<div class="saved-list">${filteredLocal.map(({s,i})=>{
-          const reqCount=active(s.brief?.confirmed_items).length;
+          const readiness=window.briefreadSamples?.computeBriefReadiness?window.briefreadSamples.computeBriefReadiness(s.brief):{score:0,reqTotal:active(s.brief?.confirmed_items).length,openDecisions:active(s.brief?.missing_decisions).filter(m=>!(m.resolved_value||'').trim()).length};
           const pType=title(s.brief?.decision_gate?.project_type||'other');
           const isDraft=s.brief?.provider_metadata?.provider==='local';
           return `<article class="saved-list-card" data-open-brief="${i}" tabindex="0" aria-label="Open saved brief: ${esc(s.title)}">
             <div class="saved-list-copy">
-              <div class="saved-list-title"><button type="button" class="saved-row-link" data-open="${i}"><strong>${esc(s.title)}</strong></button>${tag(isDraft?'Draft':'Reviewed',isDraft)}<span class="tag">${esc(pType)}</span></div>
-              <p class="muted">${reqCount} ${reqCount===1?'requirement':'requirements'} · Updated ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
+              <div class="saved-list-title"><button type="button" class="saved-row-link" data-open="${i}"><strong>${esc(s.title)}</strong></button>${tag(isDraft?'Draft':'Reviewed',isDraft)}<span class="tag">${esc(pType)}</span><span class="br-readiness-mini ${readiness.score>=80?'is-high':readiness.score>=45?'is-mid':'is-low'}">${readiness.score}% ready</span></div>
+              <p class="muted">${readiness.reqTotal} ${readiness.reqTotal===1?'requirement':'requirements'} · ${readiness.openDecisions} open decision${readiness.openDecisions===1?'':'s'} · Updated ${esc(new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</p>
             </div>
             <div class="saved-list-actions">
+              <button type="button" class="secondary sp-sm-btn" data-open="${i}">Open →</button>
               ${renderSavedMenu(i)}
             </div>
           </article>`;
         }).join('')}</div>`)
-      : `<div class="card panel empty">${state.saved.length?'No saved briefs match your current filter.':'No saved briefs yet. Analyzed briefs appear here automatically.'}</div>`;
+      : (state.saved.length
+          ? '<div class="card panel empty">No saved briefs match your current filter.</div>'
+          : `<section class="ws-empty-guide card panel">
+              <div>
+                <span class="workspace-kicker">GET STARTED IN SECONDS</span>
+                <h2>No saved projects yet — start with an interactive sample</h2>
+                <p class="muted">Open any sample brief immediately without signing in, inspect verbatim source quotes, test resolving open decisions, or paste your own client request.</p>
+              </div>
+              <div class="ws-samples-strip">
+                ${[0,1,2].map(idx=>{
+                  const sb=window.briefreadSamples?.buildRichSampleBrief?window.briefreadSamples.buildRichSampleBrief(idx):null;
+                  const rd=sb&&window.briefreadSamples?.computeBriefReadiness?window.briefreadSamples.computeBriefReadiness(sb):{score:55,reqTotal:4,openDecisions:3};
+                  return window.briefreadSamples?.renderBriefCardHtml?window.briefreadSamples.renderBriefCardHtml({
+                    titleText:sb?.custom_title||samples[idx]?.name,
+                    summaryText:samples[idx]?.sub||'',
+                    category:samples[idx]?.cat||'Project',
+                    level:samples[idx]?.level||'Standard',
+                    readiness:rd.score,
+                    reqCount:rd.reqTotal,
+                    openDecCount:rd.openDecisions,
+                    actionAttr:`data-sample-open="${idx}"`,
+                    isSample:true,
+                  }):'';
+                }).join('')}
+              </div>
+              <div class="row" style="gap:8px;flex-wrap:wrap">
+                <button type="button" class="primary" data-action="freshBrief">${icon('plus',15)} Or paste a client message</button>
+                <button type="button" class="secondary" data-nav="samples">Browse all ${samples.length} templates</button>
+              </div>
+            </section>`);
     const cloudCards=cloudList.length?`<div class="stack" style="margin-bottom:18px"><h2 style="font-size:15px">Synced briefs</h2>${cloudList.map(cb=>`<article class="card panel row"><div class="grow"><h2>${esc(cb.title)}</h2><p class="muted">v${esc(cb.version||1)} · ${esc(cb.updated_at?new Date(cb.updated_at).toLocaleString():'')}</p></div><button class="secondary" data-open-cloud="${esc(cb.brief_id)}">Open</button><button class="icon-btn" data-delete-cloud="${esc(cb.brief_id)}" aria-label="Delete brief">${icon('close',16)}</button></article>`).join('')}</div>`:'';
     return heading('My briefs','Your project scoping workspace.',`<div class="row">${resumeBtn}<button type="button" class="secondary" data-nav="samples">Explore showcase</button><button type="button" class="primary" data-action="freshBrief">${icon('plus',15)} New brief</button></div>`)+
       `<div class="saved-header-bar">
@@ -899,9 +1149,11 @@ function view(){
         <select id="savedSortSelect" aria-label="Sort saved briefs"><option value="newest" ${savedSortOrder==='newest'?'selected':''}>Updated ↓</option><option value="oldest" ${savedSortOrder==='oldest'?'selected':''}>Oldest first</option><option value="title" ${savedSortOrder==='title'?'selected':''}>Name A–Z</option></select>
       </div>`+cloudCards+localBody;
   }
+  if(state.page==='intelligence')return window.briefreadReqIntel?.view?.()||'<section class="card panel"><p class="muted">Requirement Intelligence module loading…</p></section>';
   if(state.page==='settings'){
     const tab=window.__brSettingsTab||'appearance';
     const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+    const isDemo=Boolean(gUser?.isDemo||gUser?.provider==='demo');
     const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
     const prefs=typeof localSetup==='function'?localSetup():{reduceMotion:false,destination:'dashboard',workspaceName:'My Studio'};
     const statusOk=!state.health||state.health.status==='ok';
@@ -911,7 +1163,7 @@ function view(){
     if(tab==='appearance'){
       panel=`<section class="card panel stack"><h2>Appearance & Themes</h2><p class="muted">Choose a workspace theme. Your current work stays saved.</p>${window.briefreadTheme?window.briefreadTheme.renderSwatches():''}<div class="settings-row"><div><strong>Interface motion</strong><small>${prefs.reduceMotion?'Reduced animations enabled':'Standard refined transitions'}</small></div><button type="button" class="secondary" data-setup-action="account">Edit motion</button></div></section>`;
     }else if(tab==='profile'){
-      panel=`<section class="card panel stack"><h2>Personal Profile</h2><div class="settings-row"><div><strong>${gUser?esc(gUser.displayName):(prefs.name||'Guest session')}</strong><small>${gUser?esc(gUser.email):'Sign in with Google to sync profile details'}</small></div><div class="row">${gUser?'<button class="secondary" data-setup-action="account">Edit profile</button><button class="secondary" data-setup-action="signout">Sign out</button>':'<button class="primary" data-setup-action="signin-page">Sign in</button>'}</div></div><div class="settings-row"><div><strong>Workspace onboarding</strong><small>Re-run the 3-step studio setup wizard anytime</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Run onboarding</button></div></section>`;
+      panel=`<section class="card panel stack"><h2>Personal Profile</h2><div class="settings-row"><div><strong>${gUser?esc(gUser.displayName):(prefs.name||'Guest session')}${isDemo?' <span class="demo-inline-pill">Demo</span>':''}</strong><small>${isDemo?'demo@briefready.app · Local demo sandbox (isolated browser storage)':(gUser?esc(gUser.email):'Sign in with Google or try Demo Login')}</small></div><div class="row" style="gap:6px;flex-wrap:wrap">${isDemo?'<button class="secondary" data-setup-action="reset-demo">Reset demo data</button><button class="primary" data-setup-action="switch-account">Sign in with Google</button><button class="secondary" data-setup-action="signout">Sign out</button>':(gUser?'<button class="secondary" data-setup-action="account">Edit profile</button><button class="secondary" data-setup-action="signout">Sign out</button>':'<button class="primary" data-setup-action="signin-page">Sign in / Demo login</button>')}</div></div><div class="settings-row"><div><strong>Workspace onboarding</strong><small>Re-run the 3-step studio setup wizard anytime</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Run onboarding</button></div></section>`;
     }else if(tab==='workspace'){
       panel=`<section class="card panel stack"><h2>Workspace Preferences</h2><div class="settings-row"><div><strong>Workspace name</strong><small>${esc(prefs.workspaceName||'My Studio')}</small></div><button type="button" class="secondary" data-setup-action="reset-onb">Change</button></div><div class="settings-row"><div><strong>Default start page</strong><small>Where BriefReady opens when you sign in</small></div><span class="tag">${esc(title(prefs.destination||'dashboard'))}</span></div><div class="settings-row"><div><strong>Activity history</strong><small>Clear local browser audit log entries</small></div><button type="button" class="secondary" data-action="clearHistory">Clear history</button></div></section>`;
     }else if(tab==='integrations'){
@@ -1043,10 +1295,10 @@ function briefView(b){
     case 'overview':return heading('Brief overview','Live scope, source evidence, quick exports, and open decisions.',btn('Save project','save','folder'))+`
       <div class="view-stack">
       ${reviewFlowStrip(b)}
-      <div class="card panel row" style="flex-wrap:wrap"><button type="button" class="primary" data-action="copyPrompt">${icon('copy',15)} Copy Prompt</button><button type="button" class="secondary" data-action="copyQuestionnaire">${icon('chat',15)} Copy Questionnaire</button><button type="button" class="secondary" data-action="copyAgent">${icon('file',15)} Copy AI README</button><button type="button" class="secondary" data-action="exportPack">${icon('download',15)} Download ZIP</button><button type="button" class="secondary" data-nav="plugins">Client Plugins</button><button type="button" class="secondary" data-nav="changes">Change Orders</button></div>
+      <div class="card panel row" style="flex-wrap:wrap"><button type="button" class="primary" data-action="copyPrompt">${icon('copy',15)} Copy Prompt</button><button type="button" class="secondary" data-action="copyQuestionnaire">${icon('chat',15)} Copy Questionnaire</button><button type="button" class="secondary" data-action="copyAgent">${icon('file',15)} Copy AI README</button><button type="button" class="secondary" data-action="exportPack">${icon('download',15)} Download ZIP</button><button type="button" class="secondary" data-nav="workspace-clients">Clients &amp; messages</button><button type="button" class="secondary" data-nav="changes">Change Orders</button></div>
       <div class="grid">${[[confirmed.length,b.provider_metadata?.provider==='local'?'Candidate requirements':'Confirmed requirements','scan'],[unclear.length,'Unclear terms','chat'],[missing.filter(x=>!x.resolved_value).length,'Open decisions','gauge']].map(([n,l,ic])=>`<div class="card metric"><span class="metric-icon">${icon(ic,18)}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <div class="card panel"><div class="row"><div class="grow"><h2>${esc(generateSmartBriefTitle(b))}</h2><p class="muted">${esc(title(b.decision_gate.project_type))} · ${esc(b.request_id)}</p></div>${state.routeDecision?tag(friendlyRouteLabel(state.routeDecision.route),false):''}${tag(b.provider_metadata?.provider==='local'?'Draft':'Verified',b.provider_metadata?.provider==='local')}</div><p style="margin-top:12px">${state.routeDecision?esc(state.routeDecision.reason)+' — ':'Start by checking verbatim source quotes and resolving open decisions before committing timeline or price.'}</p><div class="row" style="margin-top:12px"><button class="primary" data-nav="evidence">Review evidence ${icon('arrow',16)}</button><button class="secondary" data-nav="decision">Decision Gate</button><button class="secondary" data-nav="tasks">Option A / B Plan</button></div></div>
-      <div class="card panel"><h2>Next questions</h2>${questions.length?questions.slice(0,3).map(q=>`<div class="quote">${esc(q.question)}</div>`).join(''):'<p class="muted">No questions recorded.</p>'}<div class="row"><button class="secondary" data-nav="questions">View client questions</button><button class="secondary" data-nav="plugins">Send via Client Plugins</button></div></div>
+      <div class="card panel"><h2>Next questions</h2>${questions.length?questions.slice(0,3).map(q=>`<div class="quote">${esc(q.question)}</div>`).join(''):'<p class="muted">No questions recorded.</p>'}<div class="row"><button class="secondary" data-nav="questions">View client questions</button><button class="secondary" data-nav="workspace-clients">Open Clients &amp; messages</button></div></div>
       ${readinessPanel(b)}
       ${active(b.risk_alerts).map(r=>`<div class="card panel"><div class="row">${tag(r.severity,true)}<h3>${esc(r.title)}</h3></div><p class="muted">${esc(r.reason)}</p></div>`).join('')}</div>`;
     case 'evidence':{
@@ -1061,7 +1313,7 @@ function briefView(b){
       <div class="card panel"><h2>Missing decisions</h2>${missing.map(m=>`<div class="field"><label for="decision-${esc(m.id)}">${esc(m.field)}</label><input id="decision-${esc(m.id)}" data-decision="${esc(m.id)}" value="${esc(m.resolved_value||'')}" placeholder="To be confirmed"><small class="muted">${esc(m.why_it_matters||'')}</small></div>`).join('')}</div></div>`;
     case 'tasks':return enhancedTaskPlanView(b);
     case 'dod':return enhancedDodView(b);
-    case 'questions':return heading('Client questions','Clarify the open points before sharing a commitment.','<div class="row"><button class="secondary" data-nav="decision">Decisions</button><button class="primary" data-client-action="questions">Open Client Plugins</button>'+btn('Copy Questionnaire','copyQuestionnaire','copy')+'</div>')+`<div class="stack">${questions.map(q=>`<article class="card panel"><div class="row">${tag(title(q.priority),q.priority==='high')}<span class="muted">${esc(q.id)}</span></div><h2 style="margin-top:8px">${esc(q.question)}</h2><p class="muted">${esc(q.reason)}</p></article>`).join('')||'<div class="card empty">No open questions.</div>'}</div>`;
+    case 'questions':return heading('Client questions','Clarify the open points before sharing a commitment.','<div class="row"><button class="secondary" data-nav="decision">Decisions</button><button class="primary" data-client-action="questions">Open Clients &amp; messages</button>'+btn('Copy Questionnaire','copyQuestionnaire','copy')+'</div>')+`<div class="stack">${questions.map(q=>`<article class="card panel"><div class="row">${tag(title(q.priority),q.priority==='high')}<span class="muted">${esc(q.id)}</span></div><h2 style="margin-top:8px">${esc(q.question)}</h2><p class="muted">${esc(q.reason)}</p></article>`).join('')||'<div class="card empty">No open questions.</div>'}</div>`;
     case 'research':{
       const chips=suggestedResearchQueries(b);
       return heading('Web research','Search for external context. Research stays strictly separate from client evidence.','<button type="button" class="secondary" data-nav="decision">Back to Decisions</button>')+`<div class="card panel stack"><form id="researchForm" class="toolbar"><input id="researchQueryInput" name="query" required placeholder="Search a research topic" aria-label="Research query"><button class="primary">Search</button></form><div class="research-chips" aria-label="Suggested research queries"><small class="muted">Suggested from brief:</small>${chips.map(q=>`<button type="button" class="filter-pill" data-research-chip="${esc(q)}">${esc(q)}</button>`).join('')}</div></div><div id="researchOutput" class="stack" style="margin-top:12px">${researchCards()}</div>`;
@@ -1181,8 +1433,10 @@ async function serviceAction(action){
   if(action==='blueprint'){
     state.blueprint=typeof buildInstantBlueprint==='function'?buildInstantBlueprint(state.brief):state.blueprint;
     if(target)target.innerHTML=enhancedBlueprintCards();
-    log('Compiled instant 17-file IDE Blueprint');
-    toast('17-file blueprint ready instantly.');
+    const n=state.blueprint?.sections?.length||0;
+    const lbl=state.blueprint?.package_profile?.discipline_label||'tailored';
+    log(`Compiled ${n}-file ${lbl} pack`);
+    toast(`${n} tailored file(s) ready (${lbl}).`);
     return;
   }
   if(action==='enhanceBlueprintAi'){
@@ -1190,14 +1444,15 @@ async function serviceAction(action){
       state.blueprint=buildInstantBlueprint(state.brief);
       if(target)target.innerHTML=enhancedBlueprintCards();
     }
-    toast('Enhancing blueprint with AI in background…');
+    toast('Enhancing tailored pack with AI in background…');
     try{
-      const enhanced=await post('/api/ai/generate-prompt',{brief:normalizeBriefForApi(state.brief),preset:'multi_file_zip',gate_mode:'allow_open_placeholders',stack:{},project_title:generateSmartBriefTitle(state.brief),prefer_ai:true});
+      const enhanced=await post('/api/ai/generate-prompt',{brief:normalizeBriefForApi(state.brief),preset:'tailored',gate_mode:'allow_open_placeholders',stack:{},project_title:generateSmartBriefTitle(state.brief),prefer_ai:true});
       state.blueprint=enhanced;
-      log('AI-enhanced IDE Blueprint');
+      if(enhanced?.package_profile&&state.brief)state.brief.package_profile=enhanced.package_profile;
+      log(`AI-enhanced ${enhanced?.sections?.length||0}-file tailored pack`);
       if(target)target.innerHTML=enhancedBlueprintCards();
-      toast('Blueprint enhanced with AI.');
-    }catch(e){toast(e?.message||'AI enhancement unavailable — keeping instant pack.');}
+      toast(`Tailored pack enhanced with AI (${enhanced?.sections?.length||0} files).`);
+    }catch(e){toast(e?.message||'AI enhancement unavailable — keeping tailored pack.');}
   }
 }
 function saveProjects(){try{writeLocal(storageKey,state.saved);return true;}catch{toast('Browser storage is unavailable or full.');return false;}}
@@ -1229,14 +1484,17 @@ function openSavedBrief(index){
   state.brief=structuredClone(saved.brief);
   state.text=state.brief.original_request||'';
   resetResults();
-  go('overview');
+  if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(state.brief);
+  if(window.briefreadStudioPreview)window.briefreadStudioPreview.resetForNewBrief();
+  go('studio');
+  if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab('preview');
   return true;
 }
-function startFreshBrief(){
+async function startFreshBrief(){
   const hasComposerContent=Boolean(state.text.trim()||state.context.trim()||state.files.length);
   const savedCurrent=state.brief&&state.saved.some(saved=>saved.brief?.request_id===state.brief.request_id);
   const hasUnsavedBrief=Boolean(state.brief&&!state.demo&&!savedCurrent);
-  if((hasComposerContent||hasUnsavedBrief)&&!confirm('Start a new brief? This clears the current unsaved request and attachments.'))return false;
+  if((hasComposerContent||hasUnsavedBrief)&&!(await (window.briefreadConfirm?.('Start a new brief? This clears the current unsaved request and attachments.',{title:'Start a new brief?',confirmLabel:'Start fresh'})??Promise.resolve(true))))return false;
   state.text='';state.context='';state.files=[];state.brief=null;state.demo=false;
   resetResults();
   go('dashboard');
@@ -1276,7 +1534,9 @@ document.addEventListener('click',async event=>{
     else if(d.cmdAct==='theme'){window.briefreadTheme?.set(d.cmdVal,true);}
     return;
   }
-  if(d.sampleStudio!==undefined){state.text=samples[+d.sampleStudio].text;state.files=[];if(typeof submitBriefToStudio==='function')submitBriefToStudio();return;}
+  if(d.sampleOpen!==undefined){openSampleBrief(+d.sampleOpen);return;}
+  if(d.openSampleTasks!==undefined){openSampleBrief(+d.openSampleTasks,'tasks');return;}
+  if(d.sampleStudio!==undefined){openSampleBrief(+d.sampleStudio);return;}
   if(d.dup!==undefined){
     const src=state.saved[+d.dup];
     if(src){const copyEntry={...structuredClone(src),title:src.title+' (Copy)',savedAt:new Date().toISOString()};state.saved=[copyEntry,...state.saved].slice(0,60);saveProjects();render();toast('Brief duplicated.');}
@@ -1291,7 +1551,7 @@ document.addEventListener('click',async event=>{
       if(clean&&clean!==src.title){
         const previous=src.title;src.title=clean;
         if(saveProjects()){
-          if(src.opsProjectId&&typeof activeGoogleUser==='function'&&activeGoogleUser()&&typeof api==='function'){
+          if(src.opsProjectId&&typeof activeGoogleUser==='function'&&activeGoogleUser()&&!activeGoogleUser().isDemo&&typeof api==='function'){
             void api('/api/ops/projects/'+encodeURIComponent(src.opsProjectId),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:clean})}).catch(()=>{});
           }
           render();toast('Brief renamed.');
@@ -1326,24 +1586,24 @@ document.addEventListener('click',async event=>{
     return;
   }
   if(d.deleteCloud){
-    if(confirm('Delete this cloud saved brief?')){
+    if(await (window.briefreadConfirm?.('Delete this cloud saved brief?',{title:'Delete cloud brief?',confirmLabel:'Delete'})??Promise.resolve(true))){
       try{await window.briefreadPersistence.deleteCloudBrief(d.deleteCloud);log('Deleted cloud brief');render();toast('Cloud brief deleted.');}
       catch(e){toast(e?.message||'Could not delete cloud brief.');}
     }
     return;
   }
   if(d.open!==undefined){openSavedBrief(d.open);return;}
-  if(d.delete!==undefined){if(confirm('Delete this browser-local project?')){const old=state.saved;state.saved=old.filter((_,i)=>i!==+d.delete);if(!saveProjects())state.saved=old;render();}return;}
+  if(d.delete!==undefined){if(await (window.briefreadConfirm?.('Delete this project from this browser?',{title:'Delete saved project?',confirmLabel:'Delete'})??Promise.resolve(true))){const old=state.saved;state.saved=old.filter((_,i)=>i!==+d.delete);if(!saveProjects())state.saved=old;render();}return;}
   if(d.quote!==undefined){await copy(active(state.brief.confirmed_items)[+d.quote].source_quote);return;}
   if(d.approve!==undefined){const e=active(state.brief.confirmed_items)[+d.approve];if(!sourceMatches(state.brief,e))return;e.human_approved=!e.human_approved;log(e.human_approved?'Approved a requirement':'Removed requirement approval');render();return;}
-  if(d.edit!==undefined){const e=active(state.brief.confirmed_items)[+d.edit];const text=prompt('Edit the interpreted requirement. The source quote stays unchanged.',e.detail);if(text?.trim()){e.detail=text.trim();e.human_edited=true;e.human_approved=false;log('Edited a requirement');render();}return;}
+  if(d.edit!==undefined){const e=active(state.brief.confirmed_items)[+d.edit];const text=await (window.briefreadPrompt?.('Edit the interpreted requirement. The source quote stays unchanged.',e.detail,{title:'Edit requirement',confirmLabel:'Save change'})??Promise.resolve(null));if(text?.trim()){e.detail=text.trim();e.human_edited=true;e.human_approved=false;log('Edited a requirement');render();}return;}
   if(d.dismiss!==undefined){const e=active(state.brief.confirmed_items)[+d.dismiss];e.dismissed=true;log('Dismissed a requirement');render();toast('Requirement dismissed.');return;}
   if(d.blueprintFile!==undefined){const f=state.blueprint.sections[+d.blueprintFile];download(f.filename||'section.md',f.content,'text/markdown');return;}
   if(d.calDelete){void deleteCalendarEventViaApi(d.calDelete);return;}
   if(d.action){
     switch(d.action){
       case 'openCommand':openCommand();break;
-      case 'freshBrief':startFreshBrief();break;
+      case 'freshBrief':await startFreshBrief();break;
       case 'connectGoogleCalendar':{
         try{
           if(!window.briefreadAuth?.connectGoogleCalendar)throw new Error('Google sign-in bridge is not ready.');
@@ -1412,36 +1672,94 @@ document.addEventListener('click',async event=>{
       case 'openCalendarPageDraft':createCalendarDraft('google');break;
       case 'downloadCalendarPageIcs':createCalendarDraft('ics');break;
       case 'testMcpConnection':{
-        mcpConnectionStatus='checking';mcpConnectionMessage='Running live MCP initialize, tools/list, and project probe…';render();
+        if(window.briefreadAuth?.isDemoSession?.()){
+          mcpConnectionStatus='error';
+          mcpConnectionMessage='Demo Login uses a local browser session. Sign in with Google to mint a scoped brmcp_* token and run the live MCP probe.';
+          toast('Sign in with Google to run the live MCP probe.');
+          render();break;
+        }
+        mcpConnectionStatus='checking';mcpConnectionMessage='Running live MCP server/discover, tools/list, and project probe…';render();
         const startedAt=performance.now();
         try{
-          const initRes=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'probe-init',method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'briefready-workspace',version:'1.0.0'}}})});
+          let probeToken=mcpIssuedToken?.access_token||'';
+          if(!probeToken){
+            const issued=await api('/api/mcp/tokens',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:'Live Probe Token',scopes:['mcp:read','projects:read'],ttl_days:7})});
+            if(issued?.access_token){
+              probeToken=issued.access_token;
+              mcpIssuedToken=issued;
+              if(issued?.token)mcpTokenList=[issued.token,...mcpTokenList.filter(t=>t.jti!==issued.token.jti)];
+            }
+          }
+          if(!probeToken)throw new Error('Generate or sign in for a scoped MCP token first.');
+          const apiBase=(state.api||location.origin).replace(/\/+$/,'');
+          const callMcpDirect=async(payload)=>{
+            const res=await fetch(apiBase+'/api/mcp',{method:'POST',headers:{Authorization:'Bearer '+probeToken,'Content-Type':'application/json','Accept':'application/json, text/event-stream'},body:JSON.stringify(payload)});
+            const text=await res.text();
+            let data=null;
+            try{data=JSON.parse(text);}catch{
+              const line=text.split(/\r?\n/).find(l=>l.startsWith('data:'));
+              if(line)data=JSON.parse(line.slice(5).trim());
+            }
+            if(!res.ok){const e=new Error(data?.error?.message||data?.error_description||'MCP request failed');e.status=res.status;throw e;}
+            return data;
+          };
+          const initRes=await callMcpDirect({jsonrpc:'2.0',id:'probe-init',method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'briefready-workspace',version:'1.0.0'}}});
           if(initRes?.result?.serverInfo?.name!=='briefready-mcp')throw new Error('The endpoint responded but did not identify as BriefReady MCP.');
-          const listRes=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'probe-tools',method:'tools/list'})});
+          const listRes=await callMcpDirect({jsonrpc:'2.0',id:'probe-tools',method:'tools/list',params:{}});
           const tools=Array.isArray(listRes?.result?.tools)?listRes.result.tools:[];
-          const projRes=await api('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:'probe-projects',method:'tools/call',params:{name:'briefready_list_projects',arguments:{}}})});
+          const projRes=await callMcpDirect({jsonrpc:'2.0',id:'probe-projects',method:'tools/call',params:{name:'list_projects',arguments:{limit:25,offset:0}}});
           const totalMs=Math.round(performance.now()-startedAt);
-          const apiMs=projRes?.latency_ms??listRes?.latency_ms??initRes?.latency_ms??totalMs;
-          const projectCount=projRes?.result?._meta?.count??0;
-          const storageMode=projRes?.result?._meta?.storage_mode||'runtime_memory';
-          mcpProbeResult={tools,projectCount,storageMode,latencyMs:apiMs,clientLatencyMs:totalMs,checkedAt:new Date().toISOString()};
+          let payload={};
+          try{payload=JSON.parse(projRes?.result?.content?.[0]?.text||'{}');}catch{}
+          const projectCount=payload?.total??(Array.isArray(payload?.items)?payload.items.length:0);
+          const storageMode=payload?.storage_mode||'runtime_memory';
+          mcpProbeResult={tools,projectCount,storageMode,latencyMs:totalMs,clientLatencyMs:totalMs,checkedAt:new Date().toISOString()};
           mcpConnectionStatus='connected';
-          mcpConnectionMessage=`Verified ${tools.length} MCP tools and ${projectCount} workspace project(s) in ${apiMs} ms (${storageMode==='durable_db'?'Durable DB':'Runtime memory'}).`;
+          mcpConnectionMessage=`Verified ${tools.length} read-only MCP tools and ${projectCount} workspace project(s) in ${totalMs} ms (${storageMode==='durable_db'?'Durable DB':'Runtime memory'}).`;
           toast('Live MCP probe passed.');
         }catch(error){
           mcpConnectionStatus='error';
-          mcpConnectionMessage=error?.status===401?'Sign in with Google to run the live MCP probe or use a scoped brmcp_* token.':error?.message||'Could not reach the MCP endpoint.';
+          mcpConnectionMessage=error?.status===401?'Sign in with Google to mint a scoped brmcp_* token and run the live MCP probe.':error?.message||'Could not reach the MCP endpoint.';
           toast('MCP probe failed.');
         }
         render();break;
       }
+      case 'refreshMcpTokens':{
+        if(window.briefreadAuth?.isDemoSession?.()){
+          toast('MCP tokens require signing in with a real Google account.');
+          break;
+        }
+        mcpTokensLoading=true;render();
+        try{
+          const data=await api('/api/mcp/tokens',{method:'GET'});
+          mcpTokenList=Array.isArray(data?.tokens)?data.tokens:[];
+          mcpTokensLoaded=true;
+          toast(`Loaded ${mcpTokenList.length} token(s).`);
+        }catch(error){
+          toast(error?.status===401?'Sign in with Google to manage MCP tokens.':(error?.message||'Failed to load tokens.'));
+        }finally{
+          mcpTokensLoading=false;render();
+        }
+        break;
+      }
       case 'issueMcpToken':{
+        if(window.briefreadAuth?.isDemoSession?.()){
+          toast('MCP tokens require signing in with a real Google account.');
+          break;
+        }
+        const lblInput=$('mcpTokenLabelInput')?.value?.trim();
+        if(lblInput)mcpTokenLabel=lblInput;
+        const ttlVal=Number($('mcpTokenTtlSelect')?.value||mcpTokenTtlDays||30);
+        mcpTokenTtlDays=ttlVal;
+        const scopes=Array.from(mcpSelectedScopes);
+        if(!scopes.length)scopes.push('mcp:read');
         mcpTokenBusy=true;render();
         try{
-          const issued=await api('/api/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'personal_access_token',label:mcpTokenLabel,scope:'mcp:read mcp:write projects:read tasks:read tasks:stage_confirmed clients:read documents:read'})});
+          const issued=await api('/api/mcp/tokens',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:mcpTokenLabel,scopes,ttl_days:ttlVal})});
           mcpIssuedToken=issued;
+          if(issued?.token)mcpTokenList=[issued.token,...mcpTokenList.filter(t=>t.jti!==issued.token.jti)];
           log('Issued scoped MCP access token');
-          toast('Scoped MCP access token created for this session.');
+          toast('Scoped MCP access token created. Copy it now.');
         }catch(error){
           toast(error?.status===401?'Sign in with Google first to issue a scoped MCP token.':(error?.message||'Could not generate MCP token.'));
         }finally{
@@ -1450,9 +1768,15 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'revokeMcpToken':{
-        if(!mcpIssuedToken?.access_token)return;
+        const targetJti=mcpIssuedToken?.jti||mcpIssuedToken?.token?.jti;
+        if(!targetJti&&!mcpIssuedToken?.access_token)return;
         try{
-          await api('/api/oauth/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:mcpIssuedToken.access_token})});
+          if(targetJti){
+            await api('/api/mcp/tokens/'+encodeURIComponent(targetJti),{method:'DELETE'});
+            mcpTokenList=mcpTokenList.map(t=>t.jti===targetJti?{...t,status:'revoked'}:t);
+          }else{
+            await api('/api/oauth/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:mcpIssuedToken.access_token})});
+          }
           mcpIssuedToken=null;
           log('Revoked scoped MCP access token');
           toast('Scoped MCP token revoked.');
@@ -1488,6 +1812,10 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'approveMcpOAuthConsent':{
+        if(window.briefreadAuth?.isDemoSession?.()){
+          toast('Sign in with Google before approving an external MCP client.');
+          break;
+        }
         const req=mcpPendingOAuthParams();
         if(!req)break;
         try{
@@ -1511,7 +1839,9 @@ document.addEventListener('click',async event=>{
       case 'copyDocPage':{const pre=document.querySelector('.docs-article')?.innerText||'';await copy(pre);toast('Documentation page copied.');break;}
       case 'copyDocCode':{const pre=document.querySelector('.docs-pre')?.textContent||'';await copy(pre);toast('Code snippet copied.');break;}
       case 'openMobileMenu':$('menuToggle')?.click();break;
-      case 'preview':if(state.brief&&!state.demo&&!confirm('Replace the active brief with the curated sample?'))return;preview();break;
+      case 'preview':openSampleBrief(0);break;
+      case 'duplicateSample':void duplicateActiveSampleToWorkspace(false);break;
+      case 'duplicateSampleSignedIn':void duplicateActiveSampleToWorkspace(true);break;
       case 'syncCloud':{
         toast('Checking cloud database…');
         const info=await window.briefreadPersistence?.probeAndSyncCloud?.();
@@ -1520,29 +1850,31 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'clearHistory':{
-        if(confirm('Clear saved browser history?')){window.briefreadPersistence?.clearLocalHistory?.();state.events=[];render();toast('History cleared.');}
+        if(await (window.briefreadConfirm?.('Clear saved browser history?',{title:'Clear history?',confirmLabel:'Clear history'})??Promise.resolve(true))){window.briefreadPersistence?.clearLocalHistory?.();state.events=[];render();toast('History cleared.');}
         break;
       }
       case 'revokeConsent':{
-        if(confirm('Withdraw Terms & Privacy acceptance on this browser?')){window.briefreadConsent?.revoke?.();render();toast('Consent withdrawn.');}
+        if(await (window.briefreadConfirm?.('Withdraw Terms & Privacy acceptance on this browser?',{title:'Withdraw consent?',confirmLabel:'Withdraw'})??Promise.resolve(true))){window.briefreadConsent?.revoke?.();render();toast('Consent withdrawn.');}
         break;
       }
       case 'clearAllLocalData':{
-        if(confirm('Delete ALL saved briefs, contacts, templates, and preferences from this browser?')){
+        if(await (window.briefreadConfirm?.('Delete ALL saved briefs, contacts, templates, and preferences from this browser?',{title:'Delete local browser data?',confirmLabel:'Delete all'})??Promise.resolve(true))){
           try{Object.keys(localStorage).filter(k=>k.startsWith('briefread.')).forEach(k=>localStorage.removeItem(k));}catch{}
           state.saved=[];state.brief=null;state.events=[];render();toast('Local browser data cleared.');
         }
         break;
       }
-      case 'save':{const smartName=generateSmartBriefTitle(state.brief);const name=prompt('Project name',smartName);if(name===null)return;
+      case 'save':{const smartName=generateSmartBriefTitle(state.brief);const name=await (window.briefreadPrompt?.('Enter a project name for this brief.',smartName,{title:'Save project',confirmLabel:'Save project'})??Promise.resolve(null));if(name===null)return;
         const cleanTitle=name.trim()||smartName;
         const cloudSaved=await window.briefreadPersistence?.saveBriefToCloud?.(state.brief,cleanTitle);
         let opsProjectId='';
-        if(typeof activeGoogleUser==='function'&&activeGoogleUser()&&typeof api==='function'){
+        const activeUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+        const isDemo=Boolean(activeUser?.isDemo||activeUser?.provider==='demo');
+        if(activeUser&&!isDemo&&typeof api==='function'){
           try{const pr=await api('/api/ops/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:cleanTitle,stage:'planning',brief_id:state.brief?.request_id||null})});opsProjectId=pr?.data?.id||'';}catch{}
         }
-        const old=state.saved;state.saved=[{title:cleanTitle,savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo,opsProjectId,storage:cloudSaved||opsProjectId?'cloud':'browser'},...old].slice(0,60);
-        if(!saveProjects()){state.saved=old;return;}log(cloudSaved||opsProjectId?'Saved project to workspace':'Saved project locally');renderNav();toast(cloudSaved||opsProjectId?'Saved to workspace & browser.':'Saved in this browser (auto-sync ready once DB env is set).');break;}
+        const old=state.saved;state.saved=[{title:cleanTitle,savedAt:new Date().toISOString(),brief:structuredClone(state.brief),demo:state.demo||isDemo,opsProjectId,storage:cloudSaved||opsProjectId?'cloud':'browser'},...old].slice(0,60);
+        if(!saveProjects()){state.saved=old;return;}log(cloudSaved||opsProjectId?'Saved project to workspace':(isDemo?'Saved project in Demo workspace':'Saved project locally'));renderNav();toast(cloudSaved||opsProjectId?'Saved to workspace & browser.':(isDemo?'Saved to Demo workspace (this browser).':'Saved in this browser (auto-sync ready once DB env is set).'));break;}
       case 'copyQuestions':await copy(active(state.brief.client_questions).map((q,i)=>(i+1)+'. '+q.question).join('\n')||'No open questions.');break;
       case 'copyBrief':await copy(markdown(!!$('includeSource')?.checked));break;
       case 'copyAgent':await copy(agentReadme(state.brief));break;
@@ -1571,6 +1903,40 @@ document.addEventListener('change',event=>{
   if(el.dataset.taskStatus){void updateWorkspaceTaskStatus(el.dataset.taskStatus,el.value);return;}
   if(el.dataset.taskPriority){void updateWorkspaceTaskPriority(el.dataset.taskPriority,el.value);return;}
   if(el.dataset.dod){const item=state.brief.definition_of_done.find(x=>x.id===el.dataset.dod);if(item)item.checked=el.checked;}
+  if(el.dataset.mcpScope){
+    if(el.checked)mcpSelectedScopes.add(el.dataset.mcpScope);
+    else mcpSelectedScopes.delete(el.dataset.mcpScope);
+  }
+  if(el.id==='mcpTokenTtlSelect'){mcpTokenTtlDays=Number(el.value)||30;}
+});
+document.addEventListener('input',event=>{
+  if(event.target?.id==='mcpTokenLabelInput')mcpTokenLabel=event.target.value;
+});
+document.addEventListener('click',async event=>{
+  const btn=event.target.closest?.('button');
+  if(!btn)return;
+  if(btn.dataset.mcpRevoke){
+    const jti=btn.dataset.mcpRevoke;
+    try{
+      await api('/api/mcp/tokens/'+encodeURIComponent(jti),{method:'DELETE'});
+      mcpTokenList=mcpTokenList.map(t=>t.jti===jti?{...t,status:'revoked'}:t);
+      if(mcpIssuedToken?.jti===jti||mcpIssuedToken?.token?.jti===jti)mcpIssuedToken=null;
+      toast('Token revoked.');
+      render();
+    }catch(err){toast(err?.message||'Failed to revoke token.');}
+    return;
+  }
+  if(btn.dataset.mcpRotate){
+    const jti=btn.dataset.mcpRotate;
+    try{
+      const rotated=await api('/api/mcp/tokens/'+encodeURIComponent(jti),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rotate'})});
+      mcpIssuedToken=rotated;
+      mcpTokenList=mcpTokenList.map(t=>t.jti===jti?{...t,status:'rotated'}:t);
+      if(rotated?.token)mcpTokenList=[rotated.token,...mcpTokenList.filter(t=>t.jti!==rotated.token.jti)];
+      toast('Token rotated. Copy the new token now.');
+      render();
+    }catch(err){toast(err?.message||'Failed to rotate token.');}
+  }
 });
 document.addEventListener('submit',async event=>{
   const form=event.target;
@@ -1625,6 +1991,6 @@ window.addEventListener('popstate',()=>{
 const initialPage=location.hash.slice(1);
 state.page=parseHashRoute(initialPage);
 if(retiredComposerRoutes.has(initialPage))history.replaceState({page:'dashboard'},'', '#dashboard');
-else if(retiredBriefRoutes.has(initialPage))history.replaceState({page:'studio'},'', '#studio');
+else if(retiredBriefRoutes.has(initialPage))history.replaceState({page:'studio'},'', state.brief?.request_id?'#brief/'+state.brief.request_id:'#studio');
 syncDocumentTitle(state.page);
 render();

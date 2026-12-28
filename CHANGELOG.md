@@ -2,6 +2,17 @@
 
 Notable milestones in BriefReady's development (kept concise and factual; see `git log` for full commit history).
 
+## [2026-12-24] — Problem-Aware Packaging, Studio Redesign, OAuth 2.1 MCP & Round 2 QA
+
+### Added
+- **Problem-Aware Tailored Project Packaging (`POST /api/pack`, `src/lib/domain/project-packager.ts`, `studio-frontend/`):** Replaced generic one-size-fits-all boilerplate packs with 12-discipline classification (`thumbnail`, `image_design`, `branding`, `video`, `voice_audio`, `copywriting`, `social_marketing`, `ai_automation`, `static_web`, `fullstack_web`, `mobile_app`, `consulting`) so creative/media/audio/static deliverables emit domain-specific files (`THUMBNAIL_CREATIVE_BRIEF.md`, `VOICE_AND_AUDIO_BRIEF.md`, `VIDEO_PRODUCTION_BRIEF.md`, `PRINT_AND_DIGITAL_SPECS.md`, `WEBSITE_SCOPE_BRIEF.md`, etc.) with unstated parameters marked `To be confirmed`, explicitly omitting unneeded `README.md`, `PROMPT.md`, `PRD.md`, `TRD.md`, `ARCHITECTURE.md`, `WORKFLOWS.md`, `API_SPEC.md`, `DATABASE_SCHEMA.md`, and `UI_UX_SPEC.md` templates (`tests/project-packager.test.ts` `7/7`, `30/30` Vitest suites / `170/170` tests total).
+- **Adaptive 4-Tier Intelligence Router (`POST /api/ai/route-intent`, `adaptive-router.ts`):** Routes requests across rule-based (`0` AI calls), Decisions-only (`0` output tokens), LLM-only, or Decision + LLM based on input clarity and risk.
+- **Google Calendar OAuth & OAuth 2.1 7-Tool MCP Server:** Added RFC 8414/9728 discovery (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`), PKCE S256 `/api/oauth/{authorize,token,revoke}`, 7-tool `/api/mcp` with `human_confirmed: true` write guards, and direct Google Calendar OAuth sync (`/api/calendar/events(/[eventId])` + `.ics` fallback).
+- **Studio Workspace Redesign (`studio-frontend/`), Client Tools & Ops Suite:** Added Atelier default multi-theme system (`Atelier`, `Obsidian`, `Midnight`), Google-only consent-gated `/signin`, Split Studio editable Preview/Flowchart + AI Sync Diff (`/api/ai/sync-edit`), Client Tools live inbox/reply matcher, Operations CRUD (`/api/ops/*`, `009_freelance_ops_suite.sql`), interlocking `B` geometric SVG mark, and Round 2 QA (`TEST_REPORT.md` + `TEST_EVIDENCE/`).
+
+### Fixed
+- **Fake-MIME Binary Validation & Contrast Fixes (`attachments.ts`, `UniversalWorkspace.tsx`, `SignInPageClient.tsx`):** Verified binary file magic signatures in `/api/extract` (returning `400` on text disguised as `image/png` or `audio/wav`) and fixed `/freelancer` & `/signin` dark-mode contrast + `.code-box` / mobile `.split-chat` wrapping.
+
 ## Unreleased (`feat/decision-gate-universal-v2.1`)
 
 ### Added

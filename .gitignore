@@ -20,3 +20,4 @@ tsconfig.tsbuildinfo
 firebase-debug*.log
 public/*
 !public/media/
+TEST_EVIDENCE/recordings/*.mp4

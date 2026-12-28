@@ -188,17 +188,24 @@ function renderPluginEditorPanel(c) {
 }
 
 function clientPluginsView() {
+  void requestOpsClients();
   const c = clientTools();
   const contacts = c.contacts;
+  const search = opsClientsState.search.trim().toLowerCase();
+  const visibleContacts = contacts.filter((x) => !search || `${x.name} ${x.address} ${x.company || ''}`.toLowerCase().includes(search));
+  const syncLabel = opsClientsState.sync === 'connected' ? 'Synced to workspace' : opsClientsState.sync === 'checking' ? 'Checking workspace…' : 'Saved on this device';
   const qs = active(state.brief?.client_questions);
   const current = contacts.find((x) => x.id === c.contactId);
   const type = current?.type || c.channel;
   const editing = contacts.find((x) => x.id === c.editing);
 
-  return heading('Client plugins', 'Prepare messages for WhatsApp, Email, Instagram, or Telegram and match client replies back to open decisions.') + `
+  return heading('Clients & messages', 'Manage client contacts, prepare editable message drafts, and review replies against open scope decisions.', `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="task-sync-state">${esc(syncLabel)}</span><button type="button" class="secondary" data-ops-action="refreshClients">Refresh contacts</button></div>`) + `
+    ${opsClientsState.error ? `<p class="task-sync-message" role="status">${esc(opsClientsState.error)}</p>` : ''}
     <div class="client-tools-layout">
       <section class="tools-section">
-        <div class="row"><div class="grow"><h2>Contact channels</h2><p class="muted">Select a plugin below to edit and preview its template.</p></div><button class="secondary" data-client-action="add">${icon('plus', 16)} Add contact</button></div>
+        <div class="row" style="flex-wrap:wrap"><div class="grow"><h2>Client directory</h2><p class="muted">Keep contacts near the drafts and project questions you prepare for them.</p></div><button class="secondary" data-client-action="add">${icon('plus', 16)} Add contact</button></div>
+        <label class="field"><span>Search contacts</span><input id="opsClientSearch" type="search" value="${esc(opsClientsState.search)}" placeholder="Name, email or channel" aria-label="Search client contacts"></label>
+        <p class="muted">${visibleContacts.length} contact${visibleContacts.length === 1 ? '' : 's'} shown · Message drafts stay under your control.</p>
         <div class="channel-grid">${Object.entries(channelTypes).map(([id, t]) => {
           const count = contacts.filter((x) => x.type === id).length;
           const isSel = c.selectedPlugin === id;
@@ -209,7 +216,7 @@ function clientPluginsView() {
           <label class="field">Client name<input name="name" required maxlength="80" value="${esc(editing?.name || '')}" placeholder="Client or company name"></label>
           <label class="field"><span id="contactHint">${channelTypes[editing?.type || c.channel].hint}</span><input name="address" required maxlength="150" value="${esc(editing?.address || '')}" placeholder="${esc(channelTypes[editing?.type || c.channel].example)}"></label>
           <p class="form-error" id="contactError" role="alert"></p><div class="row"><button class="primary" type="submit">Save contact</button><button type="button" class="secondary" data-client-action="cancel">Cancel</button></div></form>` : ''}
-        ${contacts.length ? `<div class="stack">${contacts.map((x) => `<div class="card panel row">${channelIcon(x.type)}<div class="grow"><strong>${esc(x.name)}</strong><p class="muted">${esc(channelTypes[x.type].name)} · ${esc(x.address)}</p></div><button class="secondary" data-client-edit="${esc(x.id)}">Edit</button><button class="secondary" data-client-delete="${esc(x.id)}">Remove</button></div>`).join('')}</div>` : ''}
+        ${visibleContacts.length ? `<div class="stack">${visibleContacts.map((x) => `<div class="card panel row">${channelIcon(x.type)}<div class="grow"><strong>${esc(x.name)}</strong><p class="muted">${esc(channelTypes[x.type]?.name || 'Client')} · ${esc(x.address)}${x.opsId ? ' · Synced' : ' · On this device'}</p></div><button class="secondary" data-client-edit="${esc(x.id)}">Edit</button><button class="secondary" data-client-delete="${esc(x.id)}">Remove</button></div>`).join('')}</div>` : `<div class="ws-recent-empty">${search ? 'No contacts match that search.' : 'No contacts yet. Add a client to prepare a message draft.'}</div>`}
       </section>
       <section class="card panel tools-section stack">
         <h2>3-Format Message Composer</h2>
@@ -230,7 +237,7 @@ function clientPluginsView() {
         </div>
         <label class="field">Message draft (editable)<textarea id="clientDraft" rows="7" maxlength="4000" placeholder="Generate a questionnaire from your brief, pick a snippet, or write your message here…">${esc(c.draft)}</textarea></label>
         <div class="row"><button class="secondary" data-client-action="copy">${icon('copy', 15)} Copy draft</button><button class="primary" data-client-action="open" ${!current || !c.draft.trim() ? 'disabled' : ''}>${current ? 'Open ' + channelTypes[type].name : 'Select recipient'} ${icon('up', 15)}</button></div>
-        <p class="muted" id="channelNote">${channelNote(type)}</p>
+        <p class="muted" id="channelNote">${channelNote(type).replace(/\bBriefRead\b/g, 'BriefReady')}</p>
       </section>
     </div>
     ${renderPluginEditorPanel(c)}
@@ -284,7 +291,7 @@ function readinessPanel(b) {
   ];
   return `<section class="card panel stack"><div><h2>Review checklist</h2><p class="muted">Snapshot of verified evidence, open decisions, and client questions.</p></div>
     ${rows.map(([label, status, page, done]) => `<div class="readiness-row"><span class="readiness-dot ${done ? 'done' : ''}"></span><div class="grow"><strong>${label}</strong><small class="muted">${status}</small></div><button class="secondary" data-nav="${page}">Open</button></div>`).join('')}
-    <div class="row"><button class="primary" data-nav="plugins">${icon('chat', 15)} Open Client Plugins</button><button class="secondary" data-nav="exports">${icon('download', 15)} Export Center</button></div></section>`;
+    <div class="row"><button class="primary" data-nav="workspace-clients">${icon('chat', 15)} Open Clients &amp; messages</button><button class="secondary" data-nav="exports">${icon('download', 15)} Export Center</button></div></section>`;
 }
 
 function persistClient(key, value) {
@@ -313,7 +320,7 @@ document.addEventListener('click', async (event) => {
   }
   if (d.pluginSelect) {
     const c = clientTools();
-    if (c.pluginDirty && !confirm('Discard unsaved edits on the current plugin template?')) return;
+    if (c.pluginDirty && !(await (window.briefreadConfirm?.('Discard unsaved edits on the current plugin template?', { title: 'Discard template edits?', confirmLabel: 'Discard' }) ?? Promise.resolve(true)))) return;
     c.selectedPlugin = d.pluginSelect;
     c.pluginDraftCfg = null;
     c.pluginDirty = false;
@@ -348,7 +355,7 @@ document.addEventListener('click', async (event) => {
   if (d.clientDelete) {
     const c = clientTools();
     const target = c.contacts.find((x) => x.id === d.clientDelete);
-    if (!confirm('Remove this saved contact?')) return;
+    if (!(await (window.briefreadConfirm?.('Remove this saved contact?', { title: 'Remove contact?', confirmLabel: 'Remove' }) ?? Promise.resolve(true)))) return;
     const next = c.contacts.filter((x) => x.id !== d.clientDelete);
     if (persistClient('briefread.client.contacts.v1', next)) {
       c.contacts = next;

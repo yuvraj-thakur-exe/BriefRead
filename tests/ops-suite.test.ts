@@ -199,6 +199,8 @@ describe('BriefReady Freelance Ops Suite — Schemas & Fail-Closed Routes', () =
     expect(metaRes.status).toBe(200);
     const metaJson = await metaRes.json();
     expect(metaJson.resource).toBe('https://briefread-api.vercel.app/api/mcp');
-    expect(metaJson.scopes_supported).toContain('tasks:stage_confirmed');
+    expect(metaJson.scopes_supported).toContain('projects:read');
+    expect(metaJson.scopes_supported).not.toContain('tasks:stage_confirmed');
+    expect(metaJson.scopes_supported).not.toContain('mcp:write');
   });
 });

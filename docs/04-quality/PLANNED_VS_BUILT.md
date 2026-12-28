@@ -11,12 +11,13 @@
 | Short, prioritized copyable client questions | Core P0 (Official Brief) | **Built & Live** | `ClientQuestionsList` |
 | Multimodal attachments (PDF, DOCX, image, audio) | Stretch / v2.0 Proposal | **Built & Live** | `attachments.ts` (`unpdf`, `mammoth`, magic-byte EXE block) |
 | Change-Order delta comparator against locked baseline | Phase 2 (v2.0 Spec) | **Built & Live** | `/api/change-order`, `ChangeOrderView.tsx` |
-| 17-File IDE Agent Blueprint Pack (`.zip`) | Bonus Extension | **Built & Live** | `/api/ai/generate-prompt`, `AgentPromptView.tsx` |
+| Problem-Aware Project Pack & 17-File IDE Blueprint (`.zip`) | Bonus Extension | **Built & Verified** | `project-packager.ts`, `/api/pack`, `/api/ai/generate-prompt` (`tailored` vs `multi_file_zip`), `AgentPromptView.tsx`, Studio `Code / ZIP` |
 | Universal Freelancer Studio V2/V2.1 (10+ categories) | Bonus Extension | **Built & Live** | `/freelancer`, `/api/universal/*` (storage creds pending) |
 | Owner-Only Encrypted Key Vault CMS (3/5 pools) | Bonus Ops Hardening | **Built & Live** | `/cms`, `/api/cms/keys*` (memory mode until DB creds set) |
 | Deterministic 12-case Evaluation Report | Pitch Deck Slide 13 | **Built & Verified** | `npm run eval:corpus` → `docs/04-quality/EVAL_REPORT.md` |
-| Exclusions (`Not Included`) + Draft Boundary Clauses + 3-Tone Pushback Scripts + Manual Cost Calculator | Proposal p.6 + Competitor Audit | **Backend Built & Live / UI Pending** | `scope-boundaries.ts`, `/api/extract`, `/api/change-order`, `export.ts` (Codex UI wiring pending) |
-| Option A/B Solution Engine (`POST /api/plan`) & 3-Format Questionnaire (`POST /api/questionnaire{,/apply-reply}`) | Proposal p.4–6 | **Backend Built & Live / UI Pending** | `solution-options.ts`, `questionnaire.ts`, live Vercel API routes (Codex UI wiring pending) |
+| Exclusions (`Not Included`) + Draft Boundary Clauses + 3-Tone Pushback Scripts + Manual Cost Calculator | Proposal p.6 + Competitor Audit | **Built (Backend + Studio UI)** | `scope-boundaries.ts`, `/api/extract`, `/api/change-order`, `export.ts`, Studio `#changes` & Export Center |
+| Option A/B Solution Engine (`POST /api/plan`) & 3-Format Questionnaire (`POST /api/questionnaire{,/apply-reply}`) | Proposal p.4–6 | **Built (Backend + Studio UI)** | `solution-options.ts`, `questionnaire.ts`, `/api/plan`, `/api/questionnaire*`, Studio `#studio` |
+| Google Calendar OAuth + OAuth 2.1 7-Tool MCP + Client Tools Live Inbox | Workspace Integrations | **Built (Backend + Studio UI)** | `/api/calendar/events*`, `/.well-known/*`, `/api/oauth/*`, `/api/mcp`, `/api/client-plugins/*` |
 | Interactive task status drag/reorder board (`P3` backlog) | Proposal p.5–6 | **Planned / Partial** | Read-only `TaskPlanView.tsx` exists; drag/edit persistence deferred |
 | Read-only Client Magic Link approval portal | Competitor Edge (SpecTempo/EasyScope) | **Deferred (Post-DB)** | Requires live Supabase + MongoDB activation |
 | 3-Template Website Studio (`Monaco` + `Annotate` + `Self-Heal`) | Optional Phase 4 (v2.0 Spec) | **Deferred (`503`/`501`)** | Deliberately kept separate so core BriefReady stays reliable |

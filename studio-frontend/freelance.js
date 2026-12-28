@@ -193,7 +193,7 @@ document.addEventListener('click',async event=>{
   if(flTab){freelanceState.tab=flTab;render();return;}
   const action=event.target.closest('[data-freelance-action]')?.dataset.freelanceAction;if(!action)return;
   if(action==='import'&&state.brief){
-    if(freelanceState.request&&!confirm('Replace the client request in this form with the current brief?'))return;
+    if(freelanceState.request&&!(await (window.briefreadConfirm?.('Replace the client request in this form with the current brief?',{title:'Replace form request?',confirmLabel:'Replace'})??Promise.resolve(true))))return;
     freelanceState.request=state.brief.original_request||'';markFreelanceDirty();render();toast('Current brief copied into the request field.');
   }
   if(action==='review'){

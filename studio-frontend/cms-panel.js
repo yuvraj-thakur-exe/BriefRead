@@ -19,7 +19,8 @@ let cmsState = {
 
 function isCmsOwnerLocal() {
   const user = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
-  return Boolean(user?.email && user.email.toLowerCase() === CMS_OWNER_EMAIL);
+  if (!user || user.isDemo || user.provider === 'demo') return false;
+  return Boolean(user.email && user.email.toLowerCase() === CMS_OWNER_EMAIL);
 }
 
 async function fetchCmsDashboard() {
@@ -319,7 +320,7 @@ document.addEventListener('click', async (event) => {
     }
     return;
   }
-  if (d.cmsDeleteKey && confirm('Delete this key permanently from the CMS vault?')) {
+  if (d.cmsDeleteKey && await (window.briefreadConfirm?.('Delete this key permanently from the CMS vault?', { title: 'Delete CMS key?', confirmLabel: 'Delete key' }) ?? Promise.resolve(true))) {
     try {
       await api('/api/cms/keys/' + encodeURIComponent(d.cmsDeleteKey), { method: 'DELETE' });
       cmsState.notice = 'Key removed from vault.';

@@ -10,16 +10,25 @@
 .road-card>div em{font-size:20px}
 .road-wheel.road-static{display:flex;gap:12px;overflow:auto;height:auto;padding:12px;scroll-snap-type:x mandatory}
 .road-static .road-card{position:relative;top:auto;left:auto;transform:none;opacity:1!important;flex:0 0 min(300px,80%);height:300px;scroll-snap-align:center}
-.quote-wheel{--stride:min(620px,78vw);position:relative;display:block;width:100%;max-width:100%;margin-left:0;height:clamp(320px,32vw,430px);overflow:hidden;border-block:1px solid var(--line);touch-action:pan-y}
-.quote-panel{position:absolute;top:12px;left:50%;width:min(400px,78vw);height:calc(100% - 28px);background:#fafaf8;border-radius:14px;padding:14px;display:flex;flex-direction:column;transform:translateX(calc(-50% + var(--slot,0)*var(--stride)));transition:transform .6s cubic-bezier(.2,.75,.2,1),opacity .5s;opacity:.35;background-image:linear-gradient(#e9e9e770 1px,transparent 1px),linear-gradient(90deg,#e9e9e770 1px,transparent 1px);background-size:24px 24px}
-.quote-panel.is-current{opacity:1}
-.quote-panel-top{display:grid;grid-template-columns:28% 1fr;gap:12px}
-.quote-portrait svg{width:100%;border-radius:10px}
-.quote-panel h3{font-size:clamp(17px,1.6vw,23px);line-height:1.15;margin:2px 0 8px}
-.quote-panel p{font-size:clamp(12px,1.1vw,15px);line-height:1.4}
-.quote-panel-sign{margin-top:auto;border-top:1px solid #999;display:flex;justify-content:space-between;align-items:center;padding-top:8px}
-.quote-panel-sign em{font-size:24px}.quote-panel-sign small,.quote-source{text-transform:uppercase;font-size:10px}
-.quote-source{color:#65655f;margin-top:4px}
+.quote-wheel{--stride:min(620px,78vw);position:relative;display:block;width:100%;max-width:100%;margin-left:0;height:clamp(300px,30vw,390px);overflow:hidden;border-block:1px solid var(--line);touch-action:pan-y}
+.quote-panel{position:absolute;top:12px;left:50%;width:min(400px,78vw);height:calc(100% - 28px);background:#fafaf8;color:#171715;border:1px solid #d8d8d1;border-radius:16px;padding:clamp(14px,2vw,20px);display:flex;flex-direction:column;transform:translateX(calc(-50% + var(--slot,0)*var(--stride)));transition:transform .6s cubic-bezier(.2,.75,.2,1),opacity .5s;opacity:.35;background-image:linear-gradient(#e9e9e770 1px,transparent 1px),linear-gradient(90deg,#e9e9e770 1px,transparent 1px);background-size:24px 24px;box-shadow:0 10px 28px #0000000c}
+.quote-panel.is-current{opacity:1;z-index:1}
+.quote-panel-top{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:start;gap:clamp(12px,2vw,18px)}
+.quote-panel-copy{min-width:0}
+.quote-panel-copy>small{display:inline-block;color:#526b13;font-size:11px;font-weight:700;letter-spacing:.07em;margin:3px 0 7px}
+.quote-visual{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:var(--tone);color:#151515;overflow:hidden}
+.quote-visual svg{width:56%;height:56%;overflow:visible}
+.quote-panel h3{font-size:clamp(19px,1.8vw,26px);line-height:1.13;margin:4px 0 10px;overflow-wrap:anywhere}
+.quote-panel p{font-size:clamp(13px,1.1vw,15px);line-height:1.5;color:#4b4b47}
+.quote-panel-sign{margin-top:auto;border-top:1px solid #d2d2cb;display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:10px}
+.quote-panel-sign strong{font-size:12px;letter-spacing:.02em}
+.quote-panel-sign small{text-transform:uppercase;font-size:10px;letter-spacing:.06em;color:#65655f;text-align:right}
+.carousel-controls{flex-wrap:wrap}
+.carousel-controls button{display:grid;place-items:center;font-size:17px;line-height:1}
+.carousel-controls button:focus-visible{outline:2px solid #141414;outline-offset:3px}
+.carousel-controls button:hover{background:#111;color:white}
+.clock-copy p{max-width:480px;color:#454540;font-size:clamp(16px,1.35vw,20px);line-height:1.5}
+@media(max-width:560px){.quote-wheel{height:300px;--stride:78vw}.quote-panel{width:min(350px,78vw);padding:13px}.quote-panel-top{grid-template-columns:72px minmax(0,1fr);gap:11px}.quote-panel-copy>small{font-size:10px}.quote-panel h3{font-size:18px}.quote-panel p{font-size:13px}.quote-panel-sign strong,.quote-panel-sign small{font-size:9px}.clock-copy p{font-size:16px}}
 .carousel-controls button:hover{background:#111;color:white}
 @media(prefers-reduced-motion:reduce){.quote-panel{transition:none}}
 .folder-drift{position:absolute;inset:-20px 0}

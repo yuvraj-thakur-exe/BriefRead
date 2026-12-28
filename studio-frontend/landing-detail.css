@@ -12,13 +12,20 @@
 .road-art{position:absolute;top:8%;right:6%;width:46%;height:65%;fill:none;stroke:#171717;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:roadFloat 3s ease-in-out infinite alternate}
 .road-detail-card p{font-size:15px;line-height:1.4;color:#454540}
 @keyframes roadFloat{to{transform:translateY(-3px) rotate(-4deg)}}
-.tax .cost-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(110px,1fr));gap:0;position:relative;background-image:linear-gradient(#c8c8c5 1px,transparent 1px),linear-gradient(90deg,#c8c8c5 1px,transparent 1px);background-size:12.5% 33.333%;padding:1px}
-.tax .cost-grid .cost{grid-column:auto;grid-row:auto;min-width:0;min-height:0;margin:2px;border-radius:12px;background:#fafaf8;padding:clamp(9px,1.2vw,18px);display:flex;flex-direction:column;gap:5px;justify-content:start;transition:transform .25s,box-shadow .25s}
-.tax .cost-grid .cost:hover{transform:translateY(-3px);box-shadow:0 8px 18px #0002;z-index:1}
-.cost .cost-dot{width:24px;height:24px;border-radius:7px;background:var(--tone);margin-bottom:5px}
-.cost b{font-size:clamp(14px,1.3vw,20px);line-height:1.1}.cost small{font-size:clamp(11px,.95vw,14px);color:#555}.cost strong{margin-top:auto;font-size:clamp(17px,1.8vw,28px);letter-spacing:-.05em}
-.tax .cost-grid .cost-stat{align-self:end;padding:8px;line-height:1.1;min-width:0}.cost-stat strong{display:block;font-size:clamp(24px,3vw,48px);letter-spacing:-.06em}.cost-stat small{font-size:clamp(12px,1.4vw,22px);font-weight:600}.cost-caption{font-size:13px;color:#555;margin-top:12px;text-align:center}
-@media(min-width:801px){.tax .cost-grid .cost{grid-column:var(--col);grid-row:var(--row)}.cost-sum{grid-column:6/8;grid-row:2}.cost-logins-new{grid-column:8;grid-row:2}}
+.workflow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.workflow-card{min-width:0;min-height:210px;border:1px solid #d5d5d0;border-radius:16px;background:#fafaf8;padding:clamp(16px,2vw,24px);display:flex;flex-direction:column;gap:12px;transition:transform .25s,box-shadow .25s}
+.workflow-card:hover{transform:translateY(-3px);box-shadow:0 8px 18px #0002}
+.workflow-card>span{align-self:flex-start;border-radius:99px;background:var(--tone);padding:5px 10px;font-size:11px;font-weight:700;letter-spacing:.04em}
+.workflow-card h3{font-size:clamp(20px,1.9vw,28px);line-height:1.1}
+.workflow-card p{font-size:15px;line-height:1.45;color:#454540}
+.workflow-note,.work-types-note{max-width:850px;margin:16px auto 0;text-align:center;color:#4b4b47;font-size:14px}
+.brief-type-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.brief-type-card{min-width:0;border:1px solid var(--line);border-radius:16px;background:#fafaf8;padding:clamp(16px,2vw,25px);display:flex;flex-direction:column;gap:10px}
+.brief-type-card>span{font-size:11px;font-weight:700;letter-spacing:.08em;color:#536b16}
+.brief-type-card h3{font-size:clamp(19px,1.8vw,26px);line-height:1.12}
+.brief-type-card p{font-size:14px;line-height:1.45;color:#454540}
+.work-types-section>.center-title>p{max-width:680px;margin:14px auto 0;color:#4b4b47;font-size:16px}
+.workflow{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:20% 140px}
 .stage-card{min-width:0;display:flex;flex-direction:column;gap:8px;min-height:245px;padding:clamp(14px,1.5vw,24px);overflow:hidden}
 .stage-card h4{font-size:clamp(18px,1.6vw,26px);line-height:1.1}.stage-card p{font-size:clamp(13px,1.1vw,16px);line-height:1.4}
 .stage-card{position:relative;padding-bottom:84px;min-height:230px}
@@ -30,9 +37,9 @@
 @keyframes glyphMove{to{transform:translateY(-3px) rotate(8deg)}}
 .stage-card:hover .glyph-detail,.stage-card:focus-within .glyph-detail{animation-duration:.8s!important}
 .stage-card .stage-toggle{position:absolute;bottom:18px;left:clamp(14px,1.5vw,24px);margin:0;min-height:34px}
-@media(max-width:800px){.tax .cost-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;background-size:33.333% 130px}.tax .cost-grid .cost{min-height:125px}.cost-stat{min-height:75px}}
-@media(max-width:480px){.tax .cost-grid{grid-template-columns:repeat(2,minmax(0,1fr));background-size:50% 130px}.stage-card{min-height:220px}.stage-card svg.stage-glyph{width:56px;height:56px}}
-@media(prefers-reduced-motion:reduce){.stage-glyph .glyph-detail,.road-art{animation:none!important}.tax .cost-grid .cost{transition:none}}
+@media(max-width:800px){.workflow-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.brief-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.workflow-grid,.brief-type-grid{grid-template-columns:minmax(0,1fr)}.workflow-card{min-height:0}.stage-card{min-height:220px}.stage-card svg.stage-glyph{width:56px;height:56px}}
+@media(prefers-reduced-motion:reduce){.stage-glyph .glyph-detail,.road-art,.workflow-card{animation:none!important;transition:none!important}}
 .stage-card svg.stage-glyph{width:86px;height:86px;padding:12px}
 .stage-glyph .loop-mark{stroke-width:5;fill:none;transform-box:fill-box;transform-origin:center;animation:loopMarkDrift 4s ease-in-out infinite alternate;animation-delay:calc(var(--glyph-index)*-.19s)}
 @keyframes loopMarkDrift{to{transform:rotate(-5deg) scale(.96)}}

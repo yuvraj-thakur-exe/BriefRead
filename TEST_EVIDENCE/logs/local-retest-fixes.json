@@ -1,0 +1,13 @@
+{
+  "file07_fake_png_retest": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Failed to read one of the attached files. Check that it is a valid, unencrypted PDF, DOCX, text, image, or audio file.",
+        "retryable": false,
+        "request_id": "req_05eef4a8dd1d449d"
+      }
+    }
+  }
+}

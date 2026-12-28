@@ -29,8 +29,8 @@ const connectOrigins = [
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://*.googleusercontent.com https://*.r2.cloudflarestorage.com https://*.amazonaws.com https://firebasestorage.googleapis.com",
   "media-src 'self' blob:",
   `connect-src ${connectOrigins}`,
@@ -47,6 +47,10 @@ const nextConfig: NextConfig = {
   ...(isStaticExport ? { output: 'export' as const, images: { unoptimized: true } } : {}),
   ...(!isStaticExport
     ? {
+        redirects: async () => [
+          { source: '/app', destination: '/workspace.html#dashboard', permanent: false },
+          { source: '/app/:path*', destination: '/workspace.html#dashboard', permanent: false },
+        ],
         rewrites: async () => ({
           beforeFiles: [
             { source: '/', destination: '/studio-landing.html' },

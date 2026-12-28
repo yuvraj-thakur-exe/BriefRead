@@ -23,16 +23,251 @@
     } catch {}
   }
 
+  const PENDING_STORE_KEY = 'briefread.studio.pending.v1';
   const pendingActions = new Map();
   let perms = loadPerms();
 
+  function loadStoredPending() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(PENDING_STORE_KEY) || '{}');
+      Object.entries(saved).forEach(([id, act]) => {
+        if (act && typeof act === 'object' && act.action) pendingActions.set(id, act);
+      });
+    } catch {}
+  }
+  loadStoredPending();
+
+  function saveStoredPending() {
+    try {
+      const obj = {};
+      for (const [id, act] of pendingActions.entries()) obj[id] = act;
+      sessionStorage.setItem(PENDING_STORE_KEY, JSON.stringify(obj));
+    } catch {}
+  }
+
+  function showUserNotice(msg) {
+    if (state.page === 'studio' && typeof splitNotice === 'function') splitNotice(msg);
+    else if (typeof toast === 'function') toast(msg);
+  }
+
+  function ensureDraftBrief(seedTitle = '') {
+    if (state.brief) return state.brief;
+    const cleanSeed = String(seedTitle || state.text || 'Untitled Project').trim().slice(0, 120);
+    state.brief = {
+      schema_version: '1.0',
+      request_id: 'DRAFT_' + Date.now().toString(36).toUpperCase(),
+      original_request: state.text || cleanSeed,
+      custom_title: cleanSeed,
+      decision_gate: { project_type: 'other', ambiguity_severity: 1, has_clear_budget: false, has_hard_deadline: false, has_target_audience: false, has_deliverables: false, has_vague_adjectives: false, is_scope_creep_request: false },
+      confirmed_items: [],
+      unclear_items: [],
+      missing_decisions: [
+        { id: 'M1', field: 'Budget range', status: 'To be confirmed' },
+        { id: 'M2', field: 'Target launch / deadline', status: 'To be confirmed' },
+      ],
+      client_questions: [],
+      definition_of_done: [],
+      exclusions: [],
+      risk_alerts: [],
+    };
+    state.demo = false;
+    if (typeof waitingForReview !== 'undefined' && waitingForReview) {
+      waitingForReview = false;
+      if (typeof paintStudioWait === 'function') paintStudioWait();
+    }
+    return state.brief;
+  }
+
+  function refreshStudioSurface(b) {
+    if (window.briefreadArtifacts && b) window.briefreadArtifacts.save(b);
+    if (window.briefreadPersistence && b) window.briefreadPersistence.autoSaveBrief(b, state.demo);
+    if (typeof renderNav === 'function') renderNav();
+    if (typeof waitingForReview !== 'undefined' && waitingForReview && b) {
+      waitingForReview = false;
+      if (typeof paintStudioWait === 'function') paintStudioWait();
+    }
+    if (state.page === 'studio' && window.briefreadStudioPreview) {
+      window.briefreadStudioPreview.paint();
+    } else if (typeof render === 'function') {
+      render();
+    }
+    if (typeof sendToStudio === 'function') {
+      sendToStudio('loadDraft', { brief: b, text: state.text, context: state.context, files: state.files });
+    }
+  }
+
   function applySingleMutation(act) {
-    if (!state.brief && act.action !== 'fetch_client_inbox') {
-      toast('Analyze a brief first.');
+    const viewOnlyActions = new Set([
+      'switch_studio_tab',
+      'set_questionnaire_format',
+      'copy_output',
+      'toggle_edit_mode',
+      'navigate_page',
+      'prepare_calendar_event',
+      'draft_client_message',
+      'switch_theme',
+      'web_research',
+    ]);
+    const autoDraftActions = new Set([
+      'update_title',
+      'update_summary',
+      'update_prompt',
+      'update_readme',
+      'set_decision',
+      'add_requirement',
+      'add_exclusion',
+      'add_question',
+      'add_dod',
+      'add_workspace_task',
+      'move_workspace_task',
+      'delete_workspace_task',
+      'prepare_calendar_event',
+    ]);
+    if (!state.brief && autoDraftActions.has(act.action)) {
+      if (['update_title', 'update_summary', 'update_prompt', 'update_readme', 'set_decision', 'add_requirement', 'add_exclusion', 'add_question', 'add_dod'].includes(act.action)) {
+        ensureDraftBrief(act.action === 'update_title' ? act.value : '');
+      }
+    }
+    if (!state.brief && !viewOnlyActions.has(act.action) && !['fetch_client_inbox', 'add_workspace_task', 'move_workspace_task', 'delete_workspace_task', 'prepare_calendar_event'].includes(act.action)) {
+      showUserNotice('Analyze or load a brief first.');
       return false;
     }
     const b = state.brief;
-    switch (act.action) {
+    // Normalize if LLM staged "Set Project Title" via set_decision
+    let effectiveAction = act.action;
+    if (effectiveAction === 'set_decision' && (/\btitle\b|project\s*name/i.test(act.label || '') || /^update\s+project\s+title/i.test(act.summary || ''))) {
+      effectiveAction = 'update_title';
+    }
+    switch (effectiveAction) {
+      case 'approve_requirement': {
+        const items = active(b.confirmed_items);
+        if (act.target_id === 'all_verified' || act.value === 'all_verified') {
+          let approvedNow = 0;
+          let unverifiedSkipped = 0;
+          items.forEach((item) => {
+            if (typeof sourceMatches === 'function' && !sourceMatches(b, item)) {
+              unverifiedSkipped += 1;
+              return;
+            }
+            item.human_rejected = false;
+            if (!item.human_approved) {
+              item.human_approved = true;
+              approvedNow += 1;
+            }
+          });
+          log(`AI chat approved ${approvedNow} verified requirement(s)`);
+          if (unverifiedSkipped) toast(`${approvedNow} verified item(s) approved; ${unverifiedSkipped} unquoted item(s) need manual source quotes.`);
+          refreshStudioSurface(b);
+          return true;
+        }
+        const target = (b.confirmed_items || []).find((x) => String(x.id).toUpperCase() === String(act.target_id || act.value).toUpperCase());
+        if (!target) { toast(`Requirement ${act.target_id || ''} was not found.`); return false; }
+        if (typeof sourceMatches === 'function' && !sourceMatches(b, target)) {
+          toast(`${target.id} lacks a verbatim source match — add a quote before approving.`);
+          return false;
+        }
+        target.dismissed = false;
+        target.human_rejected = false;
+        target.human_approved = true;
+        log('AI chat approved requirement ' + target.id);
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'reject_requirement': {
+        const target = (b.confirmed_items || []).find((x) => String(x.id).toUpperCase() === String(act.target_id || act.value).toUpperCase());
+        if (!target) { toast(`Requirement ${act.target_id || ''} was not found.`); return false; }
+        target.human_approved = false;
+        target.human_rejected = true;
+        log('AI chat flagged requirement ' + target.id + ' as rejected');
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'restore_requirement': {
+        const tid = String(act.target_id || act.value).toUpperCase();
+        const pools = [b.confirmed_items, b.unclear_items, b.missing_decisions, b.definition_of_done, b.client_questions];
+        let found = false;
+        for (const arr of pools) {
+          const hit = (arr || []).find((x) => String(x.id).toUpperCase() === tid);
+          if (hit) {
+            hit.dismissed = false;
+            if ('human_rejected' in hit) hit.human_rejected = false;
+            found = true;
+            break;
+          }
+        }
+        if (!found) { toast(`Item ${tid} not found.`); return false; }
+        log('AI chat restored ' + tid);
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'edit_requirement': {
+        const target = (b.confirmed_items || []).find((x) => String(x.id).toUpperCase() === String(act.target_id).toUpperCase());
+        if (!target) { toast(`Requirement ${act.target_id || ''} was not found.`); return false; }
+        const prev = target.detail;
+        target.detail = act.value;
+        target.human_edited = true;
+        target.human_approved = false;
+        if (window.briefreadArtifacts) {
+          window.briefreadArtifacts.recordEdit(b, { field: `req:${target.id}`, elementId: target.id, elementType: 'text', prev, next: act.value, detail: `Edited ${target.id} via chat`, dependents: ['prompt', 'readme', 'files'] });
+        }
+        log('AI chat edited requirement ' + target.id);
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'update_title': {
+        const clean = String(act.value || '')
+          .replace(/^(?:update|set|change|rename)\s+(?:the\s+)?(?:project\s+|brief\s+)?title\s*(?:to|:|=)\s*/i, '')
+          .replace(/^["']|["']$/g, '')
+          .trim()
+          .slice(0, 80);
+        if (!clean) return false;
+        b.custom_title = clean;
+        const rec = window.briefreadArtifacts?.load?.(b);
+        if (rec) rec.customTitle = clean;
+        const hdr = $('spHeaderTitle');
+        if (hdr) hdr.textContent = clean;
+        log('AI chat renamed brief to ' + clean);
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'update_summary': {
+        const clean = String(act.value || '').trim().slice(0, 500);
+        if (!clean) return false;
+        const rec = window.briefreadArtifacts?.load?.(b);
+        if (rec) rec.customSummary = clean;
+        log('AI chat updated brief summary');
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'update_prompt': {
+        const ok = window.briefreadStudioPreview?.setPromptContent?.(act.value);
+        if (ok) {
+          log('AI agent updated Project Prompt');
+          if (state.page === 'studio' && window.briefreadStudioPreview?.openTab) window.briefreadStudioPreview.openTab('prompt');
+          showUserNotice('Project Prompt optimized and saved.');
+          return true;
+        }
+        return false;
+      }
+      case 'update_readme': {
+        const ok = window.briefreadStudioPreview?.setReadmeContent?.(act.value);
+        if (ok) {
+          log('AI agent updated AI README');
+          if (state.page === 'studio' && window.briefreadStudioPreview?.openTab) window.briefreadStudioPreview.openTab('readme');
+          showUserNotice('AI README optimized and saved.');
+          return true;
+        }
+        return false;
+      }
+      case 'undo_last_edit': {
+        if (window.briefreadArtifacts?.undo?.(b)) {
+          log('AI chat reverted last edit');
+          refreshStudioSurface(b);
+          return true;
+        }
+        toast('Nothing to undo right now.');
+        return false;
+      }
       case 'set_decision': {
         let target = act.target_id ? b.missing_decisions.find((m) => m.id === act.target_id) : null;
         if (!target) {
@@ -47,57 +282,327 @@
           b.missing_decisions.push({ id, field: act.label.replace(/^Update\s+/i, ''), status: 'To be confirmed', resolved_value: act.value, human_edited: true });
         }
         log('AI chat updated decision: ' + act.summary);
-        break;
+        refreshStudioSurface(b);
+        return true;
       }
       case 'add_exclusion': {
         if (!Array.isArray(b.exclusions)) b.exclusions = getEffectiveExclusions(b);
         b.exclusions.push({ id: 'ex_chat_' + Date.now().toString(36).slice(-4), item: act.value, reason: 'Added via AI chat (human approved).', source: 'human' });
         log('AI chat added exclusion: ' + act.value);
-        break;
+        refreshStudioSurface(b);
+        return true;
       }
       case 'add_question': {
         const id = 'Q' + ((b.client_questions?.length || 0) + 1);
         b.client_questions.push({ id, question: act.value, priority: 'medium', reason: 'Added via AI chat (human approved).', source_refs: [] });
         log('AI chat added question: ' + act.value);
-        break;
+        refreshStudioSurface(b);
+        return true;
       }
       case 'add_requirement': {
         const id = 'E' + ((b.confirmed_items?.length || 0) + 1);
         b.confirmed_items.push({ id, category: 'Deliverable', detail: act.value, source_quote: '', verified: false, human_approved: false, human_edited: true });
         log('AI chat added requirement (pending source quote): ' + act.value);
-        break;
+        refreshStudioSurface(b);
+        return true;
       }
       case 'add_dod': {
         const id = 'D' + ((b.definition_of_done?.length || 0) + 1);
         const refId = active(b.confirmed_items)[0]?.id || 'manual';
         b.definition_of_done.push({ id, text: act.value, derived_from_item_ids: [refId], checked: false });
         log('AI chat added task/DoD: ' + act.value);
-        break;
+        refreshStudioSurface(b);
+        return true;
       }
       case 'toggle_dod': {
-        const d = b.definition_of_done.find((x) => x.id === act.target_id);
-        if (d) { d.checked = true; log('AI chat completed ' + d.id); }
-        break;
+        const tid = String(act.target_id || act.value).toUpperCase();
+        const d = (b.definition_of_done || []).find((x) => String(x.id).toUpperCase() === tid);
+        if (!d) { toast(`DoD item ${tid} not found.`); return false; }
+        d.checked = act.value === 'open' ? false : act.value === 'done' ? true : !d.checked;
+        log(`AI chat marked ${d.id} ${d.checked ? 'complete' : 'open'}`);
+        refreshStudioSurface(b);
+        return true;
       }
       case 'dismiss_item': {
+        const tid = String(act.target_id || act.value).toUpperCase();
         const pools = [b.confirmed_items, b.unclear_items, b.missing_decisions, b.definition_of_done, b.client_questions];
+        let hit = null;
         for (const arr of pools) {
-          const hit = (arr || []).find((x) => x.id === act.target_id);
-          if (hit) { hit.dismissed = true; log('AI chat dismissed ' + hit.id); break; }
+          hit = (arr || []).find((x) => String(x.id).toUpperCase() === tid);
+          if (hit) { hit.dismissed = true; break; }
         }
-        break;
+        if (!hit) return false;
+        log('AI chat dismissed ' + hit.id);
+        refreshStudioSurface(b);
+        return true;
       }
       case 'select_plan_option': {
         if (typeof deliveryState !== 'undefined') deliveryState.preferredOption = act.value;
         log('AI chat switched plan to ' + act.label);
-        break;
+        refreshStudioSurface(b);
+        return true;
+      }
+      case 'switch_studio_tab': {
+        const valid = new Set(['preview', 'planner', 'prompt', 'questionnaire', 'readme', 'code', 'plugins']);
+        const tab = valid.has(act.value) ? act.value : 'preview';
+        if (state.page !== 'studio' && typeof go === 'function') go('studio');
+        if (window.briefreadStudioPreview?.openTab) {
+          window.briefreadStudioPreview.openTab(tab);
+        }
+        return true;
+      }
+      case 'web_research': {
+        if (!perms.allow_research) {
+          showUserNotice('Web research is turned off in Permissions.');
+          return false;
+        }
+        if (window.briefreadPlanner?.runPlannerWebSearch) {
+          void window.briefreadPlanner.runPlannerWebSearch(act.value);
+        }
+        return true;
+      }
+      case 'set_questionnaire_format': {
+        if (state.page !== 'studio' && typeof go === 'function') go('studio');
+        if (window.briefreadStudioPreview) {
+          window.briefreadStudioPreview.setQFormat?.(act.value);
+          window.briefreadStudioPreview.openTab?.('questionnaire');
+        }
+        return true;
+      }
+      case 'copy_output': {
+        if (!b) { toast('Load a brief first.'); return false; }
+        const which = act.value;
+        if (which === 'zip') {
+          const files = window.briefreadStudioPreview?.getAllZipFiles ? window.briefreadStudioPreview.getAllZipFiles(b) : handoffFiles(b, false);
+          download('briefread-project-handoff.zip', zip(files));
+          splitNotice('Project handoff ZIP downloaded.');
+          return true;
+        }
+        const textOut = which === 'readme'
+          ? (window.briefreadArtifacts?.load?.(b)?.customReadme ?? agentReadme(b))
+          : which === 'questionnaire'
+            ? (typeof buildQuestionnaireText === 'function' ? buildQuestionnaireText(b, window.briefreadStudioPreview?.state?.qFormat || 'standard_questionnaire') : '')
+            : (window.briefreadArtifacts?.load?.(b)?.customPrompt ?? buildProjectPromptText(b));
+        if (typeof copy === 'function') void copy(textOut);
+        splitNotice(`${which.toUpperCase()} copied to clipboard.`);
+        return true;
+      }
+      case 'toggle_edit_mode': {
+        if (state.page !== 'studio' && typeof go === 'function') go('studio');
+        if (window.briefreadStudioPreview?.setEdit) {
+          const next = act.value === 'off' ? false : act.value === 'on' ? true : !window.briefreadStudioPreview.state?.editMode;
+          window.briefreadStudioPreview.setEdit(next);
+        }
+        return true;
+      }
+      case 'navigate_page': {
+        if (typeof go === 'function') {
+          go(act.value);
+          return true;
+        }
+        return false;
+      }
+      case 'add_workspace_task': {
+        if (window.briefreadWorkspaceTasks?.create) {
+          const st = ['backlog', 'todo', 'in_progress', 'in_review', 'done'].includes(act.status || act.meta?.status)
+            ? (act.status || act.meta?.status)
+            : 'todo';
+          const items = String(act.value || '')
+            .split(/\r?\n+/)
+            .map((line) => line.replace(/^\s*(?:[-*•]+|\d+[.)])\s*/, '').trim())
+            .filter(Boolean)
+            .slice(0, 12);
+          if (!items.length) return false;
+          for (const titleLine of items) {
+            void window.briefreadWorkspaceTasks.create(titleLine, { ...(act.meta || {}), status: st });
+          }
+          log(`AI agent added ${items.length} task(s) to ${st}`);
+          showUserNotice(
+            items.length === 1
+              ? `Task added to ${st.replace(/_/g, ' ')}: "${items[0]}"`
+              : `Added ${items.length} tasks to ${st.replace(/_/g, ' ')}.`
+          );
+          return true;
+        }
+        return false;
+      }
+      case 'move_workspace_task': {
+        const nextSt = ['backlog', 'todo', 'in_progress', 'in_review', 'done'].includes(act.status || act.meta?.status)
+          ? (act.status || act.meta?.status)
+          : 'in_progress';
+        if (window.briefreadWorkspaceTasks?.move) {
+          void window.briefreadWorkspaceTasks.move(act.target_id || act.value, nextSt).then((moved) => {
+            showUserNotice(moved ? `Moved "${moved.title}" to ${nextSt.replace(/_/g, ' ')}.` : `Task "${act.target_id || act.value}" was not found.`);
+          });
+          return true;
+        }
+        return false;
+      }
+      case 'delete_workspace_task': {
+        if (window.briefreadWorkspaceTasks?.remove) {
+          void window.briefreadWorkspaceTasks.remove(act.target_id || act.value).then((removed) => {
+            showUserNotice(removed ? `Removed task "${removed.title}".` : `Task "${act.target_id || act.value}" was not found.`);
+          });
+          return true;
+        }
+        return false;
+      }
+      case 'prepare_calendar_event': {
+        const titleVal = act.value || (b ? `${generateSmartBriefTitle(b)} Review` : 'Scope Review');
+        if (window.briefreadCalendarAgent?.scheduleEvent) {
+          void window.briefreadCalendarAgent.scheduleEvent({
+            title: titleVal,
+            date: act.date || act.meta?.date || '',
+            time: act.time || act.meta?.time || '',
+            agenda: act.summary || '',
+          }).then((res) => {
+            if (res?.created) showUserNotice(`Added "${titleVal}" to Google Calendar.`);
+            else showUserNotice(`Calendar event ready to review: "${titleVal}"`);
+          });
+          return true;
+        }
+        const dlg = $('calendarPrepDialog');
+        const tInp = $('calTitle');
+        if (tInp) tInp.value = titleVal;
+        if (dlg && typeof dlg.showModal === 'function') {
+          dlg.showModal();
+        } else if (typeof go === 'function') {
+          go('calendar');
+        }
+        return true;
+      }
+      case 'draft_client_message': {
+        const validChannels = ['whatsapp', 'email', 'instagram', 'telegram'];
+        const rawVal = String(act.value || '').trim();
+        const isChannelOnly = validChannels.includes(rawVal.toLowerCase());
+        const channel = validChannels.includes(String(act.target_id || '').toLowerCase())
+          ? String(act.target_id).toLowerCase()
+          : (isChannelOnly ? rawVal.toLowerCase() : 'whatsapp');
+        if (typeof clientTools === 'function') {
+          const c = clientTools();
+          c.channel = channel;
+          c.draft = isChannelOnly
+            ? (typeof renderClientDraft === 'function' ? renderClientDraft(c) : c.draft)
+            : rawVal;
+          const draftEl = document.getElementById('clientDraftBox');
+          if (draftEl) draftEl.value = c.draft;
+        }
+        if (state.page === 'studio' && window.briefreadStudioPreview?.openTab) {
+          window.briefreadStudioPreview.openTab('plugins');
+        } else if (typeof go === 'function') {
+          go('workspace-clients');
+        }
+        showUserNotice(`Prepared ${channel} client message in Plugins (review before sending — never auto-sent).`);
+        return true;
+      }
+      case 'switch_theme': {
+        if (window.briefreadTheme?.set) {
+          window.briefreadTheme.set(act.value, true);
+          toast(`Switched theme to ${act.value}.`);
+          return true;
+        }
+        return false;
       }
       default:
         return false;
     }
-    if (window.briefreadPersistence) window.briefreadPersistence.autoSaveBrief(b, state.demo);
-    sendToStudio('loadDraft', { brief: b, text: state.text, context: state.context, files: state.files });
-    return true;
+  }
+
+  function parseLocalCommand(message, brief, p) {
+    const low = message.toLowerCase();
+    const mk = (action, label, summary, value, reqPerm, extra = {}) => ({
+      id: 'loc_' + Date.now().toString(36).slice(-4) + '_' + Math.random().toString(36).slice(2, 5),
+      action,
+      label,
+      summary,
+      value,
+      requires_permission: Boolean(reqPerm),
+      ...extra,
+    });
+    const out = [];
+    if (/\bapprove\b.*\b(all|verified|requirements|items)\b/i.test(low)) {
+      out.push(mk('approve_requirement', 'Approve All Verified Requirements', 'Approve every source-verified requirement in the Review tab.', 'all_verified', p.require_approval, { target_id: 'all_verified' }));
+    } else {
+      const m = message.match(/\b(?:approve|confirm|accept)\s+(?:requirement\s+)?([EC]\d+)\b/i);
+      if (m?.[1]) out.push(mk('approve_requirement', `Approve Requirement ${m[1].toUpperCase()}`, `Mark ${m[1].toUpperCase()} as human-approved.`, m[1].toUpperCase(), p.require_approval, { target_id: m[1].toUpperCase() }));
+    }
+    const rj = message.match(/\b(?:reject|decline|unapprove|flag)\s+(?:requirement\s+)?([EC]\d+)\b/i);
+    if (rj?.[1]) out.push(mk('reject_requirement', `Reject Requirement ${rj[1].toUpperCase()}`, `Flag ${rj[1].toUpperCase()} as rejected / needs clarification.`, rj[1].toUpperCase(), p.require_approval, { target_id: rj[1].toUpperCase() }));
+    const rs = message.match(/\b(?:restore|reopen|bring back|undismiss)\s+([ECUMDQ]\d+)\b/i);
+    if (rs?.[1]) out.push(mk('restore_requirement', `Restore ${rs[1].toUpperCase()}`, `Restore ${rs[1].toUpperCase()} to active review.`, rs[1].toUpperCase(), p.require_approval, { target_id: rs[1].toUpperCase() }));
+    const bm = message.match(/\b(?:set|change|update|budget)\b[^0-9$₹€£]{0,20}((?:[$₹€£]\s*|USD\s*|INR\s*|EUR\s*)?\d[\d,.]*(?:\s*(?:k|usd|inr|eur|gbp))?)/i);
+    if (bm && /\bbudget|price|cost\b/i.test(message)) out.push(mk('set_decision', 'Update Budget Decision', `Set budget to ${bm[1].trim()}.`, bm[1].trim(), p.require_approval));
+    const em = message.match(/\b(?:add|include|note)\s+(?:an?\s+)?exclusion(?:\s*[:\-]\s*|\s+for\s+|\s+that\s+)(.+)/i) || message.match(/\bexclude\s+(.+)/i);
+    if (em?.[1]) out.push(mk('add_exclusion', 'Add Scope Exclusion', `Add "${em[1].trim().replace(/[.]+$/, '')}" to Exclusions.`, em[1].trim().replace(/[.]+$/, ''), p.require_approval));
+    const tm = message.match(/\b(?:rename|set|change|update)\s+(?:the\s+)?(?:project|brief)?\s*title\s*(?:to|:|=)\s*(.+)/i) || message.match(/\brename\s+(?:this\s+)?(?:project|brief)\s+to\s+(.+)/i);
+    if (tm?.[1]) out.push(mk('update_title', 'Update Project Title', `Rename active brief to "${tm[1].trim()}".`, tm[1].trim(), p.require_approval));
+    const tabMap = [
+      [/\b(?:preview|review)\s+tab\b|\bopen\s+(?:preview|review)\b|\bswitch\s+to\s+(?:preview|review)\b/i, 'preview', 'Preview & Review'],
+      [/\b(?:planner|pre-?start)\s+tab\b|\bopen\s+(?:the\s+)?(?:pre-?start\s+)?planner\b|\bswitch\s+to\s+planner\b/i, 'planner', 'Pre-Start Planner'],
+      [/\b(?:prompt)\s+tab\b|\b(?:open|show|switch\s+to)\s+(?:the\s+)?prompt\b/i, 'prompt', 'Prompt'],
+      [/\b(?:questionnaire|questions)\s+tab\b|\b(?:open|show|switch\s+to)\s+(?:the\s+)?(?:questionnaire|client questions)\b/i, 'questionnaire', 'Questionnaire'],
+      [/\b(?:readme|ai\s+readme)\s+tab\b|\b(?:open|show|switch\s+to)\s+(?:the\s+)?(?:ai\s+)?readme\b/i, 'readme', 'AI README'],
+      [/\b(?:code|zip|files)\s+tab\b|\b(?:open|show|switch\s+to)\s+(?:the\s+)?(?:code\s*\/?\s*zip|code|files|zip|export)\b/i, 'code', 'Code / ZIP'],
+      [/\b(?:plugins?|clients?)\s+tab\b|\b(?:open|show|switch\s+to)\s+(?:the\s+)?plugins\b/i, 'plugins', 'Plugins'],
+    ];
+    for (const [re, tab, lbl] of tabMap) {
+      if (re.test(message)) { out.push(mk('switch_studio_tab', `Open ${lbl} Tab`, `Switched output view to ${lbl}.`, tab, false)); break; }
+    }
+    const pageMap = [
+      [/\b(?:open|go to|switch to)\s+(?:the\s+)?(?:home|dashboard)\b/i, 'dashboard', 'Home'],
+      [/\b(?:open|go to|switch to)\s+(?:my\s+|saved\s+)?(?:projects|briefs)\b/i, 'saved', 'Projects'],
+      [/\b(?:open|go to|switch to)\s+(?:the\s+)?tasks?(?:\s+board|\s+page)?\b/i, 'tasks', 'Tasks'],
+      [/\b(?:open|go to|switch to)\s+(?:the\s+)?templates?\b|\bsample gallery\b/i, 'samples', 'Templates'],
+      [/\b(?:open|go to|switch to)\s+(?:clients(?:\s*&\s*messages)?)\b/i, 'workspace-clients', 'Clients & Messages'],
+      [/\b(?:open|go to|switch to)\s+freelance(?:\s+workspace|\s+toolkit)?\b/i, 'freelance', 'Freelance Workspace'],
+      [/\b(?:open|go to|switch to)\s+(?:google\s+)?calendar\b/i, 'calendar', 'Calendar'],
+      [/\b(?:open|go to|switch to)\s+(?:connect\s+)?mcp\b/i, 'mcp', 'Connect MCP'],
+      [/\b(?:open|go to|switch to)\s+(?:workspace\s+)?settings\b/i, 'settings', 'Settings'],
+      [/\b(?:open|go to|switch to)\s+permissions?\b/i, 'permissions', 'Permissions'],
+    ];
+    for (const [re, pg, lbl] of pageMap) {
+      if (re.test(message)) { out.push(mk('navigate_page', `Open ${lbl}`, `Opened ${lbl}.`, pg, false)); break; }
+    }
+    const statusExtract = (txt) => {
+      const l = String(txt || '').toLowerCase();
+      if (/\bbacklog\b/.test(l)) return 'backlog';
+      if (/\bin[\s_-]*review\b/.test(l)) return 'in_review';
+      if (/\bin[\s_-]*progress\b/.test(l)) return 'in_progress';
+      if (/\bdone\b|\bcompleted?\b/.test(l)) return 'done';
+      return 'todo';
+    };
+    const mv = message.match(/\b(?:move|set|mark)\s+(?:task\s+)?["']?(.+?)["']?\s+(?:to|as)\s+(backlog|to\s*do|in\s*progress|in\s*review|done|completed?)\b/i);
+    if (mv?.[1] && mv?.[2]) {
+      const nextSt = statusExtract(mv[2]);
+      out.push(mk('move_workspace_task', `Move Task to ${nextSt.replace(/_/g, ' ')}`, `Move "${mv[1].trim()}" to ${nextSt.replace(/_/g, ' ')}.`, mv[1].trim(), false, { target_id: mv[1].trim(), status: nextSt }));
+    }
+    const tsk = message.match(/\b(?:create|add|save)\s+(?:a\s+)?(?:workspace\s+|kanban\s+|board\s+)?task\s*(?:to\s+(?:backlog|to\s*do|in\s*progress|in\s*review|done)\s*)?(?::|-|called|named)?\s*(.+)/i);
+    if (tsk?.[1]) {
+      let cleanTask = tsk[1].trim().replace(/\s+(?:to|in|into)\s+(?:my\s+)?(?:backlog|to\s*do|in\s*progress|in\s*review|done)\s*$/i, '').trim();
+      const targetSt = statusExtract(message);
+      if (cleanTask) out.push(mk('add_workspace_task', `Add Task to ${targetSt.replace(/_/g, ' ')}`, `Save "${cleanTask}" in ${targetSt.replace(/_/g, ' ')}.`, cleanTask, p.require_approval, { status: targetSt, meta: { status: targetSt, priority: 'medium' } }));
+    }
+    const cal = message.match(/\b(?:add|create|schedule|book)\s+(?:a\s+)?(?:google\s+)?calendar\s+(?:event|meeting|call|reminder)\s*(?:for|called|named|:)?\s*(.+)/i);
+    if (cal?.[1]) {
+      const dtM = cal[1].match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      const tmM = cal[1].match(/\b(\d{1,2}:\d{2})\b/);
+      const cleanCal = cal[1].replace(/\b(?:on|at|for)\s+\d{4}-\d{2}-\d{2}\b/gi, '').replace(/\b(?:at)\s+\d{1,2}:\d{2}\b/gi, '').trim();
+      out.push(mk('prepare_calendar_event', 'Add Google Calendar Event', `Schedule "${cleanCal || 'Scope Review'}" in Google Calendar.`, cleanCal || 'Scope Review', p.require_approval, { ...(dtM?.[1] ? { date: dtM[1] } : {}), ...(tmM?.[1] ? { time: tmM[1] } : {}) }));
+    }
+    const th = message.match(/\b(?:switch|change|set)\s+(?:the\s+)?theme\s+(?:to\s+)?(atelier|light|obsidian|dark|midnight)\b/i);
+    if (th?.[1]) {
+      const m = th[1].toLowerCase() === 'light' ? 'atelier' : th[1].toLowerCase() === 'dark' ? 'obsidian' : th[1].toLowerCase();
+      out.push(mk('switch_theme', `Switch Theme to ${m}`, `Applied ${m} theme.`, m, false));
+    }
+    if (/\b(?:enable|turn on|open|enter|disable|turn off|exit)\s+edit\s+mode\b/i.test(low)) {
+      const off = /\b(?:disable|turn off|exit)\b/i.test(low);
+      out.push(mk('toggle_edit_mode', off ? 'Exit Edit Mode' : 'Enable Preview Edit Mode', off ? 'Returned Preview to read mode.' : 'Enabled inline edit mode in Preview.', off ? 'off' : 'on', false));
+    }
+    if (/\b(?:copy|export|download)\s+(?:the\s+)?(prompt|questionnaire|ai\s+readme|readme|zip)\b/i.test(low)) {
+      const w = /\bzip\b/i.test(low) ? 'zip' : /\breadme\b/i.test(low) ? 'readme' : /\bquestionnaire\b/i.test(low) ? 'questionnaire' : 'prompt';
+      out.push(mk('copy_output', w === 'zip' ? 'Download ZIP' : `Copy ${w.toUpperCase()}`, w === 'zip' ? 'Downloaded project ZIP.' : `Copied ${w} to clipboard.`, w, false));
+    }
+    return { proposed_actions: out, reply: out.length ? (out.every((x) => !x.requires_permission) ? `Done — ${out.map((x) => x.summary).join(' ')}` : `I prepared ${out.length} update(s). Review and approve below.`) : '' };
   }
 
   async function fetchClientInboxWithPermission() {
@@ -168,59 +673,124 @@
       perms[key] = Boolean(value);
       savePerms(perms);
     },
-    getPendingAction: (id) => pendingActions.get(id),
-    stageProposedAction(raw) {
-      if (!raw || !raw.action || !raw.value) return false;
-      const act = {
-        id: makeId('ai_act'),
-        action: raw.action,
-        label: String(raw.label || 'Suggested update').slice(0, 120),
-        summary: String(raw.summary || raw.value).slice(0, 300),
-        ...(raw.target_id ? { target_id: String(raw.target_id).slice(0, 40) } : {}),
-        value: String(raw.value).slice(0, 600),
-        requires_permission: true,
-      };
-      if (!perms.allow_plan_edit) {
+    getPendingAction: (id) => {
+      if (pendingActions.has(id)) return pendingActions.get(id);
+      if (typeof studioMessages !== 'undefined') {
+        const hit = studioMessages.find((m) => m.actionId === id && m.actionData);
+        if (hit?.actionData) {
+          pendingActions.set(id, hit.actionData);
+          return hit.actionData;
+        }
+      }
+      return undefined;
+    },
+    getPendingCount: () => pendingActions.size,
+    stageProposedActions(rawList) {
+      const list = Array.isArray(rawList) ? rawList : [rawList];
+      let staged = 0;
+      for (const raw of list) {
+        if (!raw || !raw.action || !raw.value) continue;
+        const immediate = raw.requires_permission === false;
+        const act = {
+          id: raw.id || ('ai_act_' + Date.now().toString(36).slice(-4) + '_' + Math.random().toString(36).slice(2, 5)),
+          action: raw.action,
+          label: String(raw.label || 'Workspace action').slice(0, 120),
+          summary: String(raw.summary || raw.value).slice(0, 320),
+          ...(raw.target_id ? { target_id: String(raw.target_id).slice(0, 120) } : {}),
+          ...(raw.status ? { status: String(raw.status) } : {}),
+          ...(raw.date ? { date: String(raw.date) } : {}),
+          ...(raw.time ? { time: String(raw.time) } : {}),
+          ...(raw.meta ? { meta: raw.meta } : {}),
+          value: String(raw.value).slice(0, 4000),
+          requires_permission: immediate ? false : true,
+        };
+        if (immediate && !act.requires_permission) {
+          applySingleMutation(act);
+          continue;
+        }
+        if (!perms.allow_plan_edit) {
+          studioMessages.push({
+            role: 'assistant',
+            kind: 'note',
+            text: `I could stage **${act.label}** (${act.summary}), but chat plan edits are currently turned off in Permissions.`,
+          });
+          continue;
+        }
+        pendingActions.set(act.id, act);
+        saveStoredPending();
         studioMessages.push({
           role: 'assistant',
-          kind: 'note',
-          text: `Proposed change (${act.label}: ${act.summary}), but AI plan edits are disabled in Permissions.`,
+          kind: 'proposal',
+          text: `**${act.label}** — ${act.summary}`,
+          actionId: act.id,
+          actionData: act,
         });
-        paintStudioMessages();
-        return false;
+        staged += 1;
       }
-      pendingActions.set(act.id, act);
-      studioMessages.push({
-        role: 'assistant',
-        kind: 'proposal',
-        text: `${act.label}: ${act.summary}`,
-        actionId: act.id,
-      });
-      paintStudioMessages();
-      return true;
+      if (staged > 0) paintStudioMessages();
+      return staged > 0;
+    },
+    stageProposedAction(raw) {
+      return this.stageProposedActions([raw]);
+    },
+    async approveAllPending() {
+      const entries = [...pendingActions.entries()];
+      if (!entries.length) return;
+      let count = 0;
+      for (const [id, act] of entries) {
+        if (act.action === 'fetch_client_inbox') {
+          pendingActions.delete(id);
+          await fetchClientInboxWithPermission();
+          count += 1;
+        } else if (applySingleMutation(act)) {
+          pendingActions.delete(id);
+          count += 1;
+        }
+      }
+      saveStoredPending();
+      if (count > 0) {
+        studioMessages.push({ role: 'assistant', kind: 'applied', text: `All set — applied ${count} approved change(s). Preview and workspace are updated.` });
+        paintStudioMessages();
+        showUserNotice(`Applied ${count} change(s).`);
+      }
     },
     async approveAction(id) {
-      const act = pendingActions.get(id);
-      if (!act) return;
+      const act = this.getPendingAction(id);
+      if (!act) {
+        if (typeof studioMessages !== 'undefined') {
+          const msg = studioMessages.find((m) => m.actionId === id);
+          if (msg) { delete msg.actionId; paintStudioMessages(); }
+        }
+        showUserNotice('That proposal already expired — send the command again if still needed.');
+        return;
+      }
       if (act.action === 'fetch_client_inbox') {
         pendingActions.delete(id);
+        saveStoredPending();
         await fetchClientInboxWithPermission();
         return;
       }
       if (applySingleMutation(act)) {
         pendingActions.delete(id);
-        studioMessages.push({ role: 'assistant', text: `Applied: ${act.label}. Preview and plan updated.` });
+        saveStoredPending();
+        studioMessages.push({ role: 'assistant', kind: 'applied', text: `Done — applied **${act.label}**. Everything is updated.` });
         paintStudioMessages();
-        toast('Applied: ' + act.label);
+        showUserNotice('Applied: ' + act.label);
+      } else {
+        paintStudioMessages();
       }
     },
     rejectAction(id) {
-      const act = pendingActions.get(id);
+      const act = this.getPendingAction(id);
       pendingActions.delete(id);
+      saveStoredPending();
       if (act) {
-        studioMessages.push({ role: 'assistant', text: `Cancelled: ${act.label}. Nothing changed.` });
-        paintStudioMessages();
+        studioMessages.push({ role: 'assistant', text: `No problem, skipped **${act.label}**. Nothing changed.` });
+      } else if (typeof studioMessages !== 'undefined') {
+        const msg = studioMessages.find((m) => m.actionId === id);
+        if (msg) delete msg.actionId;
       }
+      paintStudioMessages();
     },
     async grantAndFetchInbox() {
       perms.allow_client_fetch = true;
@@ -229,13 +799,14 @@
       await fetchClientInboxWithPermission();
     },
     async handleChatMessage(text) {
-      const trimmed = String(text || '').trim();
+      const trimmed = String(text || '').trim().replace(/^\/+/, '');
       if (!trimmed) return false;
-      const isCommand = /\b(add|set|change|update|exclude|mark|complete|finish|dismiss|remove|delete|switch|choose|pick|fetch|check|get|read|pull|sync)\b/i.test(trimmed);
+      const isCommand = /\b(approve|confirm|accept|reject|decline|unapprove|flag|restore|reopen|undismiss|edit|rename|add|create|set|change|update|exclude|mark|check|uncheck|complete|finish|dismiss|remove|delete|switch|choose|pick|open|go to|show|copy|export|download|enable|disable|turn on|turn off|enter|exit|draft|schedule|prepare|fetch|get|read|pull|sync|undo|revert|theme)\b/i.test(trimmed);
       if (!isCommand) return false;
 
+      let res = null;
       try {
-        const res = await post('/api/chat/command', {
+        res = await post('/api/chat/command', {
           message: trimmed,
           brief: state.brief ? normalizeBriefForApi(state.brief) : null,
           permissions: {
@@ -244,33 +815,51 @@
             allow_client_fetch: perms.allow_client_fetch,
           },
         });
-        if (res.requires_permission === 'allow_client_fetch') {
-          studioMessages.push({ role: 'assistant', text: res.reply, permPrompt: 'allow_client_fetch' });
-          paintStudioMessages();
-          return true;
-        }
-        const actions = Array.isArray(res.proposed_actions) ? res.proposed_actions : [];
-        if (!actions.length) return false;
+      } catch {
+        res = parseLocalCommand(trimmed, state.brief, perms);
+      }
 
-        studioMessages.push({ role: 'assistant', text: res.reply });
-        for (const act of actions) {
-          if (act.action === 'fetch_client_inbox') {
-            await fetchClientInboxWithPermission();
-            continue;
-          }
-          if (!act.requires_permission && perms.allow_plan_edit && !perms.require_approval) {
-            applySingleMutation(act);
-            studioMessages.push({ role: 'assistant', text: `Applied automatically: ${act.label} — ${act.summary}` });
-          } else {
-            pendingActions.set(act.id, act);
-            studioMessages.push({ role: 'assistant', text: `${act.label}: ${act.summary}`, actionId: act.id });
-          }
-        }
+      if (res?.requires_permission === 'allow_client_fetch') {
+        studioMessages.push({ role: 'assistant', text: res.reply, permPrompt: 'allow_client_fetch' });
         paintStudioMessages();
         return true;
-      } catch {
-        return false;
       }
+      if (!Array.isArray(res?.proposed_actions) || !res.proposed_actions.length) {
+        const localFallback = parseLocalCommand(trimmed, state.brief, perms);
+        if (localFallback.proposed_actions.length) res = localFallback;
+      }
+      const actions = Array.isArray(res?.proposed_actions) ? res.proposed_actions : [];
+      if (!actions.length) return false;
+
+      if (res.requires_permission === 'allow_plan_edit') {
+        studioMessages.push({ role: 'assistant', kind: 'note', text: res.reply });
+        paintStudioMessages();
+        return true;
+      }
+
+      const appliedAuto = [];
+      let stagedCount = 0;
+      for (const act of actions) {
+        if (act.action === 'fetch_client_inbox') {
+          await fetchClientInboxWithPermission();
+          continue;
+        }
+        const safeAuto = !act.requires_permission || (perms.allow_plan_edit && !perms.require_approval);
+        if (safeAuto) {
+          if (applySingleMutation(act)) appliedAuto.push(act.summary || act.label);
+        } else if (perms.allow_plan_edit) {
+          pendingActions.set(act.id, act);
+          studioMessages.push({ role: 'assistant', kind: 'proposal', text: `**${act.label}** — ${act.summary}`, actionId: act.id });
+          stagedCount += 1;
+        }
+      }
+      if (appliedAuto.length) {
+        studioMessages.push({ role: 'assistant', kind: 'applied', text: res.reply || `Done — ${appliedAuto.join(' ')}` });
+      } else if (stagedCount > 0 && res.reply) {
+        toast(`${stagedCount} change(s) ready to approve in chat.`);
+      }
+      paintStudioMessages();
+      return appliedAuto.length > 0 || stagedCount > 0;
     },
     permissionsView() {
       const p = perms;
@@ -317,6 +906,7 @@
     const btn = e.target.closest('button');
     if (!btn) return;
     if (btn.dataset.chatApprove) await window.briefreadChatAgent.approveAction(btn.dataset.chatApprove);
+    if (btn.dataset.chatApproveAll) await window.briefreadChatAgent.approveAllPending();
     if (btn.dataset.chatReject) window.briefreadChatAgent.rejectAction(btn.dataset.chatReject);
     if (btn.dataset.chatGrantInbox) await window.briefreadChatAgent.grantAndFetchInbox();
     if (btn.dataset.chatDenyInbox) {

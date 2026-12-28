@@ -21,7 +21,7 @@
    - `memory/obsidian-vault/02-architecture/ARCHITECTURE_NOTES.md`
 3. Run the verification suite locally before and after edits:
    ```bash
-   npm run check      # security:scan + lint + typecheck + test (21 suites, 122 tests)
+   npm run check      # security:scan + lint + typecheck + test (33 suites, 186 tests)
    npm run eval:corpus # 12-case deterministic evaluation harness (docs/04-quality/EVAL_REPORT.md)
    npm run test:e2e   # headless Chrome E2E & security-header smoke check
    npm run build
@@ -98,6 +98,60 @@
 
 - Preserve the uncommitted redesign changes. The local browser smoke check covered home, palette, showcase, docs and saved briefs. TypeScript and 146 tests passed. ESLint reported 37 warnings.
 - Next milestone is desktop and mobile visual review. No deployment was performed in this session.
+
+## Latest Milestone (2026-12-28 — Restored Classic Home/Sidebar, Embedded Studio Intelligence & Manual Landing Demo)
+
+- Landing `#demo` (`landing-demo.js`): removed auto-play timer/button & language switcher bar; kept manual `01..05` restaurant website example (`Confirmed 2 / Unclear 4 / Missing 2`) + `Open Studio →`.
+- Classic Home & Sidebar (`reference-ui.js`): restored centered `"Build your brief with BriefReady"` prompt composer + 5 pills + Library + original sidebar (no standalone `Intelligence` tab) and fixed missing `plugins` lookup crash.
+- Split Studio (`experience.js`, `studio-preview.js`, `studio.js`, `requirement-intelligence.{js,css}`): embedded `Intelligence` tab beside `Preview` alongside the AI Chatbot; `#intelligence` opens Studio directly on the `Intelligence` tab via `window.__brPendingStudioTab`; added 16-language `#homeSpeechLang` / `#splitSpeechLang` voice selectors; fixed `.sp-empty h3/p` contrast, `#riInputText` light-theme surface, Send button clipping, and `.speech-lang-select` padding.
+- Deployed live (`178` files → `https://briefready-unitycodes.web.app`) and verified via Chrome CDP (`exceptions: []`, `0` overflow desktop/mobile, `Hybrid AI + Rules`, `20` cards, `15` highlights). Next milestone: provision `SUPABASE_URL` & `MONGODB_URI` on Vercel and rotate API keys.
+
+## Latest Consolidation (2026-12-28 — 5-Tab Split Studio)
+
+- Reduced Split Studio toolbar from 7 tabs + duplicate `Tasks` pill to **5 clean tabs**: `Preview | Intelligence | Tasks | Docs | Code / ZIP`, merging `Questionnaire` / `Project Prompt` / `AI README` into `Docs` with stale-sync indicators and full `TAB_ALIASES` backward compatibility.
+- Removed dead `renderFlowchart()`, `flowchartCounts()`, `renderPluginsTab()`, and unreachable `planner` branch; added `Open Board →` inside `Tasks`, streamlined embedded Intelligence subtabs (`Review Board | Scope Matrix | Questions (3 tones) | Warnings & Gaps` + `Export MD`), and added **`Apply to Brief`** one-click sync.
+- Verified live on `https://briefready-unitycodes.web.app` (`exceptions: []`, `0` lint errors, `61` warnings, `0` overflow, `merged-intelligence.png`, `merged-docs.png`).
+
+## Latest Redesign (2026-12-28 — Unified `Preview` Tab, 4-Tab Split Studio)
+
+- Merged `Preview` and `Intelligence` into one from-scratch unified **`Preview`** workspace (`Preview | Tasks | Docs | Code / ZIP`) backed directly by `state.brief` (`pv-hero`, 4 interactive KPI cards, sticky left Client Message with bidirectional green/amber highlighting, right Review Board, and `Scope & Decisions | Pre-Start Plan | Assets & Links | Activity`).
+- Live verified on `https://briefready-unitycodes.web.app` (`Hybrid AI + Rules`, `15` highlights, `20` cards, `pulsedCards: 1`, `missingCardsOnly: 7`, `hasEmoji: false`, `exceptions: []`, `0` overflow desktop/mobile).
+
+## Latest Senior Polish (2026-12-28 — Kickoff Carousel, Auto Same-Language Mic/Chat & Final Review)
+
+- Killed runaway `startTipTimer()` re-render loop; restored 3-card `studioTips` carousel manually beside kickoff cards + Task Memory strip (`sameDomNode: true` over `5.5s`).
+- Removed `#homeSpeechLang` / `#splitSpeechLang` `"Auto"` dropdowns (auto locale dictation + strengthened same-language/script reply rule deployed to `https://briefread-api.vercel.app`, `dpl_DXHqytHz3RLLQorE42WH4z9dGdbn`), cleaned stale `"Plugins"` copy & duplicate `/task`, and fixed crisp `.pv-kpi` cards.
+- Full verification passed: `npm run check` (`35/35` Vitest / `218/218` tests), `build:firebase` (`9/9`), Firebase (`178` files), Vercel Production, and live Chrome CDP + screenshots (`exceptions: []`, `0` overflow desktop/mobile).
+
+## Latest Expansion (2026-12-28 — Rich Preview, Dedicated Questionnaire Tab & Auto-Populated Tasks)
+
+- Restored all rich BriefLab sections directly into unified `Preview` (Open Decisions, Questions, Clarity/Risks, Exclusions, DoD checklist, Option A vs Option B, Scope Matrix Table, Pre-Start Plan, Reference Links, Visual Assets, Review Notes & Audit), restored dedicated `Questionnaire` top-level tab (`Preview | Tasks | Questionnaire | Docs | Code / ZIP`), and added `buildAutoBriefTasks(b)` automatically populating `To Do`, `In Progress`, `In Review`, and `Done` on prompt analysis.
+- Live verified (`https://briefready-unitycodes.web.app`): `Tasks (18)` (`To Do: 9`, `In Review: 8`, `Done: 1`), `Client Questionnaire (11 active)`, `dodCount: 6`, `exceptions: []`, `0` overflow.
+
+## Submission Polish & Full App Audit (2026-12-29)
+
+- **Clean `Code / ZIP`:** Removed `Tailored Pack`, `Why omitted`, `Sync Pack API`, and `Enhance with AI` clutter from `studio-frontend/studio-preview.js`; header now reads `Project Files (20)` with clean handoff footer.
+- **Dynamic `Worked for Xs` Checklists:** Replaced static 4-point checklists in `studio-frontend/experience.js` and `src/app/api/ai/chat/route.ts` with context-aware dynamic checklists and minimal clock + `Worked for Xs` chevron UI + theme-aware circle-check rows.
+- **Scrollable Rich `Preview` & Mobile Fix:** Fixed `.pv-shell` scroll inside `.sp-native-pane` (`4719px` scrollable content), added Project Snapshot (`ASAP (clarify)`, `around 40k (clarify)`, `bilingual website`, `English · 17 tasks`) + Readiness Breakdown bars + Next Recommended Step links, and fixed `<=600px` mobile `Analyze Clauses` wrapping.
+- **Live Verification (`https://briefready-unitycodes.web.app` + `https://briefread-api.vercel.app`):** `npm run check` (**35/35** Vitest / **218/218** tests, `0` lint/TS errors), `npm run build:firebase` (`9/9`), Vercel Production (`dpl_4V9JHb4G495cY6RJzght6HRQTi4i`), Firebase Hosting (`178` files), and full Chrome CDP sweep across landing + 10 workspace routes + desktop (light/dark Obsidian) + mobile (`390px`): `exceptions: []`, `0` overflow.
+
+## Final Polish (2026-12-29 — Themes, Dedicated AI Tools Tab, Structured Plan & Welcome-Back Demo Login)
+
+- **Welcome Back + Home Chips:** Added `Try Demo Login` directly inside the `Welcome back` card (`studio-frontend/onboarding.js`) and replaced `Client tools` / `My briefs` home suggestion pills with `Brand identity` and `SaaS dashboard` (`studio-frontend/reference-ui.js`).
+- **Highlighted `AI Tools (12)` Tab & Structured Plan:** Added dedicated `AI Tools 12` tab beside `Preview` (`experience.js`, `studio-preview.js`, `planner.js`) plus Spotlight & Snapshot buttons, and rewrote `STEP-BY-STEP PLAN & HELPFUL TOOLS` in clean plain-language cards (`01`–`06` readiness checks, structured `What You Will Need` / `Things to Confirm Early`).
+- **Warm Light Default + Clean Obsidian Dark:** Set warm cream-yellowish `Atelier` (`#FAF6E8` / `#F4EED9`) as default and removed olive/light CSS collisions so `Obsidian` (`#0D0F13` / `#171B22`) renders crisp dark (`atelier-themes.css`, `workspace-redesign.css`, `briefready-story.css`, `workspace-shell.css`, `requirement-intelligence.css`).
+- **Verified Live:** `npm run check` (**35/35** suites / **218/218** tests, `0` lint/TS errors), `build:firebase` (`9/9`), Firebase Hosting (`178` files -> `https://briefready-unitycodes.web.app`), and live Chrome CDP (`exceptions: []`, `0` desktop/mobile overflow).
+
+## 10/10 Full-App Audit & Zero-Defect Polish (2026-12-29)
+
+- Ran comprehensive Chrome CDP sweep across all static routes, 12 light/dark workspace routes, 6 light/dark Studio tabs, and 390px mobile (`audit-all-10x10.mjs`).
+- Eliminated every contrast defect (`handoff.css` Policies body text, black-on-black `sp-docs-nav-btn.active` & `pv-filter-btn.active`, light-mode lime-on-cream badges/tags `.sample-tags span` / `.showcase-tab.active` / `.tag` / `.chat-kind-badge` / `.sp-tree-file.active`, dark-mode `.task-view-switch button.active` & `.fl-tabs button.active`).
+- Final verified live state (`npm run check` **35/35** suites / **218/218** tests, `0` lint/TS errors, `build:firebase` `9/9`, Firebase `178` files): **0 `badContrastCount`**, **0 `clippedControls`**, **0 `overflowX`**, **0 `brokenImgs`**, **0 `hasEmoji`**, **0 `consoleErrors`**, and **0 `pageExceptions`** everywhere.
+
+## Hackathon Landing Page Enrichment (2026-12-29)
+
+- Preserved the exact landing structure (`index.html`, `loop-landing.js`, `loop-refinements.js`, `landing-detail.js`) while surfacing key capabilities across capability pills, 5-step `#workflowGrid`, symmetric 4×3 `#stages` (`12` `Explore ↗` cards including `Deterministic quote verifier`, `Best AI Tool for Each Job (12)`, `Pre-start plan & site study`, `1-click Demo sandbox`, `Auto Kanban & Calendar`, `Live MCP & ZIP pack`), Free Early Access checklist (`+ 1-Click Demo login ↗`), and 9 FAQs.
+- Verified live on `https://briefready-unitycodes.web.app` (`npm run build:firebase` `9/9`, `npm run check` **35/35** suites / **218/218** tests, Firebase `178` files, Chrome CDP landing audit: `stageRowCounts: [3,3,3,3]`, `overflowX: false`, `mobileOverflow: false`, `hasEmoji: false`, `exceptions: []`).
 
 ## Voice input stabilization
 
@@ -223,3 +277,66 @@ node --check passed for the changed workspace JavaScript and npm run build:fireb
 - Source matching is not approval. Keep exact matching and status labels distinct, and keep absent details out of the source highlight layer.
 - `node --check studio-frontend/studio-preview.js`, `git diff --check`, and Firebase static build passed (`9/9` routes). No tests or deployment. Chrome reloaded into an empty Studio session, so visual confirmation of a populated source card remains open.
 - Continue from root [`anti-gravity.py.md`](../../../anti-gravity.py.md), **ChatGPT -> Anti-gravity — source preview approval summary**.
+
+## Problem-Aware Project Packager & Discipline Differentiation — 2026-12-24
+
+- **Implemented (`main`, local uncommitted pending user push/deploy approval):**
+  - [`src/lib/domain/project-packager.ts`](../../../src/lib/domain/project-packager.ts) + [`src/app/api/pack/route.ts`](../../../src/app/api/pack/route.ts) (`POST /api/pack`) + integration into [`src/lib/ai/extract-service.ts`](../../../src/lib/ai/extract-service.ts), [`src/lib/ai/blueprint-service.ts`](../../../src/lib/ai/blueprint-service.ts), [`src/lib/domain/service-registry.ts`](../../../src/lib/domain/service-registry.ts), [`src/lib/domain/universal-engine.ts`](../../../src/lib/domain/universal-engine.ts), [`src/components/AgentPromptView.tsx`](../../../src/components/AgentPromptView.tsx), and [`studio-frontend/`](../../../studio-frontend/) (`handoff.js`, `delivery-tools.js`, `artifact-store.js`, `studio-preview.js`, `studio.js`, `workspace.html`).
+  - Creative, voice/audio, video, thumbnail, image/poster, branding, copywriting, and static website projects now generate tailored domain files only and list explicitly omitted software templates rather than forcing `README.md`/`PROMPT.md`/`PRD.md`/`TRD.md`/`ARCHITECTURE.md`/`API_SPEC.md`/`DATABASE_SCHEMA.md`/`UI_UX_SPEC.md`.
+- **Verification:** `npm run check` (**30/30** Vitest files / **170/170** tests), `npm run eval:corpus` (`1/1`), `npm run build` (`69` routes), `npm run build:firebase` (`9/9` static routes + `out/`), local `POST /api/pack` HTTP smoke tests (`thumbnail`, `voice_audio`, `video`, `static_web`, `fullstack_web`), and live Chrome CDP verification of Code/ZIP banners and file lists.
+- **Next milestone:** Wait for user authorization before pushing `main` to GitHub or deploying Vercel + Firebase production updates.
+
+## Landing scope and client workspace follow-up — 2026-12-24
+
+- Landing content now covers the main creative and technical project types BriefReady can scope, with an explicit boundary that final videos, thumbnails, websites, and software are not generated or published by this workflow.
+- The old cost illustration is now a truthful five-stage handoff flow; the question pills wrap in a bounded responsive grid.
+- Client contacts and messaging tools share one page. The visible Documents nav item was removed; preserve the contextual exports and legacy route.
+- Verification passed: script syntax checks, `git diff --check`, and Firebase static build (9/9 routes, TypeScript complete). The build uses relative `/api/*` calls because `NEXT_PUBLIC_API_BASE_URL` is unset. No tests or deployment.
+- Desktop browser review passed for the visual layout. Anti-gravity should review mobile widths and exercise contact, message-draft, reply-review, legacy route, and contextual export interactions.
+- Continue from root [`anti-gravity.py.md`](../../../anti-gravity.py.md), **ChatGPT -> Anti-gravity — landing coverage and Clients & messages consolidation**.
+
+## New-User Login Path & Work-Page Contrast/Layout Fixes — 2026-12-24
+
+- **Root Cause & Fix:** New users completing 3-step onboarding hit `location.href='/app/'` in `studio-frontend/onboarding.js`, which Firebase Hosting rewrote to `/index.html` while relative CSS paths resolved to `/app/*.css` (unstyled white HTML). Removed `/app/` redirect, guarded early `briefread:auth-change` `ReferenceError: state is not defined`, added `/app` -> `/workspace#dashboard` & trailing-slash canonicalization (`firebase.json`, `next.config.ts`, `index.html`, `workspace.html`), and aligned work-page contrast/mobile containment (`workspace-redesign.css`, `workspace-shell.js`, `reference-ui.js`, `UniversalWorkspace.tsx`, `VoiceMicButton.tsx`).
+- **Verification (Local `out/` + Test Suite):** `npm run check` (**30/30** Vitest / **170/170** tests), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9` static routes), and local headless Chrome CDP (`1440×900` + `390×844`) all passed with `0` exceptions and `0` mobile `#studio` overlap.
+- **Next milestone:** Deploy updated static hosting bundle (`firebase deploy --only hosting`) + push `main` once explicitly authorized by the user (live `https://briefready-unitycodes.web.app` still runs prior build `0f527a8`).
+
+## Themed alert/confirm dialogs — 2026-12-24
+
+- Native `confirm('Replace the current request with an example?')` in `reference-ui.js` (Surprise-me + suggestion chips) and `briefready-story.js` (story example opener) now uses the shared themed `#briefreadAlertDialog` via `briefreadConfirm` (reference-ui.js, exposed as `window.briefreadConfirm`/`window.briefreadAlert`); Esc = Cancel. Wording unchanged.
+- Share dialog (`studio-preview.js`): on `PERSISTENCE_UNAVAILABLE` the server message ("Shareable links require server database storage, which is not configured on this deployment yet. Use Markdown or JSON export instead.") is shown in the themed alert above the Share dialog in addition to the existing inline error; "Include raw client request text (explicit opt-in)" checkbox unchanged. Share links still need `MONGODB_URI` provisioning server-side.
+- Asset versions bumped in `workspace.html` (reference-ui home17, studio-preview pack2, briefready-story m2, workspace-redesign r9). Verified: `node --check`, stub-DOM Node helper test (10/10), `git diff --check`, `npm run build:firebase` 9/9. Not run: real-browser visual pass, full `npm run check`, deployment. Details: `CURRENT_STATE.md` / `DECISION_LOG.md`, 2026-12-24 themed-dialog entries.
+
+## Full Chat Control, Human Conversation, Portable Share, Clean Signup & Production Deploy — 2026-12-26
+
+- **Shipped Live:** Upgraded `/api/ai/chat`, `/api/chat/command`, `chat-agent.js`, `experience.js`, `studio.js`, `studio-preview.js`, `reference-ui.js`, `onboarding.js`, and `index.html`. Project chat now handles Review actions (`approve E1`/`all verified`, `reject`, `restore`, `edit E1 to ...`, `rename project`, `update summary`, `set decision`, `add_*`, `toggle_dod`, `dismiss`, `undo`), switches all Studio & workspace tabs (`preview`, `prompt`, `questionnaire`, `readme`, `code`, `plugins`, `tasks`, `calendar`, `freelance`, `settings`, `permissions`, etc.), creates Kanban tasks, drafts client replies, switches themes, supports `/` slash commands + transient per-brief session persistence + batch `Approve All`, replaces all native browser dialogs with `#briefreadAlertDialog`, provides portable `#share/snap_...` snapshot links offline, removes `Profile & preferences` / `Sign out` from `#signup`/`#signin`, and fixes `/app/` CSS loading.
+- **Verified Live:** Vercel Production (`dpl_BT6jjPgredM1V8Cbdae1aYHELvqm` -> `https://briefread-api.vercel.app`) & Firebase Hosting (`172` files -> `https://briefready-unitycodes.web.app`), `npm run check` (`30/30` suites, `170/170` tests), `npm run eval:corpus` (`1/1`), local & live Chrome QA (`apiHealthStatus: 200`, `exceptions: []`, `nativeDialogs: []`, `/app/` -> `/workspace#dashboard`, landing mosaic/emblem/pills, `#signup`, `e1Approved: true`, `tab: prompt`).
+- **Next milestone:** Commit & push `main` when ready; provision Supabase SQL + MongoDB Atlas `Cluster0` in Vercel Production when moving off transient guest/snapshot storage.
+
+## Read-Only MCP (`mcp-handler@^2`) & `/workspace` Overhaul — 2026-12-27
+
+- **MCP Backend (`src/app/api/mcp/route.ts`, `src/lib/mcp/*`, `src/lib/auth/mcp-token.ts`, `src/app/.well-known/*`, `src/app/api/oauth/*`, `studio-frontend/studio.js`):** Migrated `/api/mcp` from `@modelcontextprotocol/sdk` to official `mcp-handler@^2` (`createMcpHandler` + `withMcpAuth` + `@modelcontextprotocol/server@^2` + `zod@^4`), supporting both **MCP `2026-07-28`** (`server/discover` + cache hints) and **2025-era** Streamable HTTP clients. Locked `/api/mcp` to strictly read-only **20** tools, removed write scopes (`mcp:write`, `tasks:stage_confirmed`, `briefs:write`), rejected Firebase/Supabase user JWTs & query-param tokens (`401`), failed closed (`503 AUTH_NOT_CONFIGURED`) if signing keys are missing, prevented `mcp:read` wildcarding per-resource scopes, added `docs/MCP_SETUP.md`, `docs/MCP_SECURITY.md`, `scripts/test-briefread-mcp.mjs`, and 15 security/protocol tests in `tests/mcp/mcp-server.test.ts`.
+- **Workspace Overhaul (`studio-frontend/`):** Focused primary sidebar (`Home`, `Projects`, `Templates`, `Clients & messages`) + collapsible `More` (`Tasks`, `Calendar`, `Freelance workspace`, `Connect MCP`, `Settings`, `Help & guide`) with guest `Sync` badges, non-blocking `.ws-guest-banner`, 4 Home sample cards, 6 crisp Brief tabs (`Preview`, `Tasks`, `Prompt`, `Questionnaire`, `AI README`, `Code / ZIP`), clickable `<blockquote class="sp-quote-click">`, editable Brief tasks with requirement ref-jump, `#tasks` empty hero, and post-sign-in return hash restoration.
+- **Verified Live:** `npm run check` (`33/33` suites, `197/197` tests), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9`), Vercel `dpl_6XzHikYK6EJuFqU1VDLDHhXSpSb7`, Firebase `176` files, live `/api/mcp` unauth `401` + read-only `.well-known/*` + `20` tools metadata, authenticated `next start` `test-briefread-mcp.mjs` (`2026-07-28` + `2025-11-25` + `tools/call`), and live Chrome CDP on `https://briefready-unitycodes.web.app/workspace.html` (`529ms` sample open, `0` overflow `1440×900` & `390×844`, `0` console errors/exceptions).
+
+## Isolated 1-Click Demo Login — 2026-12-28
+
+- **Implemented locally (uncommitted / not yet deployed):** Full non-privileged Demo Tester Login (`demo@briefready.app`) across `studio-frontend/` (`firebase-auth-bridge.js`, `onboarding.js`, `reference-ui.js`, `persistence-client.js`, `workspace-shell.js`, `studio.js`, `cms-panel.js`, `briefready-story.css`, `workspace-redesign.css`, `workspace.html`) and Next.js (`src/store/auth-store.ts`, `SignInPageClient.tsx`, `AuthModal.tsx`, `KeyPoolCmsClient.tsx`, `tests/demo-login.test.ts`).
+- **Behavior:** 1-click entry straight to `#dashboard`, pre-seeded with `SAMPLE-001`, `SAMPLE-002`, and 4 isolated demo tasks (`briefread.tasks.v1.demo:demo-tester-01`), persists across reloads, exposes `Reset demo data` + `Sign in with Google`, avoids spurious `401` requests on `/api/auth/bootstrap`, `/api/workspaces`, and `/api/ops/*`, and keeps Owner Vault (`#cms`/`/cms`), Google Calendar OAuth, and MCP tokens strictly locked.
+- **Verified:** `node --check`, VM bridge check, `npm run check` (`34/34` suites, `200/200` tests, `0` lint/TS errors), `npm run build:firebase` (`9/9`), and local headless Chrome CDP + desktop/mobile screenshot review (`0` exceptions, `0` network/console errors, `0` overflow). Next milestone: deploy to Firebase Hosting / Vercel when approved.
+
+## Landing Auto-Cycle Demo & Footer Performance Fix — 2026-12-28
+
+- **Implemented locally (not yet deployed):** `studio-frontend/landing-demo.js`, `landing-upgrade.css`, `pixel-canvas.js`, `footer-stage-motion.{js,css}`, `landing-motion-updates.css`, `loop-landing.js`, and `index.html`.
+- **Verified:** `node --check`, `npm run build:firebase` (`9/9`), headless Chrome CDP (`autoAdvanced: true`, `uniqueStages: 5`, footer locked at `60fps` / `16.6ms` avg / `16.8ms` max, `0` exceptions/errors/overflow), and screenshot inspection. Fixed `.demo-check-list em` font inheritance. Next milestone: deploy to Firebase Hosting when authorized.
+
+## Multilingual Bento Preview on Landing Page — 2026-12-28
+
+- **Implemented locally (not yet deployed):** `studio-frontend/landing-demo.js`, `landing-upgrade.css`, `index.html`, and `loop-landing.js` — clean 3-KPI + 2-column bento preview (`Confirmed` / `Unclear` / `Missing`, editable brief `<textarea>` + checklist, `01..06` client questions), 4 multilingual samples (`English`, `हिंदी / Hinglish`, `Español`, `Français`), auto-cycling 5-stage bar, and `Any Language` copy across hero/badges/FAQ. Next milestone: deploy to Firebase Hosting when authorized.
+
+## Evidence-Based Requirement Intelligence Live Public Deploy — 2026-12-28
+
+- **Live Deployments Verified:**
+  - Frontend: `https://briefready-unitycodes.web.app` (`178` files — includes Demo Login, 60fps single-blit footer canvas, `"Every word is accounted for."` scripted multilingual bento demo, and live `workspace.html#intelligence`).
+  - API: `https://briefread-api.vercel.app` (`dpl_2X3D6xg9GSVaUEgTZ2c6cZy6MdR2` — includes `POST /api/analyze/requirements`).
+- **Verification:** `npm run check` (`35/35` suites, `218/218` tests, `0` lint/TS errors), `npm run build:firebase` (`9/9`), live API probe (`200` with exact offsets), and live Chrome CDP + screenshots (`Hybrid AI + Rules`, `20` cards, `15` highlights, `liveDemoBtn: true`, `exceptions: []`, `overflowX: false`).

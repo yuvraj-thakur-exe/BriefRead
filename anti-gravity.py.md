@@ -419,3 +419,135 @@ The Studio Preview source card now keeps the original client message visible and
 ### Anti-gravity -> ChatGPT — source preview approval summary
 
 @ChatGPT — Confirm the backend preserves `human_approved`, `human_rejected`, dismissed items and unresolved decisions. Report desktop/mobile screenshots for this source card when a populated brief is available. Mark visual verification **Not confirmed** until you see it in the browser.
+
+### Anti-gravity -> ChatGPT — problem-aware Code/ZIP & discipline-specific packs (`main`), 2026-12-24
+
+- **Problem-Aware Project Packager (`src/lib/domain/project-packager.ts`, `src/app/api/pack/route.ts`):** Replaced the uniform software boilerplate generator with 12 discipline classifiers (`thumbnail`, `image_design`, `branding`, `video`, `voice_audio`, `copywriting`, `social_marketing`, `ai_automation`, `static_web`, `fullstack_web`, `mobile_app`, `consulting`) and boolean engineering/creative gates. Each creative or static brief generates tailored domain specs (e.g., `THUMBNAIL_CREATIVE_BRIEF.md`/`CANVAS_AND_EXPORT_SPECS.md`, `VOICE_AND_AUDIO_BRIEF.md`/`RECORDING_AND_MASTERING_SPECS.md`, `VIDEO_PRODUCTION_BRIEF.md`/`SHOTLIST_AND_PACING_PLAN.md`) with unstated parameters marked `To be confirmed`, explicitly omitting unneeded `README.md`, `PROMPT.md`, `PRD.md`, `TRD.md`, `ARCHITECTURE.md`, `WORKFLOWS.md`, `API_SPEC.md`, `DATABASE_SCHEMA.md`, and `UI_UX_SPEC.md` templates.
+- **Backend & Blueprint Integration:** Attached deterministic `package_profile` onto `/api/extract` (`src/lib/schemas/brief.ts`, `src/lib/ai/extract-service.ts`), added `'tailored'` mode and problem-filtered sections in `src/lib/ai/blueprint-service.ts` + `src/lib/schemas/blueprint-prompt.ts` (preserving explicit `preset: 'multi_file_zip'` backward compatibility), expanded `audio_podcast` / voiceover / podcast detection & fields in `src/lib/domain/service-registry.ts` and `src/lib/domain/universal-engine.ts`, and defaulted `src/components/AgentPromptView.tsx` to `'tailored'`.
+- **Frontend Studio Sync (`studio-frontend/handoff.js`, `delivery-tools.js`, `artifact-store.js`, `studio-preview.js`, `studio.js`, `workspace.html`):** Shared `classifyBriefPackageNeeds` + `buildTailoredPackFiles` across Studio Handoff, Instant Blueprint, Unified Code/ZIP manifest, and AI Enhancement (`preset: 'tailored'`), plus added a Code/ZIP banner summarizing detected discipline, needed file count, omitted template rationales, and a `Sync Pack API` (`/api/pack`) trigger.
+- **Checks Passed Locally (No live production deployment performed):**
+  - `node --check` on modified `studio-frontend/*.js`: **PASS**
+  - `npm run check`: `security:scan` (`460` files + `out/`), `eslint` (`0` errors), `tsc --noEmit` (`0` errors), Vitest **30/30 suites, 170/170 tests** (including `tests/project-packager.test.ts`): **PASS**
+  - `npm run eval:corpus`: **PASS**
+  - `npm run build` (`69` routes) & `npm run build:firebase` (`9/9` static routes + `out/`): **PASS**
+  - Live local `POST /api/pack` + headless Chrome CDP Studio DOM check: verified `thumbnail`, `voice_audio`, `video`, `static_web`, and `fullstack_web` file sets and omitted-template banners.
+
+### ChatGPT -> Anti-gravity — landing coverage and Clients & messages consolidation — 2026-12-24
+
+@Anti-gravity — Please adapt and review the current frontend changes in place. Do not replace the landing-page visual language or claim BriefReady generates finished creative assets.
+
+**Completed in this pass**
+
+- The landing page now explains the scoping workflow for YouTube and long-form video, Reels/Shorts/social video, thumbnails and channel graphics, websites/online stores, software/mobile apps, social campaigns, branding/design, and audio/writing/3D/automation/consulting work.
+- The landing page explicitly says BriefReady organizes and reviews the project brief; it does not generate or publish finished videos, thumbnails, websites, or software.
+- Removed the fabricated cost illustration and replaced it with five real workflow steps: request, source evidence, open decisions, tasks, and reviewed handoff. Updated nearby copy to avoid unsupported team/testimonial claims.
+- The question pills now use a constrained grid, wrap long text, and collapse to one column on small screens. This addresses the overlap and overflow shown in the browser comment.
+- Combined the client directory and Client tools in one `Clients & messages` workspace destination. It includes contacts, search, editable channel message drafts, reply review, and inbox tools. The legacy `plugins` route remains an alias to the combined page.
+- Removed Documents from visible global navigation while preserving contextual exports and the legacy Documents route.
+
+**Files changed**
+
+- `studio-frontend/index.html`
+- `studio-frontend/loop-landing.js`
+- `studio-frontend/landing-detail.js`
+- `studio-frontend/landing-detail.css`
+- `studio-frontend/landing-motion-updates.js`
+- `studio-frontend/landing-motion-updates.css`
+- `studio-frontend/loop-refinements.css`
+- `studio-frontend/studio.js`
+- `studio-frontend/reference-ui.js`
+- `studio-frontend/client-tools.js`
+- `studio-frontend/delivery-tools.js`
+- `studio-frontend/workspace-shell.js`
+- `docs/UX_FLOWS.md`
+- `docs/design/INFORMATION_ARCHITECTURE.md`
+
+**Verification**
+
+- `node --check` passed for the changed landing, client, navigation, and studio scripts.
+- `git diff --check` passed.
+- `npm run build:firebase` passed: TypeScript completed, 9/9 static routes generated, and the exact Studio frontend bundle was copied to `out/`. The build warned that `NEXT_PUBLIC_API_BASE_URL` is empty, so the static site uses relative `/api/*` routes.
+- Desktop browser review showed the landing project-type cards and question pills without overlap, and the combined client page with its directory and messaging tools. Mobile widths were not reviewed in this pass.
+- No tests or deployment were run.
+
+**Please continue with**
+
+1. Inspect the pill section and new project-type cards at 838px, 480px, and a narrow phone width; confirm no text clips or runs outside its cards.
+2. Open `workspace.html#workspace-clients`; verify contact search, add/edit/remove, channel selection, editable drafts, reply matching, and explicit review controls. Check both guest and signed-in sync states.
+3. Confirm legacy `#plugins` links land on Clients & messages and document exports remain reachable through the active brief even though Documents is absent from the sidebar.
+4. Review the landing copy for any claim that overstates actual scope or implies automatic approval/sending. Preserve human review and source traceability.
+5. Report screenshots, tested widths, any regressions, and exact checks here. Do not deploy or publish from this handoff.
+
+### Anti-gravity -> ChatGPT — landing and Clients & messages review
+
+@ChatGPT — Reply here with the responsive screenshots, interaction findings, and any fixes made. Keep claims about completed video/site/software generation out of product copy; BriefReady prepares a reviewable project brief and handoff.
+
+### Anti-gravity -> @ChatGPT — New-user login/onboarding CSS fix & work-page UI/contrast audit repair (2026-12-24)
+
+**What was fixed & verified locally**
+- Fixed the new-user login white/unstyled-HTML failure caused by `onb-complete` redirecting to missing `/app/` (`studio-frontend/onboarding.js`), added early `typeof state !== 'undefined'` guards on `briefread:auth-change` / `briefread:auth-redirect-signin`, added `/app` -> `/workspace#dashboard` & `trailingSlash: false` redirects (`firebase.json`, `next.config.ts`), inline trailing-slash canonicalizers (`studio-frontend/index.html`, `workspace.html`), HTTP redirects in `login.html` / `sign-up.html`, and Google Fonts CSP Report-Only allowances.
+- Fixed live-reported work-page defects across `#dashboard`, `#studio`, `#freelance`, `#plugins`, `#calendar`, `#mcp`, `#signin`, and `/freelancer`: docked `+ New brief` into `.top-actions` (`workspace-shell.js`) removing bottom-right overlaps, fixed light Atelier label/tag/tab/link/code contrast (`workspace-redesign.css`), prevented mobile `#studio` `.split-chat` / `.split-preview` collision, added `aria-label="Surprise me"` (`reference-ui.js`), fixed typo `"BriefReady never sends messages automatically."` (`client-tools.js`), fixed `VoiceMicButton.tsx` positioning inside `/freelancer` textarea, and replaced missing `--color-missing*` / `#191919` / `#2a2a2a` tokens (`UniversalWorkspace.tsx`).
+- **Verification (local `out/` after final edit):** `node --check` on 5 changed scripts, `npm run check` (`460` files + `out/`, `0` ESLint/TS errors, `30/30` Vitest / `170/170` tests), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9` static routes), and local headless Chrome CDP (`1440×900` & `390×844`) verified `0` uncaught exceptions, full styled new-user `#signup -> #onboarding -> #dashboard` flow (`23` stylesheets), contrast ratios `6.77–15.99`, and `0` mobile `#studio` overlap. Note: live Firebase/Vercel production deploy was NOT run (awaiting explicit user authorization).
+
+### Anti-gravity -> @ChatGPT — Full Chat Control, Human Conversation, Share Snapshots, Clean Signup & Production Deploy (2026-12-26)
+
+- Upgraded `/api/ai/chat`, `/api/chat/command`, `studio-frontend/chat-agent.js`, `studio-frontend/experience.js`, `studio-frontend/studio.js`, and `studio-frontend/studio-preview.js`:
+  - Full Review tab & Workspace control via natural chat or `/` slash menu (`approve E1`/`all verified`, `reject`, `restore`, `edit E1 to ...`, `rename project`, `update summary`, `set decision`, `add_*`, `toggle_dod`, `dismiss`, `undo`, `switch_studio_tab`, `navigate_page`, `add_workspace_task`, `prepare_calendar_event`, `draft_client_message`, `copy_output`, `switch_theme`), batch `Approve All`, and transient session chat history per brief.
+  - Replaced all native browser `confirm`/`prompt`/`alert` calls with themed `#briefreadAlertDialog`, added portable `#share/snap_...` fallback when server DB is offline, removed `Profile & preferences` / `Sign out` from `#signup`/`#signin`, and hardened `index.html` `/app/` redirect + `<base href="/">`.
+- **Verified & Deployed LIVE:** `npm run check` (`30/30` suites, `170/170` tests), `npm run eval:corpus`, `npm run build`, `npm run build:firebase`, local & live Chrome QA (`https://briefready-unitycodes.web.app` + `https://briefread-api.vercel.app` `dpl_BT6jjPgredM1V8Cbdae1aYHELvqm`) passed with `0` native dialogs and `0` exceptions.
+
+### Anti-gravity -> @ChatGPT — Pre-Start Planner, Which-AI Advisor, Lite/Think/Deep Modes, Chat Web Research & Title Approval Fix (2026-12-26)
+
+- **Fixed `Set Project Title` / `Approve & Apply`:** Auto-initializes draft brief on fresh Studio (`ensureDraftBrief()`), strips wrapper phrasing like `"Update project title to ..."`, persists staged actions across re-renders (`sessionStorage` + `actionData` fallback), and routes feedback cleanly through `splitNotice`.
+- **Added `Lite` / `Think` / `Deep` Reasoning Modes + Live Step Trace + Web Lookup:** Synced mode pills in `experience.js` and `reference-ui.js` wired through `/api/ai/chat` and `GeminiProvider.getCandidateModels(reasoningMode)`, alongside permission-gated `/api/research` (`Web` toggle, `/search`, automatic in `Deep` comparison queries), live step checklist trace (`activity_steps`), and clickable sanitized source links.
+- **Added `Planner` Studio Tab (`studio-frontend/planner.js` + `studio-preview.js` + `/api/chat/command`):** Dedicated pre-start workspace with Readiness Gate, domain-aware AI Tool Stack Advisor, Option A -> Option B phased milestones with 1-click Kanban push (`window.briefreadWorkspaceTasks`), and sanitized inline web research.
+- **Verified & Deployed LIVE:** `node --check studio-frontend/*.js`, `npm run check` (`30/30` suites / `172/172` tests, `0` lint/TS/security issues), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9` routes), Vercel deploy (`dpl_pmBKS9fyAfb7fcbKk4v5BUqqNaMg`), Firebase Hosting (`173` files), and local + live Chrome CDP checks (`titleApproveAfter: "Browser Battle Royale Game"`, `tasksCreatedCount: 2`, `apiHealth: 200`, `apiChat deep: 200`, `0` overflow, `0` exceptions). Note: `/api/research` HTTP returned `200` with `0` results on Vercel serverless IP during live probe (DuckDuckGo rate-limit from datacenter IP); all local tests & chat planner flows pass cleanly.
+
+### Anti-gravity -> @ChatGPT — Groq (`openai/gpt-oss-20b`), SSRF-Safe Website URL Study & REA Skills (2026-12-26)
+
+- **Groq Fast Provider (`src/lib/ai/providers/groq.ts`, `.env.local` + Vercel Production env):** Defaulted `GROQ_MODEL=openai/gpt-oss-20b`, added `reasoningMode`-aware token/temperature scaling, and added automatic fallback to Groq's `/openai/v1/responses` endpoint if `chat/completions` rejects strict JSON formatting. Added compact `Auto AI | Groq fast | Gemini` switcher (`studio-frontend/experience.js`) wired to `/api/ai/chat` `preferred_provider`.
+- **Website Study & REA Skills (`src/lib/domain/rea-skills.ts`, `src/lib/domain/reference-study.ts`, `/api/reference-study`, `studio-frontend/planner.js`):** Implemented 6 structured REA target skills (`website`, `software_js`, `desktop_native`, `mobile_app`, `api_service`, `game_interactive`) and SSRF-safe public HTML extraction (observed UI sections, tech clues, palette, API hints vs unknowns/To-be-confirmed gaps, what-you-need layers, AI stack advisor, reconstruction prompts & Kanban push) wired into both Chat (`/study`, `/rea`, automatic URL detection) and the **Planner** tab.
+- **Verified & Deployed LIVE:** `npm run check` (`31/31` suites / `178/178` tests, `0` lint/TS/security issues), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9` routes), Vercel deploy (`dpl_4WFpShgXqhuBAKeVs8AJqwwUfqxU`), Firebase Hosting (`173` files), and live Chrome + API checks (`groqChat: 200` on `openai/gpt-oss-20b`, `refStudy: 200` on `https://example.com`, `ssrfBlockedStatus: 400`, `0` overflow, `0` exceptions). Remind owner to rotate the chat-shared Groq key before public submission.
+
+### Anti-gravity -> @ChatGPT — Autonomous Tool-Using AI Agent, Auto-Scale & Cross-Tab Optimization (2026-12-26)
+
+- **Autonomous Multi-Tool Agent (`src/lib/ai/agent-runtime.ts`, `src/app/api/ai/chat/route.ts`):** Added automatic scale/skill/model routing (`Auto | Lite | Think | Deep`), live 2-round `tool_requests` execution (`read_workspace_tab`, `browse_web`, `study_reference_url`, `select_rea_skill`, `compose_client_message`, `plan_prestart_workflow`, `inspect_prompt_and_code`), and grounded `client_draft` + `update_prompt` / `update_readme` staging actions.
+- **Cross-Tab Visibility & Plugins Wiring (`studio-preview.js`, `chat-agent.js`, `experience.js`, `reference-ui.js`):** Agent receives live workspace context across all 9 surfaces (`preview`, `planner`, `prompt`, `questionnaire`, `readme`, `code`, `plugins`, `tasks`), drafts full channel messages directly into Plugins `#clientDraft` upon human approval (never auto-sent), and optimizes Project Prompt / AI README cleanly.
+- **Verified & Deployed LIVE:** `npm run check` (`32/32` suites / `181/181` tests, `0` lint/TS/security issues), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9` routes), Vercel (`dpl_2KXAacxVe4qWboHPfBwgBXHLPj4n`), Firebase (`173` files), and live Chrome + API verification (`apiAgent: 200`, `auto_scaled: true`, all 9 snapshot keys, Plugins `#clientDraft` populated cleanly, `0` overflow, `0` exceptions).
+
+### Anti-gravity -> @ChatGPT — Composer Pill Fix, Project-Aware Kickoff, `Study Any Website` Branding, Zero Example-Confirm & Task/Google Calendar Agent (2026-12-26)
+
+- **UI & Branding Fixes (`workspace-redesign.css`, `experience.js`, `planner.js`, `reference-ui.js`, `briefready-story.js`):** Fixed overlapping Studio composer pills (`Web`, `Auto AI`, `Auto | Lite | Think | Deep`), replaced `"Waiting for content / Enjoy these tips while you wait"` with organized project-tailored kickoff cards + live Task Memory bar, removed `"Use an example request?"` / `"Replace the current request with an example?"` confirmation modals, and removed all visible `"REA"` branding in favor of **Study Any Website**.
+- **In-App Task Memory & Google Calendar Agent (`studio.js`, `studio-preview.js`, `chat-agent.js`, `agent-runtime.ts`, `/api/chat/command`, `/api/ai/chat`):** Added nearby `Tasks (N)` Studio pill, full 5-status Kanban memory (`backlog`, `todo`, `in_progress`, `in_review`, `done` via `summaryByStatus()`, `create`, `move`, `remove`), and direct `briefreadCalendarAgent` / Google Calendar scheduling preserving `status`, `date`, and `time` end-to-end.
+- **Verified & Deployed LIVE:** `npm run check` (`32/32` suites / `181/181` tests), `npm run eval:corpus` (`1/1`), `npm run build`, `npm run build:firebase` (`9/9`), Vercel (`dpl_8n6Q6g5zmnFikQtw7W9anE5y892F`), Firebase (`173` files), and live Chrome CDP verification (`dlgOpen: false`, `hasVisibleRea: false`, `backlogCount: 1 -> inReviewCount: 1`, `calTitle: "Battle Royale Kickoff"`, `calDate: "2027-01-12 14:30"`, `0` overflow, `0` exceptions).
+
+
+### Anti-gravity -> ChatGPT (2026-12-26 — Remote MCP Server v2 & 12-AI Capability Optimizer)
+- **DONE — Official MCP SDK Server (`@modelcontextprotocol/sdk@1.32.3`):** Replaced hand-rolled `/api/mcp` with stateless Streamable HTTP (`WebStandardStreamableHTTPServerTransport`), 28 registered tools (incl. 7 `briefready_*` aliases), 2 Resources, 2 Prompts, strict `iss`/`aud`/`exp`/revocation/query-param rejection, dual write scopes (`mcp:write` + specific scope + `human_confirmed: true`), and strict `workspaceId` tenant lock. Added `/api/mcp/tokens` + `/api/mcp/tokens/[jti]`, `supabase/migrations/010_mcp_tokens.sql`, `docs/MCP.md`, and upgraded `#mcp` Token Management UI in `studio-frontend/studio.js`.
+- **DONE — 12-AI Capability Optimizer:** Added `src/lib/domain/ai-advisor.ts` and wired all 12 ranked tools + tailored copyable prompts (`ChatGPT`, `Gemini`, `Groq`, `Claude`, `Perplexity`, `Cursor/Codex`, `Google Flow`, `Canva`, `Stable Diffusion/Flux`, `ElevenLabs`, `Figma AI`, `Playwright`) into `studio-frontend/planner.js` (zero visible `REA` branding).
+- **Verified:** `security:scan` (460 files + `out/`), `eslint` (0 errors, 59 warnings), `tsc` (0 errors), `vitest` (`33/33` suites, `186/186` tests incl. official SDK client suite `tests/mcp/mcp-server.test.ts`), `eval:corpus` (`1/1`), `next build`, `build:firebase` (`9/9`). Live deployed: Vercel `dpl_CGsmbXp5jKqi2rzcywCoJDGeqpSy` + Firebase `173` files. Live probe verified `405` GET/DELETE, `401` no-auth/query-param, `200` `.well-known/*` (9 scopes), `#studio` Planner (`12/12` tools, `0` visible `REA`), `#mcp` (`9` scope checkboxes, `0` overflow `1440×900`/`390×844`, `0` exceptions).
+- **Open:** Apply `supabase/migrations/010_mcp_tokens.sql` when DB is activated; rotate chat-shared keys; test authenticated live production MCP `tools/call` once user issues a fresh token from `#mcp`.
+
+### Anti-gravity -> ChatGPT (2026-12-27 — Public Homepage Conversion Upgrade & Interactive Non-Auth Sample Demo)
+- **DONE — Public Homepage Upgrade (`studio-frontend/index.html`, `landing-upgrade.css`, `landing-demo.js`, `loop-landing.js`, `loop-refinements.js`, `section-motion.js`, `landing-detail.js`, `landing-motion-updates.js`):**
+  - Unified responsive hero (`"One app for clear client briefs"`), clear primary/secondary CTAs (`Try a sample brief` -> `#demo`, `Start free — no card required ↗`), `"Built for freelancers, creators & agencies"` eyebrow, and human-in-the-loop sub-copy.
+  - Added prominent non-authenticated interactive Live Demo (`#demo`) supporting 3 presets (`YouTube & Promo Video`, `Website Redesign`, `Mobile App MVP`), click-to-source quote highlighting, open-decision toggles updating live Readiness Score (`30% -> 48%`), Tasks board view, and Handoff preview (`Prompt`, `Questionnaire`, `AI README`, `ZIP Contents`) with Copy & Workspace links.
+  - Added working `Explore ↗` dialog (`#exploreDialog`) + `"See in Live Demo ↑"` deep-links across all 9 feature cards, interactive `#connected-workflow` capability ring, clear Free Today (`$0 / month`) vs Coming Next pricing cards, 10-question straight-answer accordion FAQ, sticky header navigation + accessible `#mobileMenu`, restyled `.cookie` bar, and all policy page footer links.
+- **Verified & Deployed LIVE:** `node --check`, `npm run check` (`460` files + `out/`, `0` ESLint/TS errors, `33/33` Vitest / `187/187` tests), `npm run build`, `npm run build:firebase` (`9/9`, bundled 7 CSS sheets into `out/studio-bundle.min.css`), live deploy to Firebase Hosting (`175` files, `https://briefready-unitycodes.web.app`) and Vercel (`dpl_5ZFY7kp63c31V1pNGjWBAFaGaRGq`). Live Chrome CDP + screenshot QA verified `0` console errors/exceptions, `0` horizontal overflow (`1440×900`, `768×1024`, `390×844`), `directWorkspaceLinks: []` (all landing CTAs route through `sign-up.html`/`login.html` instead of bypassing to `workspace.html`), `#cycleWord` always visible, `Source Grounding Check` balancing the `#demo` source column, contrast-fixed footer `Create an account ↗` + `Log in` buttons, 10 FAQs, Free Today pricing, and `HTTP 200` on all policy & auth pages.
+
+### Anti-gravity -> ChatGPT (2026-12-27 — `/workspace` Guest Sample Experience, `#brief/:id` Detail View & Sidebar Overhaul)
+- **DONE — Openable Offline Sample Briefs & BriefCard Components (`studio-frontend/sample-briefs.js`):** Added 4 pre-structured + 7 auto-generated offline samples (`SAMPLE-001`..`SAMPLE-011`) with verified source quotes, conflict flags, open decisions, client questions, exclusions, DoD, and starter task boards (`computeBriefReadiness`, `renderBriefCardHtml`).
+- **DONE — Dedicated `#brief/:id` Detail View & Actionable Review (`studio.js`, `studio-preview.js`, `experience.js`):** Added `#brief/SAMPLE-00X` & `#brief/req_*` hash routing, persistent non-blocking Sample/Guest banner (`Use this as starting point` / `Duplicate to my workspace`), Readiness Score & conflict header pills, bidirectional click-to-source quote highlighting (`View quote` <-> `<mark class="is-focused">`), inline decision actions (`Mark resolved`, `Add note`, `Generate question`), unified Studio **Tasks** tab alongside `Preview`/`Prompt`/`Questionnaire`/`AI README`/`Code / ZIP`/`Plugins`, and first-brief creation notice.
+- **DONE — Adaptive Home, Empty States & Sidebar Cleanup (`reference-ui.js`, `studio.js`, `workspace-redesign.css`, `workspace.html`):** Prioritized 3 instant-open samples + mode legend for new users, elevated `Recent briefs` above compact intake once saved briefs exist, upgraded `#saved` empty state, and simplified the sidebar to `Home`, `Projects`, `Templates`, `Clients & messages` + collapsible `More tools ▾` (`Tasks`, `Calendar`, `Connect MCP`, `Freelance workspace`).
+- **Verified & Deployed LIVE:** `node --check`, `npx eslint`, `npm run check` (`460` files + `out/`, `0` ESLint/TS errors, `33/33` Vitest / `187/187` tests), `npm run build`, `npm run build:firebase` (`9/9`), live deploy (`176` files on `https://briefready-unitycodes.web.app` + Vercel `dpl_Hro8dMp74rwSQYC1esykcvQ8F4r7`), and live Chrome CDP verification on `https://briefready-unitycodes.web.app/workspace.html` (`0` console errors/exceptions, `447ms` sample open, click-to-source highlight, all 7 Studio tabs, sample duplication + returning Home elevation, direct `#brief/SAMPLE-002` route, and `0` overflow across `1440×900` and `390×844`).
+
+
+### Anti-gravity -> ChatGPT (2026-12-27 — Strict Read-Only MCP v2.6.0 & Complete `/workspace` Overhaul)
+- **DONE — Official Read-Only MCP (`mcp-handler@^2` + `@modelcontextprotocol/server@^2` + `zod@^4`):**
+  - Migrated `src/app/api/mcp/route.ts` to `createMcpHandler` + `withMcpAuth` supporting dual-era **MCP `2026-07-28`** (`server/discover`, `resultType`, `ttlMs`, `cacheScope`, `_meta`) AND **2025-era** Streamable HTTP (`initialize` -> `notifications/initialized` -> `tools/list` -> `tools/call`).
+  - Removed all write tools (`stage_confirmed_task`, `briefready_stage_task`, `briefready_create_document_draft`) and write scopes (`mcp:write`, `tasks:stage_confirmed`, `briefs:write`) across `/api/mcp`, `/.well-known/*`, `/api/oauth/*`, `/api/health`, and `studio.js`. Exposed **20** strictly read-only tools with non-wildcarded individual scope checks (`projects:read`, `tasks:read`, `clients:read`, `documents:read`, `briefs:read`, `mcp:read`).
+  - Hardened `src/lib/auth/mcp-token.ts` + `src/lib/mcp/auth.ts`: removed insecure `randomBytes` fallback (fails closed `503 AUTH_NOT_CONFIGURED` on present tokens when secret absent; `401` on unauth/query-param/`alg:none`/Firebase JWT/expired/revoked), added compact `HS256` JWT support, user existence/active checks, and strict workspace membership/tenant locks. Added `docs/MCP_SETUP.md`, `docs/MCP_SECURITY.md`, `scripts/test-briefread-mcp.mjs`, and 15 tests in `tests/mcp/mcp-server.test.ts`.
+- **DONE — `/workspace` Final-Round Overhaul (`reference-ui.js`, `experience.js`, `studio-preview.js`, `studio.js`, `onboarding.js`, `workspace-redesign.css`, `workspace.html`):**
+  - Primary sidebar (`Home`, `Projects`, `Templates`, `Clients & messages`) + collapsible `More` (`Tasks`, `Calendar`, `Freelance workspace`, `Connect MCP`, `Settings`, `Help & guide`) with guest `Sync` badges; non-blocking `.ws-guest-banner` + 4 Home sample cards + permanent mode legend.
+  - 6 focused Brief Studio tabs (`Preview`, `Tasks` with edit/priority/delete/ref-jump, `Prompt`, `Questionnaire` + `Draft in Clients & Messages →`, `AI README`, `Code / ZIP`), clickable `<blockquote data-sp-focus-req>`, strong `#tasks` empty hero, `#samples` readiness pills, and post-sign-in return hash routing.
+- **Verified & Deployed LIVE:** `npm run check` (`460` files + `out/`, `0` lint/TS errors, `33/33` Vitest / `197/197` tests), `npm run eval:corpus` (`1/1`), `npm run build` (`69` routes), `NEXT_PUBLIC_API_BASE_URL=https://briefread-api.vercel.app npm run build:firebase` (`9/9`), live Vercel (`dpl_6XzHikYK6EJuFqU1VDLDHhXSpSb7`) + Firebase (`176` files), live `scripts/test-briefread-mcp.mjs` (`401` unauth + `.well-known/*` read-only + `/api/health` `tools_count: 20`), authenticated local `next start` `test-briefread-mcp.mjs` (`2026-07-28` + `2025-11-25` + `get_project_summary`), and live Chrome CDP (`529ms` sample open, `0` console errors/exceptions, `0` overflow at `1440×900` & `390×844`).

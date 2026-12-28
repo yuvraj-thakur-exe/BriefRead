@@ -2,9 +2,111 @@
 const embeddedPreview=new URLSearchParams(location.search).has('preview');
 let studioMounted=false,waitingForReview=true,studioProcessing=false,studioResultReady=false,processingRun=0,processingIndex=0;
 let landingObserver=null,landingScrollHandler=null;
-let tipIndex=0,tipTimer=null,tipPaused=false,msgSeq=0;
+let tipIndex=0,tipTimer=null,msgSeq=0;
 const tipAddedToInput=new Set();
 const studioMessages=[];
+const STUDIO_CHAT_SESSION_KEY='briefread.studio.chat.v1';
+const STUDIO_SLASH_COMMANDS=[
+  {cmd:'/auto ',insert:'/auto ',desc:'Auto-select best skill, scale, tools & model'},
+  {cmd:'/study ',insert:'Study https://',desc:'Study any website URL & plan how to build one like it'},
+  {cmd:'/blueprint ',insert:'Study a software/app blueprint for ',desc:'Plan website, desktop software, mobile app, API, or game'},
+  {cmd:'/task ',insert:'Add task to backlog: ',desc:'Save task in Backlog, To Do, In Progress, In Review, or Done'},
+  {cmd:'/calendar ',insert:'Add Google Calendar event: Scope Review on ',desc:'Schedule an event in Google Calendar or download .ics'},
+  {cmd:'/client ',insert:'Draft a friendly WhatsApp message for the client confirming open decisions and scope',desc:'Write an editable client message in Clients'},
+  {cmd:'/optimize',insert:'Check all my tabs (Preview, Tasks, Docs, Code / ZIP) and optimize the Project Prompt',desc:'Cross-check tabs and optimize prompt output'},
+  {cmd:'/plan ',insert:'Build a pre-start project plan for ',desc:'Open Pre-Start Plan inside Preview'},
+  {cmd:'/which ai',insert:'Which AI is best for each stage of this project?',desc:'Compare best AI tools per task'},
+  {cmd:'/search ',insert:'Search web for ',desc:'Browse live sanitized web results'},
+  {cmd:'/mode lite',insert:'/lite ',desc:'Switch chat to Lite (fast Groq) mode'},
+  {cmd:'/mode think',insert:'/think ',desc:'Switch chat to Think (balanced) mode'},
+  {cmd:'/mode deep',insert:'/deep ',desc:'Switch chat to Deep (research + full planner) mode'},
+  {cmd:'/tab planner',insert:'Open Planner tab',desc:'Open Pre-Start Plan inside Preview'},
+  {cmd:'/approve E1',insert:'Approve E1',desc:'Approve requirement in Review Board'},
+  {cmd:'/approve all',insert:'Approve all verified requirements',desc:'Approve every source-verified item'},
+  {cmd:'/reject E1',insert:'Reject E1',desc:'Flag E1 for clarification'},
+  {cmd:'/rename ',insert:'Rename project to ',desc:'Rename the active brief'},
+  {cmd:'/budget ',insert:'Set budget to ',desc:'Update budget decision'},
+  {cmd:'/deadline ',insert:'Set deadline to ',desc:'Update target launch date'},
+  {cmd:'/exclude ',insert:'Add exclusion: ',desc:'Exclude an out-of-scope item'},
+  {cmd:'/question ',insert:'Add question: ',desc:'Add a client question'},
+  {cmd:'/tab preview',insert:'Open Preview tab',desc:'Review brief, evidence & requirements'},
+  {cmd:'/tab docs',insert:'Open Docs tab',desc:'Questionnaire, Project Prompt & AI README'},
+  {cmd:'/tab prompt',insert:'Open Prompt tab',desc:'View or copy AI build prompt'},
+  {cmd:'/tab questionnaire',insert:'Open Questionnaire tab',desc:'Inspect short/standard/detailed Q&A'},
+  {cmd:'/tab readme',insert:'Open AI README tab',desc:'View or edit README.md'},
+  {cmd:'/tab code',insert:'Open Code / ZIP tab',desc:'Inspect files or download ZIP'},
+  {cmd:'/edit on',insert:'Enable edit mode',desc:'Turn on inline Preview editor'},
+  {cmd:'/tasks',insert:'Open Tasks',desc:'Jump to Kanban task board'},
+  {cmd:'/calendar',insert:'Schedule a calendar event for Scope Review',desc:'Open calendar event draft'},
+  {cmd:'/draft whatsapp',insert:'Draft a WhatsApp message to client',desc:'Prepare editable client reply'},
+  {cmd:'/theme obsidian',insert:'Switch theme to Obsidian',desc:'Toggle dark/light workspace theme'},
+  {cmd:'/fetch',insert:'Fetch client messages',desc:'Check permission-gated Client Inbox'},
+];
+let studioChatMode=(()=>{try{const m=localStorage.getItem('briefread.chat.mode');return ['auto','lite','think','deep'].includes(m)?m:'auto';}catch{return 'auto';}})();
+let studioWebBrowse=(()=>{try{return localStorage.getItem('briefread.chat.web')==='1';}catch{return false;}})();
+const STUDIO_MODE_META={
+  auto:{label:'Auto',hint:'Picks the best depth automatically'},
+  lite:{label:'Lite',hint:'Quick replies & small edits'},
+  think:{label:'Think',hint:'Balanced planning & trade-offs'},
+  deep:{label:'Deep',hint:'Full project plan & website study'},
+};
+function setStudioChatMode(mode){
+  if(!['auto','lite','think','deep'].includes(mode))return;
+  studioChatMode=mode;
+  try{localStorage.setItem('briefread.chat.mode',mode);}catch{}
+  const trigger=$('splitModeTrigger');
+  if(trigger){
+    const lbl=STUDIO_MODE_META[mode]?.label||'Auto';
+    trigger.innerHTML=`<span>${esc(lbl)}</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+  }
+  document.querySelectorAll('[data-chat-mode]').forEach(btn=>{
+    const active=btn.dataset.chatMode===mode;
+    btn.classList.toggle('active',active);
+    btn.setAttribute('aria-checked',String(active));
+  });
+  const menu=$('splitModeMenu');
+  if(menu)menu.hidden=true;
+  const tBtn=$('splitModeTrigger');
+  if(tBtn)tBtn.setAttribute('aria-expanded','false');
+}
+window.briefreadChatMode={get:()=>studioChatMode,set:setStudioChatMode,web:()=>studioWebBrowse};
+let slashActiveIndex=0;
+function currentChatSessionId(){
+  return state.brief?.request_id||'session_default';
+}
+function persistStudioChat(){
+  try{
+    const id=currentChatSessionId();
+    const raw=JSON.parse(sessionStorage.getItem(STUDIO_CHAT_SESSION_KEY)||'{}');
+    const clean=studioMessages.slice(-40).map(m=>({
+      id:m.id,role:m.role,kind:m.kind,text:m.fullText||m.text||'',fullText:m.fullText||m.text||'',
+      meta:m.meta||'',checklist:m.checklist||null,sources:m.sources||null,followUps:m.followUps||null,
+      actionId:m.actionId||null,actionData:m.actionData||null,feedback:m.feedback||null,
+    }));
+    raw[id]=clean;
+    sessionStorage.setItem(STUDIO_CHAT_SESSION_KEY,JSON.stringify(raw));
+  }catch{}
+}
+function restoreStudioChat(){
+  try{
+    const raw=JSON.parse(sessionStorage.getItem(STUDIO_CHAT_SESSION_KEY)||'{}');
+    const saved=raw[currentChatSessionId()];
+    if(Array.isArray(saved)&&saved.length){
+      studioMessages.length=0;
+      saved.forEach(m=>studioMessages.push({...m,streaming:false}));
+      return true;
+    }
+  }catch{}
+  return false;
+}
+function buildStudioWelcome(b){
+  if(!b)return 'Hey there! Paste a client message or rough project notes in any language and I will organize them into a source-linked brief. You can also ask me to open any workspace tab or use `/` commands.';
+  const titleText=typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'your project';
+  const reqs=active(b.confirmed_items);
+  const approved=reqs.filter(x=>x.human_approved&&!x.human_rejected).length;
+  const openDec=active(b.missing_decisions).filter(m=>!(m.resolved_value||'').trim()).length;
+  return `I have **${titleText}** open (${reqs.length} requirement${reqs.length===1?'':'s'}, ${approved} approved, ${openDec} open decision${openDec===1?'':'s'}). Ask me anything in any language — I'll reply in the same language, update **Preview**, switch between **Tasks**, **Docs** (`+'`Questionnaire`, `Project Prompt`, `AI README`'+`), and **Code / ZIP**, or add Tasks directly.`;
+}
 const STUDIO_SVGS={
   spark:'<svg class="studio-svg-spark" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="brSparkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs><path fill="url(#brSparkG)" d="M12 2c1.1 5.2 3.4 7.5 8.6 8.6-5.2 1.1-7.5 3.4-8.6 8.6-1.1-5.2-3.4-7.5-8.6-8.6C8.6 9.5 10.9 7.2 12 2z"/></svg>',
   arrowLeft:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6"/></svg>',
@@ -21,43 +123,43 @@ const studioTips=[
     id:'evidence',
     title:'Zero-assumption evidence',
     desc:'Every confirmed requirement links to an exact verbatim quote from the client request so nothing is invented.',
-    tone:'violet',
-    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG1" x1="8" y1="8" x2="48" y2="48"><stop stop-color="#60a5fa"/><stop offset="52%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs><path d="M28 6c2.6 12.2 7.8 17.4 20 20-12.2 2.6-17.4 7.8-20 20-2.6-12.2-7.8-17.4-20-20 12.2-2.6 17.4-7.8 20-20Z" fill="url(#tipG1)" opacity=".92"/><circle cx="42" cy="14" r="3" fill="#facc15" opacity=".9"/></svg>'
+    tone:'emerald',
+    ico:'<path d="M9 12l2 2 4-4"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
   },
   {
     id:'router',
     title:'Adaptive Smart Router',
     desc:'Edits run locally with zero AI calls, triage uses the Decision Model only, and complex briefs run dual-model.',
-    tone:'emerald',
-    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG2" x1="6" y1="10" x2="50" y2="46"><stop stop-color="#34d399"/><stop offset="55%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><path d="M10 28h12l6-14 8 28 6-14h4" stroke="url(#tipG2)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="28" r="3.5" fill="#34d399"/><circle cx="46" cy="28" r="3.5" fill="#818cf8"/></svg>'
+    tone:'sky',
+    ico:'<path d="M3 12h4l3-7 4 14 3-7h4"/>'
   },
   {
     id:'decision',
     title:'Decision Gate v2.0',
-    desc:'Probability signals flag vague wording, unstated budgets, missing deadlines, and prompt-injection risks early.',
+    desc:'Deterministic checks flag vague wording, unstated budgets, missing deadlines, and scope risks early.',
     tone:'amber',
-    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG3" x1="10" y1="42" x2="46" y2="12"><stop stop-color="#f59e0b"/><stop offset="55%" stop-color="#34d399"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient></defs><path d="M12 38a16 16 0 1 1 32 0" stroke="url(#tipG3)" stroke-width="4" stroke-linecap="round"/><path d="M28 36 39 20" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/><circle cx="28" cy="36" r="4" fill="#60a5fa"/></svg>'
+    ico:'<path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'
   },
   {
     id:'options',
     title:'Option A vs Option B',
     desc:'Compare a lean first release with full scope, then capture the next actions and acceptance checks.',
-    tone:'cyan',
-    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG4" x1="10" y1="10" x2="46" y2="46"><stop stop-color="#38bdf8"/><stop offset="60%" stop-color="#818cf8"/><stop offset="100%" stop-color="#c084fc"/></linearGradient></defs><rect x="10" y="12" width="16" height="32" rx="4" stroke="url(#tipG4)" stroke-width="3"/><rect x="30" y="12" width="16" height="20" rx="4" stroke="#94a3b8" stroke-width="2.5" opacity=".75"/><path d="M15 21h6M15 28h6M35 21h6" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/></svg>'
+    tone:'indigo',
+    ico:'<rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="10" rx="2"/>'
   },
   {
     id:'inbox',
     title:'Permission-gated replies',
-    desc:'Queue WhatsApp or email replies in Client Plugins and verify each answer against exact quotes before applying.',
+    desc:'Draft WhatsApp or email follow-ups in Clients and verify each answer against exact quotes before applying.',
     tone:'rose',
-    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG5" x1="10" y1="8" x2="46" y2="48"><stop stop-color="#fb7185"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient></defs><rect x="11" y="13" width="34" height="25" rx="6" stroke="url(#tipG5)" stroke-width="3.2"/><path d="M17 22h22M17 29h13" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/><path d="m20 38-7 6v-6" fill="#1b1b1d" stroke="url(#tipG5)" stroke-width="3" stroke-linejoin="round"/></svg>'
+    ico:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
   },
   {
     id:'blueprint',
-    title:'17-file IDE Blueprint',
-    desc:'Export PRD, TRD, Architecture, Database, Security, API docs, and AI README straight into your coding editor.',
-    tone:'blue',
-    svg:'<svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><defs><linearGradient id="tipG6" x1="8" y1="12" x2="48" y2="44"><stop stop-color="#60a5fa"/><stop offset="50%" stop-color="#34d399"/><stop offset="100%" stop-color="#facc15"/></linearGradient></defs><rect x="12" y="12" width="32" height="32" rx="6" transform="rotate(-6 28 28)" stroke="url(#tipG6)" stroke-width="3"/><path d="m23 24-5 4 5 4m10-8 5 4-5 4m-3-10-4 12" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    title:'Tailored IDE Blueprint',
+    desc:'Export clean specs, PRD, architecture docs, and AI README matched strictly to the project discipline.',
+    tone:'violet',
+    ico:'<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>'
   }
 ];
 function buildDynamicChecklist(rawText,files=[],routeTier='auto'){
@@ -72,43 +174,73 @@ function buildDynamicChecklist(rawText,files=[],routeTier='auto'){
   }
   if(routeTier==='decision_only'){
     return [
-      {label:'Score clarity & vague phrasing',detail:'Measuring scope certainty on your prompt',status:'pending'},
-      {label:'Check Decision Gate v2.0 signals',detail:/injection|ignore previous|system prompt/i.test(lower)?'Evaluating prompt-injection safety & gaps':'Checking budget, deadline & deliverables',status:'pending'}
+      {label:'Measure scope clarity on incoming wording',status:'pending'},
+      {label:/ignore previous|system prompt/i.test(lower)?'Audit request boundaries & safety':'Check timeline, budget & deliverable gaps',status:'pending'},
     ];
   }
   const steps=[];
   if(files.length){
     const names=files.slice(0,2).map(f=>f.name).join(', ')+(files.length>2?` +${files.length-2}`:'');
-    steps.push({label:`Read attached source (${names})`,detail:`Extracting requirements from ${files.length} file${files.length===1?'':'s'}`,status:'pending'});
-  }else if(wordCount<=20){
-    steps.push({label:'Capture compact client request',detail:`${wordCount} word(s) received · checking intent`,status:'pending'});
+    steps.push({label:`Read uploaded sources (${names})`,status:'pending'});
+  }
+  if(/[^\x00-\x7F]/.test(text)){
+    steps.push({label:'Detect source language & preserve verbatim phrasing',status:'pending'});
+  }else if(wordCount>0){
+    steps.push({label:`Parse ${wordCount}-word client message into clauses`,status:'pending'});
+  }
+  if(/\b(e-?commerce|store|shop|checkout|cart|payment|orders?)\b/.test(lower)){
+    steps.push({label:'Verify product catalog, ordering & checkout scope',status:'pending'});
+  }else if(/\b(video|reel|reels|promo|trailer|edit|youtube|footage|audio|voice)\b/.test(lower)){
+    steps.push({label:'Inventory video formats, raw footage & revision scope',status:'pending'});
+  }else if(/\b(mobile|ios|android|app|flutter|react native)\b/.test(lower)){
+    steps.push({label:'Audit mobile platforms, core flows & offline requirements',status:'pending'});
+  }else if(/\b(logo|brand|branding|poster|thumbnail|figma|ui|ux|design)\b/.test(lower)){
+    steps.push({label:'Extract visual deliverables, dimensions & asset ownership',status:'pending'});
+  }else if(/\b(website|web\s*site|landing|page|pages|dashboard|saas|portal|api)\b/.test(lower)){
+    steps.push({label:'Map requested pages, navigation & platform constraints',status:'pending'});
   }else{
-    steps.push({label:'Parse client request text',detail:`Scanning ${wordCount} words for deliverables & constraints`,status:'pending'});
+    steps.push({label:'Extract core deliverables with verbatim quotes',status:'pending'});
   }
-  const domains=[];
-  if(/\b(video|reel|reels|promo|promotional|youtube|edit|footage|cinematic|cafe|trailer)\b/.test(lower))domains.push('video versions & footage');
-  if(/\b(website|web app|landing|store|e-commerce|ecommerce|shopify|menu|bakery|clothing|portfolio)\b/.test(lower))domains.push('pages, flows & responsive needs');
-  if(/\b(mobile|app|ios|android|hostel|student|admin panel|dashboard|login)\b/.test(lower))domains.push('core app flows vs deferred items');
-  if(/\b(logo|brand|branding|design|figma|thumbnail|poster|ui|ux)\b/.test(lower))domains.push('visual direction & assets');
-  steps.push({
-    label:domains.length?`Identify ${domains[0]}`:'Extract candidate requirements',
-    detail:domains.length>1?`Also checking ${domains.slice(1).join(' and ')}`:'Preserving exact source quotes for verification',
-    status:'pending'
-  });
-  const vagueHits=(lower.match(/\b(soon|asap|urgent|urgently|modern|premium|clean|simple|professional|engaging|fast|quickly|cheap|few|some|maybe|later)\b/g)||[])
+  const vagueHits=(lower.match(/\b(soon|asap|urgent|urgently|modern|premium|clean|simple|professional|engaging|fast|quickly|cheap|few|some|maybe|later|around|if possible)\b/g)||[])
     .filter((v,i,a)=>a.indexOf(v)===i).slice(0,3);
-  if(routeTier!=='llm_only'){
-    steps.push({
-      label:vagueHits.length?`Flag unclear terms (${vagueHits.join(', ')})`:'Run Decision Gate v2.0 checks',
-      detail:/budget|price|cost|usd|\$|rs|inr/.test(lower)?'Verifying budget, deadline & scope risks':'Checking missing budget, deadline & audience',
-      status:'pending'
-    });
+  if(vagueHits.length&&routeTier!=='llm_only'){
+    steps.push({label:`Flag ambiguous wording (${vagueHits.join(', ')}) for clarification`,status:'pending'});
   }
-  steps.push({
-    label:/\b(plan|mvp|phase|deadline|launch|urgent\w*|asap)\b/.test(lower)?'Build review draft & open questions':'Verify quotes & prepare review workspace',
-    detail:'Attaching source-linked evidence to preview',
-    status:'pending'
-  });
+  if(!/budget|cost|price|₹|\$|usd|inr|k\b/.test(lower)||/around|approx|maybe|budget/i.test(lower)){
+    steps.push({label:'Separate unstated budget, deadline & copy-ownership decisions',status:'pending'});
+  }
+  steps.push({label:'Generate Definition of Done, Scope Options & Kanban tasks',status:'pending'});
+  steps.push({label:'Sync Questionnaire, Project Prompt & downloadable handoff files',status:'pending'});
+  return steps;
+}
+function buildConversationalWorkChecklist(text,currentBrief,opts={}){
+  const lower=String(text||'').toLowerCase();
+  const steps=[];
+  const {refUrlClean,webSearchIntent,wantWeb,activeMode,hasStudyOrAdvisorIntent}=opts;
+  if(currentBrief){
+    const titleText=typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(currentBrief):'active project';
+    steps.push({label:`Inspect brief context (${titleText})`,status:'running'});
+  }else{
+    steps.push({label:'Detect intent & source language',status:'running'});
+  }
+  if(refUrlClean){
+    const host=refUrlClean.replace(/^https?:\/\//,'').split('/')[0];
+    steps.push({label:`Inspect structure & stack patterns from ${host}`,status:'pending'});
+  }else if(webSearchIntent||wantWeb){
+    steps.push({label:webSearchIntent?`Search web sources for "${webSearchIntent[1].slice(0,42)}"`:'Verify technical options against public sources',status:'pending'});
+  }else if(hasStudyOrAdvisorIntent){
+    steps.push({label:'Evaluate architecture, stack & recommended AI tools',status:'pending'});
+  }
+  if(/\b(task|kanban|backlog|todo|to-?do|in progress|calendar|schedule|meeting)\b/i.test(lower)){
+    steps.push({label:'Prepare Kanban task / calendar updates',status:'pending'});
+  }
+  if(/\b(question|questionnaire|client|whatsapp|email|reply|message|copy|missing|decision)\b/i.test(lower)){
+    steps.push({label:'Cross-check open decisions & client follow-up wording',status:'pending'});
+  }
+  if(/\b(prompt|readme|code|zip|optimi|brief|doc|preview)\b/i.test(lower)){
+    steps.push({label:'Audit Preview, Docs & downloadable project files for gaps',status:'pending'});
+  }
+  steps.push({label:`Prepare ${STUDIO_MODE_META[activeMode]?.label||activeMode} reply in matching language`,status:'pending'});
   return steps;
 }
 function formatElapsed(ms){
@@ -144,18 +276,45 @@ function stopTipTimer(){
   if(tipTimer){clearInterval(tipTimer);tipTimer=null;}
 }
 function startTipTimer(){
+  // Manual carousel navigation only — prevents continuous DOM re-render & scroll resets.
   stopTipTimer();
-  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('reduce-motion');
-  if(reduce)return;
-  tipTimer=setInterval(()=>{
-    if(!studioMounted||!waitingForReview||tipPaused)return;
-    tipIndex=(tipIndex+1)%studioTips.length;
-    paintStudioWait();
-  },4800);
 }
 function stepStudioTip(delta){
   tipIndex=(tipIndex+delta+studioTips.length)%studioTips.length;
-  paintStudioWait();
+  updateWaitTipsOnly();
+}
+function gotoStudioTip(idx){
+  tipIndex=((Number(idx)||0)%studioTips.length+studioTips.length)%studioTips.length;
+  updateWaitTipsOnly();
+}
+function renderTipsCarouselInner(){
+  const n=studioTips.length;
+  const prevIdx=(tipIndex-1+n)%n;
+  const nextIdx=(tipIndex+1)%n;
+  const cardHtml=(t,role,idx)=>`<button type="button" class="wk-tip-card is-${role} tone-${t.tone}" data-tip-goto="${idx}" aria-label="${esc(t.title)}">
+    <span class="wk-tip-glow tone-${t.tone}" aria-hidden="true">
+      <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="url(#wkGrad-${t.id})" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <defs><linearGradient id="wkGrad-${t.id}" x1="2" y1="2" x2="22" y2="22"><stop offset="0%" stop-color="#60a5fa"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#34d399"/></linearGradient></defs>
+        ${t.ico}
+      </svg>
+    </span>
+    <strong>${esc(t.title)}</strong>
+    <small>${esc(t.desc)}</small>
+  </button>`;
+  return `<div class="wk-tips-stage">
+    <div class="wk-tips-track">
+      ${cardHtml(studioTips[prevIdx],'side',prevIdx)}
+      ${cardHtml(studioTips[tipIndex],'current',tipIndex)}
+      ${cardHtml(studioTips[nextIdx],'side',nextIdx)}
+    </div>
+    <button type="button" class="wk-tip-arrow is-prev" data-tip-step="-1" aria-label="Previous tip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button type="button" class="wk-tip-arrow is-next" data-tip-step="1" aria-label="Next tip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+  </div>`;
+}
+function updateWaitTipsOnly(){
+  const host=document.getElementById('wkTipsHost');
+  if(!host)return;
+  host.innerHTML=renderTipsCarouselInner();
 }
 function reduceMotionOn(){
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.classList.contains('reduce-motion');
@@ -309,12 +468,15 @@ function renderStudioQuotePill(){
 function buildChatBriefContext(b){
   if(!b)return undefined;
   const artComments=window.briefreadArtifacts?.getRecord?.(b)?.pinnedComments?.slice(0,8).map(c=>`[${c.elementId}] (${c.status}) ${c.comment}`)||[];
+  const reqs=active(b.confirmed_items);
+  const approvedCount=reqs.filter(x=>x.human_approved&&!x.human_rejected).length;
+  const wsTaskCount=window.briefreadWorkspaceTasks?.list?.()?.length||0;
   return {
     title:String(typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(b):'').slice(0,160),
     project_type:String(b.decision_gate?.project_type||'').slice(0,60),
-    active_tab:String(window.briefreadStudioPreview?.state?.tab||'preview').slice(0,60),
+    active_tab:`${window.briefreadStudioPreview?.state?.tab||'preview'} (${approvedCount}/${reqs.length} requirements approved; ${wsTaskCount} workspace tasks)`,
     request_excerpt:String(b.original_request||'').slice(0,2500),
-    requirements:active(b.confirmed_items).slice(0,12).map(x=>String(`[${x.id}${x.human_approved?' approved':''}] ${x.detail}`).slice(0,400)),
+    requirements:reqs.slice(0,14).map(x=>String(`[${x.id}${x.human_approved?' approved':x.human_rejected?' rejected':' pending'}] ${x.detail}`).slice(0,400)),
     open_decisions:active(b.missing_decisions).filter(x=>!(x.resolved_value||'').trim()).slice(0,10).map(x=>String(`[${x.id}] ${x.field||'Open decision'}`).slice(0,300)),
     resolved_decisions:active(b.missing_decisions).filter(x=>(x.resolved_value||'').trim()).slice(0,10).map(x=>String(`[${x.id}] ${x.field}: ${x.resolved_value}`).slice(0,300)),
     unclear_terms:active(b.unclear_items).slice(0,10).map(x=>String(`${x.term}: ${x.reason}`).slice(0,240)),
@@ -333,6 +495,10 @@ function renderChatMarkdown(raw){
     return `@@CHATCODE_${idx}@@`;
   });
   const formatInline=s=>esc(s)
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,(_,label,href)=>{
+      const safe=window.briefreadArtifacts?.sanitizeUrl?window.briefreadArtifacts.sanitizeUrl(href):href;
+      return safe?`<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`:label;
+    })
     .replace(/`([^`\n]+)`/g,'<code>$1</code>')
     .replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
   const lines=withCodePlaceholders.split('\n');
@@ -384,9 +550,26 @@ function studioShell(){
         <div class="split-messages" id="splitMessages" aria-live="polite"></div>
         <div class="split-compose">
           <div id="splitQuotePill" hidden></div>
+          <div id="splitSlashMenu" class="chat-slash-menu" role="listbox" aria-label="Quick chat commands" hidden></div>
           <form id="splitForm">
-            <textarea id="splitInput" aria-label="Message in project chat" placeholder="Ask about scope, a requirement, or the next step…" maxlength="20000" rows="2"></textarea>
-            <div class="split-compose-actions"><button type="button" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button><input id="splitFile" type="file" accept=".txt,.md" hidden><button type="button" id="splitVoice" aria-label="Voice input" aria-pressed="false" title="Voice input">${studioIcon('mic',17)}</button><button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button></div>
+            <textarea id="splitInput" aria-label="Message in project chat" placeholder="Ask naturally, run / commands, or paste a client request…" maxlength="20000" rows="2"></textarea>
+            <div class="split-compose-actions">
+              <div class="split-compose-group">
+                <button type="button" class="chat-icon-btn" data-xaction="attach" aria-label="Attach text" title="Attach .txt or .md">${icon('plus',17)}</button>
+                <input id="splitFile" type="file" accept=".txt,.md" hidden>
+                <button type="button" id="splitWebToggle" class="chat-web-toggle ${studioWebBrowse?'active':''}" data-xaction="toggleWebBrowse" aria-pressed="${studioWebBrowse}" title="Toggle live web research during chat">${icon('globe',15)}<span>Web</span></button>
+                <div class="chat-mode-dropdown">
+                  <button type="button" id="splitModeTrigger" class="chat-mode-trigger" data-xaction="toggleModeMenu" aria-haspopup="menu" aria-expanded="false" aria-controls="splitModeMenu" title="Select response mode"><span>${esc(STUDIO_MODE_META[studioChatMode]?.label||'Auto')}</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+                  <div id="splitModeMenu" class="chat-mode-menu" role="menu" aria-label="Choose response mode" hidden>
+                    ${Object.entries(STUDIO_MODE_META).map(([id,meta])=>`<button type="button" class="chat-mode-option ${studioChatMode===id?'active':''}" role="menuitemradio" aria-checked="${studioChatMode===id}" data-chat-mode="${id}"><strong>${esc(meta.label)}</strong><small>${esc(meta.hint)}</small></button>`).join('')}
+                  </div>
+                </div>
+              </div>
+              <div class="split-compose-sendgroup">
+                <button type="button" id="splitVoice" class="chat-icon-btn" aria-label="Voice input (auto-detects language)" aria-pressed="false" title="Voice input (auto-detects language)">${studioIcon('mic',17)}</button>
+                <button class="split-send" type="submit" aria-label="Send message">${STUDIO_SVGS.arrowUp}</button>
+              </div>
+            </div>
           </form>
         </div>
       </aside>
@@ -394,13 +577,13 @@ function studioShell(){
       <section class="split-preview" aria-label="Workspace preview">
         <div class="split-toolbar">
           <button type="button" class="split-ai-reopen" id="splitAiReopen" data-xaction="toggleAiPanel" aria-label="Show project chat">${icon('chat',16)}<span>Chat</span></button>
-          <div class="split-tabs" role="tablist" aria-label="Preview views">
+          <div class="split-tabs" role="tablist" aria-label="Brief views">
             <button type="button" class="selected" role="tab" aria-selected="true" data-sp-tab="preview">${STUDIO_SVGS.eye} Preview</button>
-            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="prompt">Prompt</button>
-            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="questionnaire">Questionnaire</button>
-            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="readme">AI README</button>
+            <button type="button" class="split-quick-btn split-quick-btn--ai" role="tab" aria-selected="false" data-sp-tab="ai-tools">${studioIcon('spark',14)} AI Tools <span class="sp-tab-badge">12</span></button>
+            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="tasks">Tasks</button>
+            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="questionnaire">${icon('chat',14)} Questionnaire</button>
+            <button type="button" class="split-quick-btn" role="tab" aria-selected="false" data-sp-tab="docs">${icon('file',14)} Docs</button>
             <button type="button" class="split-quick-btn split-quick-btn--primary" role="tab" aria-selected="false" data-sp-tab="code">${icon('code',14)} Code / ZIP</button>
-            <button type="button" class="split-quick-btn split-quick-btn--mint" role="tab" aria-selected="false" data-sp-tab="plugins">Plugins</button>
           </div>
           <button type="button" class="split-edit" id="spEditToggle" data-xaction="edit">${icon('file',15)} Edit</button>
         </div>
@@ -451,16 +634,17 @@ function syncExperience(page){
   $('splitForm').addEventListener('reset',()=>setTimeout(refreshComposer,0));
   composer.refreshComposer=refreshComposer;refreshComposer();
   if(state.brief){waitingForReview=false;studioResultReady=true;}
-  if(!studioMessages.length){
+  if(!studioMessages.length&&!restoreStudioChat()){
     studioMessages.push({
       id:'m'+(++msgSeq),
       role:'assistant',
       meta:'BriefReady Studio · Ready',
-      text:'Hi! Paste a client request, ask about an active brief, or request scope edits.',
+      text:buildStudioWelcome(state.brief),
       streaming:false,
       feedback:null
     });
   }
+  bindSlashMenu();
   paintStudioMessages();paintStudioWait();
   if(window.briefreadStudioPreview&&!waitingForReview)window.briefreadStudioPreview.paint();
   if(waitingForReview)startTipTimer();
@@ -470,10 +654,7 @@ function sendToStudio(action,value){
   if(action==='loadDraft'&&value?.brief){
     state.brief=value.brief;
     if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(value.brief);
-    if(window.briefreadStudioPreview){
-      window.briefreadStudioPreview.resetForNewBrief();
-      if(!waitingForReview)window.briefreadStudioPreview.paint();
-    }
+    if(window.briefreadStudioPreview){window.briefreadStudioPreview.resetForNewBrief();window.briefreadStudioPreview.syncAutoTasks?.(state.brief);if(!waitingForReview)window.briefreadStudioPreview.paint();}
     return;
   }
   if(action==='navigate'&&value&&window.briefreadStudioPreview){
@@ -494,6 +675,8 @@ function paintStudioMessages(){
   const atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<48;
   const previousScroll=log.scrollTop;
   const openChecks=new Set([...log.querySelectorAll('.split-message:has(.chat-checklist[open])')].map(el=>el.dataset.msgId));
+  const pendingCount=window.briefreadChatAgent?.getPendingCount?.()||0;
+  const batchBar=pendingCount>=2?`<div class="chat-batch-bar"><span><strong>${pendingCount}</strong> staged update(s) ready</span><button type="button" class="primary" style="padding:5px 12px;font-size:11px" data-chat-approve-all="1">Approve All (${pendingCount})</button></div>`:'';
   log.innerHTML=studioMessages.map((m,idx)=>{
     const mid=m.id||('legacy-'+idx);
     if(!m.id)m.id=mid;
@@ -504,13 +687,18 @@ function paintStudioMessages(){
     if(Array.isArray(m.checklist)&&m.checklist.length){
       const doneCount=m.checklist.filter(s=>s.status==='done').length;
       const allDone=doneCount===m.checklist.length;
-      checklistHtml=`<details class="chat-checklist" ${allDone?'':'open'} aria-label="Brief review progress">
-        <summary class="chat-checklist-head"><span>${allDone?'Completed checklist':'Working checklist'}</span><small aria-live="polite">${doneCount}/${m.checklist.length}</small></summary>
+      const headerTxt=allDone?(m.workedFor?`Worked for ${m.workedFor}`:`Completed ${doneCount} checks`):`Working on checklist (${doneCount}/${m.checklist.length})`;
+      const clockSvg='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+      const chevSvg='<svg class="chat-check-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      const circleCheckSvg='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>';
+      const circlePendingSvg='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity="0.45"/></svg>';
+      checklistHtml=`<details class="chat-checklist" ${allDone?'':'open'} aria-label="Work execution checklist">
+        <summary class="chat-checklist-head"><span class="chat-check-clock">${clockSvg}</span><span class="chat-check-title">${esc(headerTxt)}</span>${chevSvg}</summary>
         <div class="chat-checklist-steps" role="list">
-        ${m.checklist.map((step,si)=>{
+        ${m.checklist.map(step=>{
           const status=step.status||'pending';
-          const mark=status==='done'?STUDIO_SVGS.check:status==='running'?'<span class="chat-spinner" aria-hidden="true"></span>':`<span>${si+1}</span>`;
-          const statusLabel=status==='done'?'Complete':status==='running'?'In progress':'Waiting';
+          const mark=status==='done'?circleCheckSvg:status==='running'?'<span class="chat-spinner" aria-hidden="true"></span>':circlePendingSvg;
+          const statusLabel=status==='done'?'Complete':status==='running'?'In progress':'Pending';
           return `<div class="chat-step ${esc(status)}" role="listitem"><span class="chat-step-mark" role="img" aria-label="${statusLabel}" title="${statusLabel}">${mark}</span><div class="chat-step-copy"><strong>${esc(step.label)}</strong>${step.detail?`<small>${esc(step.detail)}</small>`:''}</div></div>`;
         }).join('')}
         </div>
@@ -518,7 +706,10 @@ function paintStudioMessages(){
     }
     let extra='';
     if(m.actionId){
-      extra=`<div class="chat-perm-card"><button type="button" class="approve" data-chat-approve="${esc(m.actionId)}">Approve & Apply</button><button type="button" data-chat-reject="${esc(m.actionId)}">Reject</button></div>`;
+      const stillPending=Boolean(window.briefreadChatAgent?.getPendingAction?.(m.actionId));
+      extra=stillPending
+        ?`<div class="chat-perm-card"><button type="button" class="approve" data-chat-approve="${esc(m.actionId)}">Approve & Apply</button><button type="button" data-chat-reject="${esc(m.actionId)}">Reject</button></div>`
+        :'';
     }else if(m.permPrompt==='allow_client_fetch'){
       extra='<div class="chat-perm-card"><button type="button" class="approve" data-chat-grant-inbox="1">Allow & Fetch Inbox</button><button type="button" data-chat-deny-inbox="1">Deny</button></div>';
     }
@@ -529,50 +720,116 @@ function paintStudioMessages(){
         ?`<p class="chat-body">${esc(m.text)}<span class="chat-caret" aria-hidden="true"></span></p>`
         :`<div class="chat-body chat-md">${renderChatMarkdown(m.text)}</div>`)
       :'';
+    const sourcesHtml=!m.streaming&&Array.isArray(m.sources)&&m.sources.length
+      ?`<div class="chat-sources-strip">${m.sources.slice(0,4).map(s=>{
+        const href=window.briefreadArtifacts?.sanitizeUrl?window.briefreadArtifacts.sanitizeUrl(s.url):s.url;
+        return href?`<a class="chat-source-pill" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${icon('globe',12)} <span>${esc(s.title)}</span></a>`:'';
+      }).join('')}</div>`
+      :'';
     const followUpsHtml=!m.streaming&&Array.isArray(m.followUps)&&m.followUps.length
       ?`<div class="chat-followups">${m.followUps.slice(0,3).map(q=>`<button type="button" class="chat-followup-btn" data-chat-followup="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
       :'';
     const retryHtml=m.retryText?`<div class="chat-perm-card"><button type="button" class="secondary" data-chat-retry="${esc(m.retryText)}">Retry</button></div>`:'';
     const feedbackHtml=!m.streaming&&m.kind!=='error'&&(m.text||m.actionId)?`<div class="chat-feedback"><button type="button" data-msg-copy="${esc(mid)}" aria-label="Copy response" title="Copy response">${icon('copy',13)}</button><button type="button" class="${m.feedback==='up'?'active':''}" data-msg-feedback="up" data-msg-target="${esc(mid)}" aria-label="Helpful" aria-pressed="${m.feedback==='up'}">${STUDIO_SVGS.thumbUp}</button><button type="button" class="${m.feedback==='down'?'active':''}" data-msg-feedback="down" data-msg-target="${esc(mid)}" aria-label="Needs improvement" aria-pressed="${m.feedback==='down'}">${STUDIO_SVGS.thumbDown}</button></div>`:'';
-    return `<div class="split-message assistant ${m.kind==='error'?'is-error':''}" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${followUpsHtml}${extra}${retryHtml}${feedbackHtml}</div>`;
-  }).join('');
+    return `<div class="split-message assistant ${m.kind==='error'?'is-error':''}" data-msg-id="${esc(mid)}">${metaHtml}${checklistHtml}${bodyHtml}${sourcesHtml}${followUpsHtml}${extra}${retryHtml}${feedbackHtml}</div>`;
+  }).join('')+batchBar;
   log.querySelectorAll('.split-message').forEach(el=>{
     if(openChecks.has(el.dataset.msgId)){const details=el.querySelector('.chat-checklist');if(details)details.open=true;}
   });
   log.scrollTop=atBottom?log.scrollHeight:previousScroll;
+  persistStudioChat();
 }
+function buildProjectKickoffData(){
+  const raw=[state.brief?.custom_title||'',state.brief?.original_request||'',state.text||'',state.context||''].join(' ').trim();
+  const ctx=window.briefreadPlanner?.detectWorkContext?window.briefreadPlanner.detectWorkContext(state.brief,raw):{kind:'general',label:'Custom Project Scope'};
+  const tasks=window.briefreadWorkspaceTasks?.summaryByStatus?.()||{backlog:[],todo:[],in_progress:[],in_review:[],done:[]};
+  const byKind={
+    game:{
+      kicker:'BROWSER & MULTIPLAYER GAME WORKSPACE',
+      headline:'Plan netcode, loop speed & art before coding',
+      sub:'Compare Phaser/Three.js engines, split solo vs multiplayer phases, and track tasks right from Backlog to Done.',
+      cards:[
+        {icon:'compass',title:'Lock game loop & room architecture',desc:'Separate local client physics/rendering from authoritative WebSocket rooms.',prompt:'Build a pre-start plan for a browser game including FPS targets, netcode, and Which AI tool to use per stage.'},
+        {icon:'globe',title:'Study a live game or engine site',desc:'Paste any public site URL to inspect sections, assets, stack hints, and build checklist.',actionTab:'planner'},
+        {icon:'check',title:'Compare AI stack for code & assets',desc:'Choose fast Groq coding loops vs visual sprite/SFX generation cleanly.',prompt:'Which AI tools are best for gameplay coding, shaders, HUD icons, and QA on this game?'},
+      ],
+    },
+    video:{
+      kicker:'VIDEO & CAMPAIGN PRODUCTION WORKSPACE',
+      headline:'Align deliverables, aspect ratios & revisions early',
+      sub:'Verify shot requirements, prepare client clarification drafts, and map shoot/edit tasks before kickoff.',
+      cards:[
+        {icon:'chat',title:'Draft client kickoff questions',desc:'Confirm script approval, voiceover language, 16:9 / 9:16 exports, and revision caps.',prompt:'Write a friendly WhatsApp message confirming open budget, launch deadline, and video aspect ratio deliverables.'},
+        {icon:'calendar',title:'Schedule shoot or review call',desc:'Create a prefilled Google Calendar event or .ics invite for client sign-off.',actionNav:'calendar'},
+        {icon:'compass',title:'Compare AI tools for script & motion',desc:'Separate script writing, voice synthesis, B-roll generation, and motion editing tools.',prompt:'Which AI tools are best for script hooks, voiceover, and motion graphics on this campaign?'},
+      ],
+    },
+    mobile:{
+      kicker:'MOBILE APPLICATION WORKSPACE',
+      headline:'Define iOS/Android parity, permissions & offline cache',
+      sub:'Audit store requirements, auth/push flows, and push Phase 1 milestones straight to Kanban Tasks.',
+      cards:[
+        {icon:'compass',title:'Plan screens, auth & offline sync',desc:'Map React Native / Flutter vs native Swift/Kotlin before starting Sprint 1.',prompt:'Create a pre-start mobile app architecture plan covering auth, push notifications, and offline storage.'},
+        {icon:'globe',title:'Study Any Website or App Blueprint',desc:'Paste a competitor URL or select Mobile App Blueprint inside Planner.',actionTab:'planner'},
+        {icon:'code',title:'Prepare clean project task columns',desc:'Seed Backlog, To Do, and In Progress tasks with priority tracking.',prompt:'Add 3 initial mobile setup tasks to To Do and Backlog for this project.'},
+      ],
+    },
+    design:{
+      kicker:'BRAND & UI/UX DESIGN WORKSPACE',
+      headline:'Protect creative directions & export specs cleanly',
+      sub:'Keep logo concepts, palette tokens, exclusions, and file format deliverables crystal clear before starting.',
+      cards:[
+        {icon:'chat',title:'Send scope boundaries to client',desc:'Confirm deliverable sizes (SVG/Figma/PDF) and explicit exclusions without auto-sending.',prompt:'Draft a polite email clarifying deliverable formats, revision rounds, and missing brand references.'},
+        {icon:'globe',title:'Study a reference design site',desc:'Inspect public palette hex cues, section hierarchy, and typography structure.',actionTab:'planner'},
+        {icon:'compass',title:'Pick right AI tools for brand vs UI',desc:'Keep final SVG paths & accessible contrast under designer review.',prompt:'Which AI tools work best for logo ideation, layout systems, and accessibility QA?'},
+      ],
+    },
+    web:{
+      kicker:'WEBSITE & SAAS PRODUCT WORKSPACE',
+      headline:'Study a reference site or verify full-stack scope',
+      sub:'Inspect public URLs, cross-check Frontend/Backend/DB needs, and lock DoD criteria before coding.',
+      cards:[
+        {icon:'globe',title:'Study Any Website URL',desc:'Paste any public website URL to extract UI sections, stack hints, and a custom build prompt.',actionTab:'planner'},
+        {icon:'code',title:'Optimize Prompt & Code / ZIP',desc:'Cross-check Preview evidence against your Prompt, AI README, and downloadable bundle.',prompt:'Check all my workspace tabs and suggest optimizations for the build prompt and task plan.'},
+        {icon:'calendar',title:'Book client scope alignment',desc:'Add a milestone review directly to Google Calendar or .ics.',prompt:'Add a Google Calendar event for Website Scope Alignment tomorrow at 11:00.'},
+      ],
+    },
+    general:{
+      kicker:'PROJECT SCOPING & PLANNING WORKSPACE',
+      headline:'Start from a client request or study any website',
+      sub:'BriefReady links requirements to exact quotes, flags open decisions, tracks Kanban memory, and prepares safe handoffs.',
+      cards:[
+        {icon:'globe',title:'Study Any Website & Build Like It',desc:'Enter any website URL to see what frontend, backend, database, and AI stack you need.',actionTab:'planner'},
+        {icon:'check',title:'Kanban Task Memory & Google Calendar',desc:'Track Backlog, To Do, In Progress, In Review, Done, or ask the agent to save tasks and events.',actionNav:'tasks'},
+        {icon:'chat',title:'Ask the Multi-Tool AI Agent',desc:'Chat across Preview, Tasks, Docs (Questionnaire, Prompt & README), and Code / ZIP using Auto scale.',actionFocusInput:true},
+      ],
+    },
+  };
+  const chosen=byKind[ctx.kind]||byKind.general;
+  return {...chosen,ctx,tasks};
+}
+window.briefreadRefreshTasksBadge=()=>{
+  if(window.briefreadStudioPreview?.paint)window.briefreadStudioPreview.paint();
+};
 function paintStudioWait(){
   const wait=$('splitWait'),pane=$('spNativePane');if(!wait)return;
   wait.hidden=!waitingForReview;
   if(pane)pane.hidden=waitingForReview;
+  stopTipTimer();
   if(!waitingForReview){
-    stopTipTimer();
     if(window.briefreadStudioPreview)window.briefreadStudioPreview.paint();
     return;
   }
-  const total=studioTips.length;
-  const prev=studioTips[(tipIndex-1+total)%total];
-  const curr=studioTips[tipIndex];
-  const next=studioTips[(tipIndex+1)%total];
-  const tipAdded=tipAddedToInput.has(curr.id);
-  const eyebrow=studioProcessing?'<span class="tips-live-dot" aria-hidden="true"></span> Working on your brief':'Waiting for content';
-  const card=(tip,cls,delta)=>`<button type="button" class="tip-card ${cls} tone-${tip.tone}" ${delta?`data-tip-step="${delta}"`:''} aria-label="${esc(tip.title)}"><span class="tip-icon">${tip.svg}</span><strong>${esc(tip.title)}</strong><small>${esc(tip.desc)}</small></button>`;
-  wait.innerHTML=`<div class="tips-stage" data-tips-stage="1">
-    <div class="tips-heading">
-      <div class="tips-eyebrow">${eyebrow}</div>
+  const subText=studioProcessing
+    ?(state.routeDecision?.reason||'Analyzing your brief')
+    :'Loading your workspace';
+  wait.innerHTML=`<div class="wk-shell is-minimal">
+    <header class="wk-wait-head">
+      <span class="wk-wait-sub">${studioProcessing?'<span class="tips-live-dot" aria-hidden="true"></span>':''}${esc(subText)}</span>
       <h2>Enjoy these tips while you wait</h2>
-    </div>
-    <div class="tips-carousel" role="region" aria-roledescription="carousel" aria-label="BriefReady workspace tips">
-      ${card(prev,'side left',-1)}
-      <button type="button" class="tip-arrow prev" data-tip-step="-1" aria-label="Previous tip">${STUDIO_SVGS.arrowLeft}</button>
-      ${card(curr,'current',0)}
-      <button type="button" class="tip-arrow next" data-tip-step="1" aria-label="Next tip">${STUDIO_SVGS.arrowRight}</button>
-      ${card(next,'side right',1)}
-    </div>
-    <div class="tip-dots" role="tablist" aria-label="Choose tip">${studioTips.map((t,i)=>`<button type="button" class="${i===tipIndex?'active':''}" data-tip-goto="${i}" role="tab" aria-selected="${i===tipIndex}" aria-label="Tip ${i+1}: ${esc(t.title)}"></button>`).join('')}</div>
-    <button type="button" class="tip-add-button" data-tip-add="${esc(curr.id)}" aria-pressed="${tipAdded}" ${tipAdded?'disabled':''}><span aria-hidden="true">${tipAdded?'✓':'+'}</span>${tipAdded?'Added to chat':'Add tip to chat'}</button>
+    </header>
+    <div id="wkTipsHost">${renderTipsCarouselInner()}</div>
   </div>`;
-  if(!tipTimer)startTipTimer();
 }
 const processingPause=()=>new Promise(resolve=>setTimeout(resolve,350));
 async function collectStudioSource(){
@@ -693,16 +950,24 @@ async function startStudioAnalysis(){
     if(run!==processingRun)return;
     state.brief=brief;state.demo=false;resetResults();
     if(typeof buildInstantBlueprint==='function')state.blueprint=buildInstantBlueprint(brief);
-    if(window.briefreadStudioPreview)window.briefreadStudioPreview.resetForNewBrief();
+    if(window.briefreadStudioPreview){
+      window.briefreadStudioPreview.resetForNewBrief();
+      window.briefreadStudioPreview.syncAutoTasks?.(brief);
+    }
     if(window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(brief,false);
     log('Analyzed & saved brief '+brief.request_id);
     if(activeMsg.checklist)activeMsg.checklist.forEach(s=>{s.status='done';});
+    activeMsg.workedFor=formatElapsed(performance.now()-startedAt);
     activeMsg.meta=completedWithProvider?`${completedWithProvider} · Ready for review`:state.api?'Local draft · service unavailable':'Local draft · saved on this device';
     studioProcessing=false;studioResultReady=true;waitingForReview=false;
-    const replyText='Your brief is ready. Review the requirements, source quotes, and open questions on the right before sharing it.';
+    const isFirstBrief=(state.saved?.length||0)<=1;
+    const replyText=isFirstBrief
+      ?'Your first brief is ready! Click any requirement on the right to verify its exact client quote and resolve open decisions before quoting.'
+      :'Your brief is ready. Review the requirements, source quotes, and open questions on the right before sharing it.';
     paintStudioMessages();paintStudioWait();
     streamMessageText(activeMsg,replyText);
     if(window.briefreadStudioPreview)window.briefreadStudioPreview.openTab('preview');
+    if(isFirstBrief&&typeof splitNotice==='function')splitNotice('First brief ready — click any requirement to inspect its source quote.');
   }catch{
     if(run!==processingRun)return;
     studioProcessing=false;waitingForReview=true;paintStudioWait();
@@ -721,7 +986,40 @@ function showStudioPage(page){
 }
 function briefChatAnswer(text,brief){
   const q=text.toLowerCase().trim();
-  if(/^(help|what can you do|कैसे काम|मदद|क्या कर सकते)/iu.test(q))return 'I can summarize your analyzed brief, inspect `[E1]` requirements and `[M1]` open decisions, suggest client questions, compare Option A vs Option B release trade-offs, draft client replies, and propose edits you can review before applying.';
+  if(/^(help|what can you do|कैसे काम|मदद|क्या कर सकते)/iu.test(q)){
+    return 'I can help you walk through every part of your project:\n- **Pre-Start Planning:** Switch between **Lite**, **Think**, and **Deep** modes, open the **Planner** tab, compare **which AI is best for each task**, or push milestones to Kanban Tasks\n- **Live Web Lookup:** Toggle **Web** or say `search web for ...` for sanitized real citations\n- **Review & workspace control:** Say `approve E1`, `approve all verified`, `rename project to ...`, `open Prompt`, `open Planner`, or type `/` to browse quick actions.';
+  }
+  if(/\b(rea|reverse engineer|study\s+(?:this|the|a)?\s*(?:website|site|app|software|tool|game)|like this (?:site|website|app))\b/i.test(q)||/https?:\/\/\S+/i.test(text)){
+    if(window.briefreadPlanner?.buildOfflineStudyReport){
+      const urlM=text.match(/https?:\/\/[^\s<>"'`)\]]+/i);
+      const rep=window.briefreadPlanner.buildOfflineStudyReport(urlM?urlM[0]:'',text,'auto');
+      window.briefreadPlanner.setStudyResult?.(rep);
+      const rea=rep.rea_skill||{};
+      return [
+        `**${rea.name||'Study Any Website · Analysis'}**`,
+        `- **Inspection focus:** \`${rea.first_tool||''}\``,
+        `- **What you need:** ${(rep.what_you_need||[]).map(w=>`**${w.layer}**: ${(w.items||[]).join(', ')}`).join(' · ')}`,
+        `- **Open unknowns (To be confirmed):** ${(rep.unknowns_to_confirm||[]).join(' ')}`,
+        '',
+        'Open the **Planner** tab to inspect live URL sections, push phases to Tasks, or copy the generated Architecture Prompt.',
+      ].join('\n');
+    }
+  }
+  if(/\b(which ai|best ai|which model|ai is better|ai tool)\b/i.test(q)&&window.briefreadPlanner?.formatAiAdvisorMarkdown){
+    return window.briefreadPlanner.formatAiAdvisorMarkdown(brief,text);
+  }
+  if(/\b(pre-?start|before starting|plan this project|planning|roadmap|make.*plan)\b/i.test(q)&&window.briefreadPlanner?.formatPreStartPlanMarkdown){
+    return window.briefreadPlanner.formatPreStartPlanMarkdown(brief,text);
+  }
+  if(/(?:what.?s next|next step|how am i looking|status|progress|where are we|क्या करना|आगे)/iu.test(q)){
+    if(!brief)return 'Nothing is loaded yet — paste a client message here or pick a template from Home to start scoping.';
+    const reqs=active(brief.confirmed_items);
+    const approved=reqs.filter(x=>x.human_approved&&!x.human_rejected).length;
+    const unquoted=reqs.filter(x=>typeof sourceMatches==='function'&&!sourceMatches(brief,x)).length;
+    const openDec=active(brief.missing_decisions).filter(m=>!(m.resolved_value||'').trim()).length;
+    const openQs=active(brief.client_questions).length;
+    return `Here is where **${typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(brief):'your brief'}** stands:\n- **Requirements:** ${approved} of ${reqs.length} approved${unquoted?` (${unquoted} still need a verbatim source match)`:''}\n- **Open decisions:** ${openDec} remaining\n- **Client questions:** ${openQs} ready\n\nWould you like me to approve the source-verified items, open the **Questionnaire** tab, or draft a client message?`;
+  }
   const kind=/(?:summarize|summary|brief summary|सारांश|resumen)/iu.test(q)?'summary':
     /(?:what is missing|what's missing|missing items|open decisions|कमी|अधूरा|पेंडिंग|faltante)/iu.test(q)?'missing':
     /(?:what questions|client questions|suggest questions|सवाल|प्रश्न|preguntas)/iu.test(q)?'questions':
@@ -729,7 +1027,7 @@ function briefChatAnswer(text,brief){
     /(?:what is excluded|exclusions|not included|बाहर|शामिल नहीं|exclusiones)/iu.test(q)?'exclusions':
     /(?:option a|options|option a vs b|lean|विकल्प)/iu.test(q)?'options':null;
   if(!kind)return null;
-  if(!brief)return 'There is no active brief yet. Paste any client request, note, or message (in any language) to inspect it.';
+  if(!brief)return 'There is no active brief yet. Paste any client request or notes (in any language) and I will extract a source-linked draft.';
   if(kind==='exclusions'){
     const list=typeof getEffectiveExclusions==='function'?getEffectiveExclusions(brief).filter(x=>!x.dismissed):[];
     return list.length?list.map(x=>'- **NOT INCLUDED:** '+x.item).join('\n'):'No exclusions recorded.';
@@ -755,18 +1053,27 @@ function sendStudioMessage(text,options={}){
   const userDisplay=quoted?`> ${quotedRef?quotedRef+': ':''}"${quoted.slice(0,120)}${quoted.length>120?'…':''}"\n${text}`:text;
   const currentBrief=state.brief;
 
-  if(!quoted&&/^(hi|hello|hey|yo|sup|good morning|good evening|namaste|namaskar|hola|bonjour|salam|नमस्ते|こんにちは|你好)[!।.?\s？！؟]*$/iu.test(q)){
+  if(!quoted&&/^(hi|hello|hey|yo|sup|how are you|thanks|thank you|good morning|good evening|namaste|namaskar|hola|bonjour|salam|नमस्ते|こんにちは|你好)[!।.,\s？！؟]*$/iu.test(q)){
     studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});
-    pushAssistantReply('Paste a client request or text in any language to structure it. You can also ask about an open brief or select Ask AI on a requirement.',{meta:'BriefReady Studio · Ready'});
+    if(/^(thanks|thank you)/i.test(q)){
+      pushAssistantReply(currentBrief?'Anytime! Let me know if you want to check open decisions, switch output tabs, or draft the client message next.':'Anytime! Drop in a client request whenever you are ready to scope.',{meta:'BriefReady Studio'});
+    }else if(/how are you/i.test(q)){
+      pushAssistantReply(currentBrief?`Doing great and ready to help with **${generateSmartBriefTitle(currentBrief)}**. Want to review open decisions or check what is approved so far?`:'Doing great and ready to help you scope! Paste a client message in any language, or type `/` to explore workspace shortcuts.',{meta:'BriefReady Studio'});
+    }else{
+      pushAssistantReply(buildStudioWelcome(currentBrief),{meta:'BriefReady Studio'});
+    }
     return;
   }
 
-  // Run structured extraction in ANY language/script whenever the message is substantial non-question prose
+  // Run structured extraction in ANY language/script whenever the message is substantial non-question prose,
+  // unless user supplied a URL to study or asked an AI-advisor / pre-start / REA planning question.
+  const urlMatch=text.match(/https?:\/\/[^\s<>"'`)\]]+/i);
+  const hasStudyOrAdvisorIntent=Boolean(urlMatch)||/\b(study\s+(?:any\s+|this\s+|the\s+|an?\s+)?[\w\s.-]{0,40}?(?:website|site|app|software|tool|game)|like\s+this\s+(?:site|website|app)|similar\s+(?:website|site|app)|which\s+ai|best\s+ai|pre-?start|make\s+a\s+plan)\b/i.test(q);
   const isQuestionEnd=/[?？؟]$/.test(text.trim());
   const nonAsciiMultiClause=/[^\x00-\x7F]/.test(text)&&(text.length>=40||text.split(/[।॥。？！\n,]/).filter(Boolean).length>=2);
   const latinRequestCues=/\b(we need|i need|create|build|make|looking for|promotional|website|landing page|mobile app|video|logo|draft|convert|analyze|summarise|summarize)\b/i.test(text);
   const analyticalQuestion=/^(?:what|why|how|should|explain|rewrite|draft a reply|compare)\b/i.test(q);
-  const looksLikeNewRequest=!quoted&&!isQuestionEnd&&!analyticalQuestion&&(nonAsciiMultiClause||(text.split(/\s+/).length>=16&&(latinRequestCues||/[.;\n]/.test(text))));
+  const looksLikeNewRequest=!quoted&&!hasStudyOrAdvisorIntent&&!isQuestionEnd&&!analyticalQuestion&&(nonAsciiMultiClause||(text.split(/\s+/).length>=16&&(latinRequestCues||/[.;\n]/.test(text))));
   if(looksLikeNewRequest){
     studioMessages.push({id:'m'+(++msgSeq),role:'user',text:userDisplay});paintStudioMessages();
     state.text=text;state.files=[];startStudioAnalysis();
@@ -789,9 +1096,53 @@ function sendStudioMessage(text,options={}){
     return err?.message||'Could not reach the AI service. Your message was kept.';
   };
 
+  const modePrefix=text.match(/^\/(auto|lite|think|deep)\s+([\s\S]+)$/i);
+  if(modePrefix){
+    setStudioChatMode(modePrefix[1].toLowerCase());
+    text=modePrefix[2].trim();
+  }
+  const activeMode=options.modeOverride||studioChatMode||'auto';
+  const webSearchIntent=/^(?:search(?:\s+web|\s+online)?|browse|look\s*up)\s+(?:for\s+)?(.+)/i.exec(text);
+  const refUrlClean=urlMatch?urlMatch[0].replace(/[.,;!?]+$/,''):null;
   const runConversationalChat=async()=>{
-    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:'Working…',text:'',streaming:true,feedback:null};
+    const perms=window.briefreadChatAgent?.getPermissions?.()||{allow_research:true,allow_plan_edit:true,require_approval:true};
+    const workspaceTabs=window.briefreadStudioPreview?.getWorkspaceSnapshot?.();
+    const wantWeb=Boolean(studioWebBrowse||webSearchIntent||refUrlClean||(activeMode==='deep'&&/\b(which ai|best ai|compare|benchmark|library|framework|engine|latest)\b/i.test(text)))&&perms.allow_research;
+    const steps=buildConversationalWorkChecklist(text,currentBrief,{refUrlClean,webSearchIntent,wantWeb,activeMode,hasStudyOrAdvisorIntent});
+    const pendingMsg={id:'m'+(++msgSeq),role:'assistant',kind:'analysis',meta:`${activeMode.toUpperCase()} · Agent working…`,text:'',checklist:steps,streaming:true,feedback:null};
     studioMessages.push(pendingMsg);paintStudioMessages();
+
+    let clientWebResults=[];
+    if(webSearchIntent&&!perms.allow_research){
+      pendingMsg.checklist=null;
+      pendingMsg.streaming=false;
+      pendingMsg.text='Web search is currently disabled in **Permissions**. Enable Web Research there to browse external results.';
+      paintStudioMessages();
+      return;
+    }
+
+    if(webSearchIntent&&state.api&&perms.allow_research){
+      steps[0].status='done';
+      if(steps[1])steps[1].status='running';
+      paintStudioMessages();
+      try{
+        const rRes=await post('/api/research',{query:webSearchIntent[1].slice(0,120),max_results:5});
+        clientWebResults=rRes.results||[];
+        if(steps[1]){steps[1].status='done';steps[1].detail=`${clientWebResults.length} source(s) found`;}
+      }catch{
+        if(steps[1]){steps[1].status='done';steps[1].detail='Search unavailable offline';}
+      }
+    }else if(wantWeb){
+      steps[0].status='done';
+      if(steps[1])steps[1].status='running';
+      paintStudioMessages();
+    }else{
+      steps[0].status='done';
+    }
+    const lastStep=steps[steps.length-1];
+    if(lastStep)lastStep.status='running';
+    paintStudioMessages();
+
     if(state.api){
       try{
         const history=studioMessages
@@ -801,13 +1152,42 @@ function sendStudioMessage(text,options={}){
           .map(m=>({role:m.role==='user'?'user':'assistant',text:String(m.fullText||m.text||'').slice(0,2000)}));
         const res=await post('/api/ai/chat',{
           message:text,
+          mode:activeMode,
+          use_browser:Boolean(studioWebBrowse||webSearchIntent||refUrlClean),
+          permissions:{allow_research:Boolean(perms.allow_research),allow_plan_edit:Boolean(perms.allow_plan_edit),require_approval:Boolean(perms.require_approval)},
           ...(quoted?{quoted_line:quoted.slice(0,1500)}:{}),
           history,
           ...(currentBrief?{brief_context:buildChatBriefContext(currentBrief)}:{}),
+          ...(workspaceTabs?{workspace_tabs:workspaceTabs}:{}),
         });
+        if(res?.reference_study&&window.briefreadPlanner?.setStudyResult){
+          window.briefreadPlanner.setStudyResult(res.reference_study);
+        }
         if(res?.reply){
+          if(Array.isArray(res.activity_steps)&&res.activity_steps.length){
+            pendingMsg.checklist=res.activity_steps;
+          }else{
+            steps.forEach(s=>{s.status='done';});
+          }
+          pendingMsg.workedFor=formatElapsed(performance.now()-startedAt);
+          const srcList=(Array.isArray(res.research_sources)&&res.research_sources.length)?res.research_sources:clientWebResults;
+          if(srcList.length)pendingMsg.sources=srcList;
           pendingMsg.kind='analysis';
-          pendingMsg.meta=`${friendlyProviderLabel(res.provider,res.model)} · ${formatElapsed(performance.now()-startedAt)}`;
+          const skillLabelMap={
+            rea_reference_study:'Study Any Website',
+            reference_study:'Study Any Website',
+            general_colleague:'Project Agent',
+            scope_curator:'Scope Editor',
+            web_researcher:'Web Research',
+            client_comms_writer:'Client Comms',
+            prompt_and_pack_optimizer:'Prompt & Pack Optimizer',
+            prestart_architect:'Pre-Start Planner',
+          };
+          const resolvedMode=String(res.agent_meta?.selected_mode||res.mode_used||activeMode).toUpperCase();
+          const rawSkill=String(res.agent_meta?.selected_skill||'');
+          const skillTag=rawSkill?` · ${skillLabelMap[rawSkill]||rawSkill.replace(/\brea_/gi,'').replace(/_/g,' ')}`:'';
+          const scaleLead=res.agent_meta?.auto_scaled?`Auto · ${resolvedMode}`:resolvedMode;
+          pendingMsg.meta=`${scaleLead}${skillTag} · ${formatElapsed(performance.now()-startedAt)}`;
           pendingMsg.followUps=Array.isArray(res.follow_ups)?res.follow_ups.slice(0,3):[];
           if(res.suggested_title&&currentBrief&&!currentBrief.custom_title){
             const cleanTitle=String(res.suggested_title).trim().slice(0,80);
@@ -817,16 +1197,48 @@ function sendStudioMessage(text,options={}){
             }
           }
           streamMessageText(pendingMsg,res.reply);
-          if(res.proposed_action&&window.briefreadChatAgent?.stageProposedAction){
-            window.briefreadChatAgent.stageProposedAction(res.proposed_action);
+          const aiActs=Array.isArray(res.proposed_actions)&&res.proposed_actions.length?res.proposed_actions:(res.proposed_action?[res.proposed_action]:[]);
+          if(aiActs.length&&window.briefreadChatAgent?.stageProposedActions){
+            window.briefreadChatAgent.stageProposedActions(aiActs);
           }
           return;
         }
         throw Object.assign(new Error('No reply was returned. Try again.'),{status:422});
       }catch(err){
+        steps.forEach(s=>{s.status='done';});
+        if((refUrlClean||hasStudyOrAdvisorIntent)&&state.api){
+          try{
+            const studyRep=await post('/api/reference-study',{...(refUrlClean?{url:refUrlClean}:{}),query:text.slice(0,1400)});
+            if(studyRep?.rea_skill){
+              window.briefreadPlanner?.setStudyResult?.(studyRep);
+              const obs=studyRep.website_observation;
+              if(obs?.url)pendingMsg.sources=[{title:obs.title||obs.url,url:obs.final_url||obs.url,snippet:obs.meta_description||''}];
+              pendingMsg.kind='analysis';
+              pendingMsg.meta=`${activeMode.toUpperCase()} · Study Any Website`;
+              pendingMsg.followUps=['Open Planner tab','Push all phases to Tasks'];
+              const lines=[
+                `**${studyRep.rea_skill.name}**`,
+                obs&&obs.reachable?`- **Inspected Site:** [${obs.title}](${obs.final_url}) — **Sections:** ${(obs.sections_detected||[]).join(', ')||'Baseline'} · **Tech:** ${(obs.tech_signals||[]).join(', ')||'To be confirmed'}`:`- **Study Focus:** \`${studyRep.rea_skill.first_tool_or_command}\``,
+                ...(studyRep.what_you_need||[]).map(w=>`- **${w.layer}:** ${(w.items||[]).join('; ')}`),
+                `- **Unknowns (To be confirmed):** ${(studyRep.unknowns_to_confirm||[]).join(' ')}`,
+                '',
+                'Full **Architecture & UI Build Prompts** and **Task Roadmap** are loaded in your **Planner** tab.',
+              ];
+              streamMessageText(pendingMsg,lines.join('\n'));
+              return;
+            }
+          }catch{}
+        }
+        if(clientWebResults.length){
+          pendingMsg.kind='analysis';
+          pendingMsg.meta=`${activeMode.toUpperCase()} · Live Web Results`;
+          pendingMsg.sources=clientWebResults;
+          streamMessageText(pendingMsg,'Here is what came back from the web search:\n\n'+clientWebResults.map((r,i)=>`${i+1}. [${r.title}](${r.url}) — ${r.snippet}`).join('\n'));
+          return;
+        }
         const localAnswer=briefChatAnswer(text,currentBrief);
         if(localAnswer){
-          pendingMsg.kind='analysis';pendingMsg.meta='Brief summary';
+          pendingMsg.kind='analysis';pendingMsg.meta=`${activeMode.toUpperCase()} · Workspace Advisor`;
           streamMessageText(pendingMsg,localAnswer);return;
         }
         pendingMsg.streaming=false;
@@ -838,10 +1250,12 @@ function sendStudioMessage(text,options={}){
         return;
       }
     }
+    steps.forEach(s=>{s.status='done';});
+    pendingMsg.workedFor=formatElapsed(performance.now()-startedAt);
     const localAnswer=briefChatAnswer(text,currentBrief);
     if(localAnswer){
       pendingMsg.kind='analysis';
-      pendingMsg.meta=`Local Rules (offline) · Ran for ${formatElapsed(performance.now()-startedAt)}`;
+      pendingMsg.meta=`${activeMode.toUpperCase()} · Workspace Advisor · ${formatElapsed(performance.now()-startedAt)}`;
       streamMessageText(pendingMsg,localAnswer);
       return;
     }
@@ -849,12 +1263,18 @@ function sendStudioMessage(text,options={}){
     pendingMsg.kind='error';
     pendingMsg.retryText=text;
     pendingMsg.meta='Offline · No AI provider configured';
-    pendingMsg.text='No live AI backend is connected. Your message was kept — connect a service or ask a local summary query.';
+    pendingMsg.text='No live AI backend is connected. Switch to Planner tab, or ask about AI tools, pre-start plan, summary, or open decisions.';
     paintStudioMessages();
   };
 
-  if(window.briefreadChatAgent&&/^(add|set|change|update|exclude|mark|complete|finish|dismiss|remove|delete|switch|choose|pick|fetch|sync)\b/i.test(text)){
-    void window.briefreadChatAgent.handleChatMessage(text).then(async handled=>{
+  const cleanSlash=text.startsWith('/');
+  const cmdTarget=cleanSlash?text.slice(1).trim():text;
+  const multiToolAgentPrompt=!cleanSlash&&(
+    Boolean(refUrlClean)||
+    /\b(optimi[sz]e|cross-?check|compare|write.*(?:message|whatsapp|email)|message.*for.*client|draft.*(?:message|whatsapp|email).*(?:confirm|scope|reply)|other tabs|all tabs|prompt.*readme|code.*zip)\b/i.test(cmdTarget)
+  );
+  if(window.briefreadChatAgent&&!webSearchIntent&&!multiToolAgentPrompt&&(cleanSlash||/\b(approve|confirm|accept|reject|decline|unapprove|flag|restore|reopen|undismiss|edit|rename|add|create|set|change|update|exclude|mark|check|uncheck|complete|finish|dismiss|remove|delete|switch|choose|pick|open|go to|show|copy|export|download|enable|disable|turn on|turn off|enter|exit|draft|schedule|prepare|fetch|get|read|pull|sync|undo|revert|theme)\b/i.test(cmdTarget))){
+    void window.briefreadChatAgent.handleChatMessage(cmdTarget).then(async handled=>{
       if(handled)return;
       const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
       const commands=[['open sample','sample'],['review evidence','evidence'],['check decisions','decision'],['client questions','questions'],['plan delivery','tasks'],['client plugins','plugins'],['permissions','permissions'],['export','exports'],...(isOwner?[['vault','cms'],['cms','cms']]:[])];
@@ -871,11 +1291,50 @@ function sendStudioMessage(text,options={}){
   }
   void runConversationalChat();
 }
+function getFilteredSlashCommands(val){
+  const v=String(val||'');
+  if(!v.startsWith('/'))return [];
+  const query=v.slice(1).toLowerCase().trim();
+  return STUDIO_SLASH_COMMANDS.filter(item=>!query||item.cmd.toLowerCase().includes(query)||item.desc.toLowerCase().includes(query)).slice(0,8);
+}
+function renderSlashMenu(){
+  const input=$('splitInput'),menu=$('splitSlashMenu');
+  if(!input||!menu)return;
+  const items=getFilteredSlashCommands(input.value);
+  if(!items.length){menu.hidden=true;menu.innerHTML='';return;}
+  if(slashActiveIndex>=items.length)slashActiveIndex=0;
+  menu.hidden=false;
+  menu.innerHTML=items.map((item,i)=>`<button type="button" class="chat-slash-item ${i===slashActiveIndex?'active':''}" role="option" aria-selected="${i===slashActiveIndex}" data-slash-idx="${i}"><strong>${esc(item.cmd)}</strong><span>${esc(item.desc)}</span></button>`).join('');
+}
+function bindSlashMenu(){
+  const input=$('splitInput'),menu=$('splitSlashMenu');
+  if(!input||!menu||input.dataset.slashBound)return;
+  input.dataset.slashBound='1';
+  input.addEventListener('input',()=>{slashActiveIndex=0;renderSlashMenu();});
+  menu.addEventListener('mousedown',e=>{
+    const btn=e.target.closest('[data-slash-idx]');
+    if(!btn)return;
+    e.preventDefault();
+    const items=getFilteredSlashCommands(input.value);
+    const chosen=items[+btn.dataset.slashIdx];
+    if(!chosen)return;
+    input.value=chosen.insert;
+    menu.hidden=true;
+    input.refreshComposer?.();
+    input.focus();
+    if(!chosen.insert.endsWith(' '))$('splitForm')?.requestSubmit();
+  });
+}
 function splitNotice(text){
   const el=$('splitToast');if(!el)return;el.textContent=text;el.hidden=false;
   clearTimeout(splitNotice.timer);splitNotice.timer=setTimeout(()=>el.hidden=true,3200);
 }
 document.addEventListener('click',async e=>{
+  const kickoffCard=e.target.closest('[data-kickoff-prompt],[data-kickoff-focus]');
+  if(kickoffCard){
+    if(kickoffCard.dataset.kickoffPrompt){sendStudioMessage(kickoffCard.dataset.kickoffPrompt);return;}
+    if(kickoffCard.dataset.kickoffFocus){$('splitInput')?.focus();return;}
+  }
   const addTipBtn=e.target.closest('[data-tip-add]');
   if(addTipBtn){
     const tip=studioTips.find(item=>item.id===addTipBtn.dataset.tipAdd);
@@ -958,21 +1417,50 @@ document.addEventListener('click',async e=>{
     const sections={benefits:'landingWorkflow',workflow:'landingWorkflow',evidence:'landingEvidence',tour:'landingWorkflow',features:'landingEvidence',freelance:'landingFreelance',security:'landingSecurity',faq:'landingFaq',uses:'landingFreelance',results:'landingSecurity'};
     $(sections[scroll.dataset.landingScroll])?.scrollIntoView({behavior:reduce?'auto':'smooth'});return;
   }
+  const modeBtn=e.target.closest('[data-chat-mode]');
+  if(modeBtn){
+    setStudioChatMode(modeBtn.dataset.chatMode);
+    if(state.page==='studio'&&typeof splitNotice==='function')splitNotice(`Mode set to ${STUDIO_MODE_META[modeBtn.dataset.chatMode]?.label||modeBtn.dataset.chatMode}`);
+    return;
+  }
+  if(!e.target.closest('.chat-mode-dropdown')){
+    const menu=$('splitModeMenu'),trig=$('splitModeTrigger');
+    if(menu&&!menu.hidden){menu.hidden=true;if(trig)trig.setAttribute('aria-expanded','false');}
+  }
   const b=e.target.closest('[data-xnav],[data-xaction]');if(!b)return;
   if(b.dataset.xnav){go(b.dataset.xnav);return;}
   const a=b.dataset.xaction;
+  if(a==='toggleModeMenu'){
+    const menu=$('splitModeMenu');
+    if(menu){
+      const nextOpen=menu.hidden;
+      menu.hidden=!nextOpen;
+      b.setAttribute('aria-expanded',String(nextOpen));
+    }
+    return;
+  }
+  if(a==='toggleWebBrowse'){
+    studioWebBrowse=!studioWebBrowse;
+    try{localStorage.setItem('briefread.chat.web',studioWebBrowse?'1':'0');}catch{}
+    b.classList.toggle('active',studioWebBrowse);
+    b.setAttribute('aria-pressed',String(studioWebBrowse));
+    splitNotice(studioWebBrowse?'Live web lookup enabled for chat.':'Live web lookup off (Deep mode auto-lookup remains available).');
+    return;
+  }
   if(a==='landing-menu'){
     const nav=$('landingNav'),open=nav.classList.toggle('menu-open');
     b.setAttribute('aria-expanded',String(open));
   }
+  if(b.dataset.tipStep){stepStudioTip(Number(b.dataset.tipStep));return;}
+  if(b.dataset.tipGoto!==undefined){gotoStudioTip(Number(b.dataset.tipGoto));return;}
   if(a==='clearQuote'){clearStudioQuotedLine();return;}
   if(a==='renameTitle'){
     const current=state.brief&&typeof generateSmartBriefTitle==='function'?generateSmartBriefTitle(state.brief):'New Session';
-    const next=prompt('Rename this brief:',current);
+    const next=await (window.briefreadPrompt?.('Enter a new name for this brief.',current,{title:'Rename brief',confirmLabel:'Rename'})??Promise.resolve(null));
     if(next&&next.trim()){
       const clean=next.trim().slice(0,80);
       if(state.brief)state.brief.custom_title=clean;
-      if(window.briefreadStudioPreview)window.briefreadStudioPreview.state.customTitle=clean;
+      if(window.briefreadArtifacts&&state.brief){window.briefreadArtifacts.load(state.brief).customTitle=clean;window.briefreadArtifacts.save(state.brief);}
       if($('spHeaderTitle'))$('spHeaderTitle').textContent=clean;
       if(window.briefreadStudioPreview)window.briefreadStudioPreview.paint();
       if(state.brief&&window.briefreadPersistence)window.briefreadPersistence.autoSaveBrief(state.brief,state.demo);
@@ -1016,11 +1504,11 @@ document.addEventListener('click',async e=>{
   if(a==='device'){if(window.briefreadStudioPreview){window.briefreadStudioPreview.state.mobileView=!window.briefreadStudioPreview.state.mobileView;window.briefreadStudioPreview.paint();}return;}
   if(a==='fullscreen'){try{if(document.fullscreenElement)await document.exitFullscreen();else await $('splitStage').requestFullscreen();}catch{splitNotice('Fullscreen is unavailable in this browser.');}}
   if(a==='attach')$('splitFile').click();
-  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;tipAddedToInput.clear();pushAssistantReply('Chat cleared. Paste a new client request or ask about an active brief.',{meta:'BriefReady Studio · Ready',stream:false});paintStudioWait();}
+  if(a==='clear'){studioMessages.forEach(m=>{if(m._streamTimer)clearInterval(m._streamTimer);});studioMessages.length=0;tipAddedToInput.clear();try{const raw=JSON.parse(sessionStorage.getItem(STUDIO_CHAT_SESSION_KEY)||'{}');delete raw[currentChatSessionId()];sessionStorage.setItem(STUDIO_CHAT_SESSION_KEY,JSON.stringify(raw));}catch{}pushAssistantReply(buildStudioWelcome(state.brief),{meta:'BriefReady Studio · Fresh Chat',stream:false});paintStudioWait();}
 });
 document.addEventListener('submit',e=>{
   if(e.target.id==='splitForm'){
-    e.preventDefault();const input=$('splitInput');const text=input.value;
+    e.preventDefault();const input=$('splitInput');const menu=$('splitSlashMenu');if(menu)menu.hidden=true;const text=input.value;
     if(text.trim().length>20000){
       splitNotice('Keep messages under 20,000 characters.');return;
     }
@@ -1028,7 +1516,24 @@ document.addEventListener('submit',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(e.target.id==='splitInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('splitForm').requestSubmit();}
+  if(e.target.id!=='splitInput')return;
+  const menu=$('splitSlashMenu');
+  if(menu&&!menu.hidden){
+    const items=getFilteredSlashCommands(e.target.value);
+    if(e.key==='ArrowDown'){e.preventDefault();slashActiveIndex=(slashActiveIndex+1)%items.length;renderSlashMenu();return;}
+    if(e.key==='ArrowUp'){e.preventDefault();slashActiveIndex=(slashActiveIndex-1+items.length)%items.length;renderSlashMenu();return;}
+    if(e.key==='Escape'){e.preventDefault();menu.hidden=true;return;}
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&items[slashActiveIndex]){
+      e.preventDefault();
+      const chosen=items[slashActiveIndex];
+      e.target.value=chosen.insert;
+      menu.hidden=true;
+      e.target.refreshComposer?.();
+      if(!chosen.insert.endsWith(' '))$('splitForm')?.requestSubmit();
+      return;
+    }
+  }
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('splitForm').requestSubmit();}
 });
 document.addEventListener('change',async e=>{
   if(e.target.id==='splitFile'&&e.target.files[0]){
@@ -1040,7 +1545,7 @@ document.addEventListener('change',async e=>{
 });
 if(embeddedPreview){
   document.body.classList.add('is-preview');
-  window.addEventListener('message',e=>{
+  window.addEventListener('message',async e=>{
     if(e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='briefread-studio-command')return;
     const {action,value}=e.data;
     if(action==='hydrate'&&value){
@@ -1051,11 +1556,11 @@ if(embeddedPreview){
       state.brief=value.brief;state.text=value.text||'';state.context=value.context||'';state.files=value.files||[];state.demo=false;resetResults();go('overview');
     }
     if(action==='navigate'&&pages[value]&&value!=='studio')go(value);
-    if(action==='sample'&&(!state.brief||state.demo||confirm('Replace the active brief with the curated sample?')))preview();
+    if(action==='sample'&&(!state.brief||state.demo||(await (window.briefreadConfirm?.('Replace the active brief with the curated sample?',{title:'Load curated sample?',confirmLabel:'Load sample'})??Promise.resolve(true)))))preview();
   });
   document.addEventListener('input',()=>{if(previewReady)sendStudioSnapshot();});
 }else{
-  window.addEventListener('message',e=>{
+  window.addEventListener('message',async e=>{
     if(e.origin!==location.origin||e.source!==$('splitFrame')?.contentWindow)return;
     if(e.data?.type==='briefread-studio-submit'){
       state.text=e.data.text||'';state.context=e.data.context||'';state.files=e.data.files||[];
@@ -1064,8 +1569,6 @@ if(embeddedPreview){
     if(e.data?.type!=='briefread-studio-snapshot')return;
     state.brief=e.data.brief;state.text=e.data.text||'';state.context=e.data.context||'';state.files=e.data.files||[];state.demo=Boolean(e.data.demo);
   });
-  document.addEventListener('mouseover',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=true;});
-  document.addEventListener('mouseout',e=>{if(e.target.closest?.('[data-tips-stage]'))tipPaused=false;});
   let resizingAi=false;
   document.addEventListener('pointerdown',e=>{
     if(!e.target.closest?.('#splitResizer'))return;

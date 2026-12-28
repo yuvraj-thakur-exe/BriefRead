@@ -11,6 +11,8 @@ import {
   parseRetryAfterMs,
 } from '@/lib/ai/types';
 
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
+
 export class GroqProvider implements AIProvider {
   public readonly id = 'groq' as const;
   public readonly model: string;
@@ -18,7 +20,8 @@ export class GroqProvider implements AIProvider {
 
   constructor(options?: { apiKey?: string; model?: string }) {
     this.pinnedApiKey = options?.apiKey?.trim() || undefined;
-    this.model = (options?.model ?? process.env.GROQ_MODEL ?? '').trim();
+    const configured = (options?.model ?? process.env.GROQ_MODEL ?? '').trim();
+    this.model = configured || DEFAULT_GROQ_MODEL;
   }
 
   public isConfigured(): boolean {
@@ -63,8 +66,34 @@ export class GroqProvider implements AIProvider {
     const onExternalAbort = () => controller.abort();
     input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
+    const reasoningMode = input.reasoningMode ?? 'think';
+    const maxTokens =
+      reasoningMode === 'lite' ? 3072 : reasoningMode === 'deep' ? 8192 : 6144;
+    const temperature =
+      reasoningMode === 'lite' ? 0.1 : reasoningMode === 'deep' ? 0.25 : 0.18;
+
+    const extractResponsesText = (payload: {
+      output_text?: string;
+      output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+    }): string => {
+      if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
+        return payload.output_text.trim();
+      }
+      if (Array.isArray(payload.output)) {
+        for (const item of payload.output) {
+          if (Array.isArray(item.content)) {
+            const texts = item.content
+              .map((c) => (typeof c.text === 'string' ? c.text : ''))
+              .filter(Boolean);
+            if (texts.length > 0) return texts.join('\n').trim();
+          }
+        }
+      }
+      return '';
+    };
+
     try {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      let response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -73,8 +102,8 @@ export class GroqProvider implements AIProvider {
         signal: controller.signal,
         body: JSON.stringify({
           model: this.model,
-          temperature: 0.1,
-          max_tokens: 4096,
+          temperature,
+          max_tokens: maxTokens,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: input.systemPrompt },
@@ -82,6 +111,39 @@ export class GroqProvider implements AIProvider {
           ],
         }),
       });
+
+      // Reasoning models (e.g. openai/gpt-oss-20b) can reject strict response_format when output wraps in text;
+      // seamlessly fall back to Groq's OpenAI-compatible Responses API before failing.
+      if (response.status === 400) {
+        const respFallback = await fetch('https://api.groq.com/openai/v1/responses', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: this.model,
+            input: `${input.systemPrompt}\n\n${input.userPrompt}\n\nReturn strictly valid JSON matching the requested schema.`,
+          }),
+        });
+        if (respFallback.ok) {
+          const respData = (await respFallback.json()) as {
+            output_text?: string;
+            output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+          };
+          const respText = extractResponsesText(respData);
+          if (respText.length > 0) {
+            return {
+              rawText: respText,
+              provider: this.id,
+              model: this.model,
+              durationMs: Date.now() - start,
+            };
+          }
+        }
+        response = respFallback;
+      }
 
       if (!response.ok) {
         const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));

@@ -17,6 +17,8 @@ export interface ProviderGenerationInput {
   attachments?: MediaAttachment[];
   /** Safe JSON schema hint for providers that support structured output. */
   jsonSchema?: Record<string, unknown>;
+  /** Controls reasoning depth, temperature, token budget, and model preference. */
+  reasoningMode?: 'lite' | 'think' | 'deep';
 }
 
 export interface ProviderGenerationOutput {

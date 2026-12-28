@@ -1,11 +1,39 @@
 /* Native zero-iframe Split Studio tabbed canvas powered by BriefReadArtifacts single source of truth.
- * Covers: Preview (full typed editor + flowchart nodes & edges + undo/redo + AI sync diff),
- * Prompt, Questionnaire (all-question copy + edit/add/remove), AI README (safe Markdown preview + edit),
- * Unified IDE File Explorer / Code Editor / ZIP (exact manifest parity), Plugins, Share & Issue Report. */
+ * 5 canonical tabs:
+ *   1. Preview       — Full unified Brief + Requirement Intelligence + Decisions + Questions + DoD + Option A/B + Plan + Scope Table
+ *   2. Tasks         — Prompt-driven Kanban (To Do, In Progress, In Review, Done) synced automatically from brief
+ *   3. Questionnaire — Dedicated 3-format Client Questionnaire (Short, Standard, Detailed)
+ *   4. Docs          — Project Prompt & AI README (safe Markdown preview + raw edit)
+ *   5. Code / ZIP    — Tailored IDE file tree, syntax highlighting, editor & byte-for-byte ZIP export */
 (function () {
+  const initialPendingTab = window.__brPendingStudioTab || '';
+  if (initialPendingTab) { try { delete window.__brPendingStudioTab; } catch { window.__brPendingStudioTab = ''; } }
+  const TAB_ALIASES = {
+    intelligence: 'preview',
+    planner: 'preview',
+    aitools: 'ai-tools',
+    'ai-tools': 'ai-tools',
+    prompt: { tab: 'docs', doc: 'prompt' },
+    readme: { tab: 'docs', doc: 'readme' },
+  };
+  const DEFAULT_EXAMPLE_REQUEST = 'Need a modern website ASAP. It should have a home page, menu and contact page. Online orders if possible. Budget is around 40k.';
+  const PV_CATEGORIES = [
+    'Deliverables', 'Pages / Screens', 'Features', 'Design / Style', 'Content',
+    'Timeline', 'Budget', 'Technical Constraints', 'Acceptance Criteria', 'Other',
+  ];
   const spState = {
-    tab: 'preview', // preview | prompt | questionnaire | readme | code | plugins
+    tab: 'preview', // preview | tasks | questionnaire | docs | code
+    docTab: 'prompt', // prompt | readme
+    reviewFilter: 'all', // all | confirmed | unclear | missing | vague
+    contextTab: 'scope', // scope | plan | assets | activity
+    addReqOpen: false,
+    editingItemId: '',
+    analysisBusy: false,
+    analysisMode: '', // hybrid_ai | rule_fallback | verified_rules
+    intakeText: DEFAULT_EXAMPLE_REQUEST,
     editMode: false,
+    highlightedReqId: '',
+    pulseTimer: 0,
     qFormat: 'standard_questionnaire',
     readmeView: 'preview', // preview | raw
     codeView: 'code', // code | preview
@@ -18,6 +46,7 @@
     syncProposal: null,
     shareResult: null,
     shareError: '',
+    shareErrorCode: '',
     shareBusy: false,
     shareConfig: {
       visibility: 'private',
@@ -80,70 +109,270 @@
     return typeof agentReadme === 'function' ? agentReadme(b) : '';
   }
 
-  function flowchartCounts(b) {
-    if (!b) return ['0', '0', '0', '0', '0'];
-    const conf = active(b.confirmed_items);
-    const openDec = active(b.missing_decisions).filter((m) => !(m.resolved_value || '').trim()).length;
-    const dod = active(b.definition_of_done).length;
-    const files = getAllZipFiles(b).length;
-    return [
-      `${(b.original_request || '').trim().split(/\s+/).filter(Boolean).length}w`,
-      `${conf.length} req`,
-      `${openDec} open`,
-      `${dod} DoD`,
-      `${files} files`,
-    ];
+  function pvIcon(name, size = 14) {
+    const shapes = {
+      check: '<path d="m5 12 4 4L19 6"/>',
+      x: '<path d="M18 6 6 18M6 6l12 12"/>',
+      alert: '<path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+      gap: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.8-2.5 2-2.5 4M12 17h.01"/>',
+      scan: '<path d="M4 7V4h3M17 4h3v3M4 17v3h3M17 20h3v-3M8 12h8"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+      trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+      chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/>',
+      download: '<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
+    };
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name] || ''}</svg>`;
   }
 
-  function renderFlowchart(b, editing) {
-    const rec = art(b);
-    if (!rec.layout.showFlowchart && !editing) return '';
-    const counts = flowchartCounts(b);
-    const nodes = rec.flowchart;
-    const edges = rec.flowchartEdges || [];
-    const stageTargets = [
-      { type: 'page', target: 'overview' },
-      { type: 'page', target: 'evidence' },
-      { type: 'page', target: 'decision' },
-      { type: 'page', target: 'tasks' },
-      { type: 'tab', target: 'code' },
-    ];
-    return `<div class="sp-flow-wrap">
-      <div class="sp-flow" role="region" aria-label="Project workflow pipeline">
-        ${nodes.map((node, i) => {
-          const dest = stageTargets[i] || { type: 'tab', target: 'preview' };
-          const inner = `
-            <div class="sp-flow-top"><span class="sp-flow-idx">0${i + 1}</span><span class="sp-flow-stat">${esc(counts[i] || '')}</span></div>
-            ${editing
-              ? `<input type="text" class="sp-inline-input" data-sp-flow-title="${i}" value="${esc(node.title)}" aria-label="Stage ${i + 1} title">
-                 <input type="text" class="sp-inline-input small" data-sp-flow-sub="${i}" value="${esc(node.sub)}" aria-label="Stage ${i + 1} subtitle">`
-              : `<strong>${esc(node.title)}</strong><small>${esc(node.sub)}</small>`}`;
-          return `${editing
-            ? `<div class="sp-flow-node ${spState.selectedElementId === 'node:' + node.id ? 'selected' : ''}" data-sp-select="node:${esc(node.id)}">${inner}</div>`
-            : `<button type="button" class="sp-flow-node is-interactive ${spState.selectedElementId === 'node:' + node.id ? 'selected' : ''}" data-sp-flow-dest-type="${dest.type}" data-sp-flow-dest="${dest.target}" title="Open ${esc(node.title)}">${inner}</button>`}
-          ${i < nodes.length - 1 ? `<span class="sp-flow-arrow" aria-hidden="true">${STUDIO_SVGS.arrowRight}</span>` : ''}`;
-        }).join('')}
-      </div>
-      ${editing ? `<div class="sp-edge-list" aria-label="Diagram connections">
-        ${edges.map((ed, i) => `<div class="sp-edge-row">
-              <select class="sp-inline-select" data-sp-edge-from="${i}" aria-label="Connection ${i + 1} source">${nodes.map((n) => `<option value="${esc(n.id)}" ${ed.from === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
-              <span>→</span>
-              <select class="sp-inline-select" data-sp-edge-to="${i}" aria-label="Connection ${i + 1} target">${nodes.map((n) => `<option value="${esc(n.id)}" ${ed.to === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
-              <input type="text" class="sp-inline-input small" data-sp-edge-label="${i}" value="${esc(ed.label || '')}" placeholder="Edge label" aria-label="Connection ${i + 1} label">
-              <button type="button" class="sp-icon-mini" data-sp-del-edge="${i}" aria-label="Remove connection">×</button>
-            </div>`).join('')}
-        <button type="button" class="sp-link-btn" data-sp-action="addEdge">+ Add connection</button>
-      </div>` : ''}
-    </div>`;
+  function findSourceSpan(source, quote) {
+    const q = String(quote || '').trim();
+    const s = String(source || '');
+    if (!q || !s) return null;
+    if (window.briefreadReqIntel?.findQuoteOffset) {
+      return window.briefreadReqIntel.findQuoteOffset(s, q);
+    }
+    const idx = s.indexOf(q);
+    if (idx !== -1) return { start: idx, end: idx + q.length, verificationStatus: 'verified_exact' };
+    const lowIdx = s.toLowerCase().indexOf(q.toLowerCase());
+    if (lowIdx !== -1) return { start: lowIdx, end: lowIdx + q.length, verificationStatus: 'verified_normalized' };
+    return null;
+  }
+
+  function buildUnifiedItems(b) {
+    const source = String(b?.original_request || '');
+    const items = [];
+    active(b?.confirmed_items).forEach((c) => {
+      const quote = String(c.source_quote || '').trim();
+      const span = quote ? findSourceSpan(source, quote) : null;
+      const verified = Boolean(span);
+      items.push({
+        id: c.id,
+        kind: 'confirmed_list',
+        status: verified ? 'confirmed' : 'unclear',
+        verified,
+        category: c.category || 'Deliverables',
+        title: c.detail || 'Requirement',
+        quote: verified ? quote : '',
+        span,
+        explanation: verified
+          ? 'Verified verbatim in the original client request.'
+          : 'No exact matching quote found in original text — review before approving.',
+        question: verified ? '' : 'Can you confirm this requirement explicitly?',
+        approved: Boolean(c.human_approved),
+        rejected: Boolean(c.human_rejected),
+        edited: Boolean(c.human_edited),
+        raw: c,
+      });
+    });
+    active(b?.unclear_items).forEach((u) => {
+      const term = String(u.term || '').trim();
+      const span = term ? findSourceSpan(source, term) : null;
+      items.push({
+        id: u.id,
+        kind: 'unclear_list',
+        status: 'unclear',
+        verified: Boolean(span),
+        category: u.category || 'Features',
+        title: term ? `Clarify “${term}”` : (u.reason || 'Unclear wording'),
+        quote: span ? term : '',
+        span,
+        explanation: u.reason || 'Ambiguous, approximate, or conditional wording needs confirmation.',
+        question: u.suggested_question || (term ? `What specifically do you mean by “${term}”?` : ''),
+        vague: true,
+        raw: u,
+      });
+    });
+    active(b?.missing_decisions).forEach((m) => {
+      const resolved = Boolean((m.resolved_value || '').trim());
+      items.push({
+        id: m.id,
+        kind: 'missing_list',
+        status: resolved ? 'confirmed' : 'missing',
+        verified: resolved,
+        category: m.category || 'Other',
+        title: m.field || 'Missing decision',
+        quote: '',
+        span: null,
+        explanation: m.why_it_matters || 'Not mentioned in the original client request.',
+        question: resolved ? '' : (m.suggested_question || `Could you confirm ${(m.field || 'this detail').toLowerCase()}?`),
+        resolvedValue: m.resolved_value || '',
+        reviewerNote: m.reviewer_note || '',
+        approved: resolved,
+        raw: m,
+      });
+    });
+    return items;
+  }
+
+  function renderUnifiedSourceHtml(source, items) {
+    if (!source) return '<span class="sp-muted">No client message saved for this brief yet.</span>';
+    const anns = [];
+    items.forEach((it) => {
+      if (it.span && it.span.end > it.span.start && it.status !== 'missing') {
+        anns.push({ id: it.id, start: it.span.start, end: Math.min(it.span.end, source.length), status: it.status });
+      }
+    });
+    if (!anns.length) return esc(source).replace(/\n/g, '<br>');
+    const bounds = Array.from(new Set([0, source.length, ...anns.flatMap((a) => [a.start, a.end])])).sort((a, b) => a - b);
+    let html = '';
+    for (let i = 0; i < bounds.length - 1; i++) {
+      const s = bounds[i];
+      const e = bounds[i + 1];
+      const txt = esc(source.slice(s, e)).replace(/\n/g, '<br>');
+      const cov = anns.filter((a) => a.start <= s && a.end >= e);
+      if (!cov.length) { html += txt; continue; }
+      const primary = cov.some((c) => c.status === 'unclear') ? 'unclear' : 'confirmed';
+      const ids = Array.from(new Set(cov.map((c) => c.id)));
+      const focused = ids.includes(spState.highlightedReqId);
+      html += `<mark role="button" tabindex="0" class="pv-hl is-${primary}${focused ? ' is-pulse' : ''}" data-pv-jump-card="${esc(ids[0])}" data-pv-ids="${esc(ids.join(','))}" title="Linked to: ${esc(ids.join(', '))}">${txt}</mark>`;
+    }
+    return html;
+  }
+
+  function focusUnifiedItem(id, target) {
+    spState.highlightedReqId = id;
+    spState.selectedElementId = id;
+    clearTimeout(spState.pulseTimer);
+    paintStudioPane();
+    requestAnimationFrame(() => {
+      const sel = target === 'source'
+        ? `.pv-hl[data-pv-ids*="${CSS.escape(id)}"]`
+        : `#pv-card-${CSS.escape(id)}`;
+      document.querySelector(sel)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    });
+    spState.pulseTimer = setTimeout(() => {
+      if (spState.highlightedReqId === id) {
+        spState.highlightedReqId = '';
+        paintStudioPane();
+      }
+    }, 2400);
+  }
+
+  async function runUnifiedAnalysis(rawText) {
+    const clean = String(rawText || '').trim();
+    if (!clean) { splitNotice('Paste a client message before running analysis.'); return; }
+    if (spState.analysisBusy) return;
+    spState.analysisBusy = true;
+    spState.intakeText = clean;
+    paintStudioPane();
+    try {
+      const existingHuman = state.brief?.original_request === clean
+        ? active(state.brief.confirmed_items).filter((x) => x.human_approved || x.human_edited).map((x) => ({
+            id: x.id, title: x.detail, statement: x.detail, status: 'confirmed', category: x.category || 'Deliverables',
+            evidence: x.source_quote ? [{ quote: x.source_quote, ...(findSourceSpan(clean, x.source_quote) || { start: 0, end: 0 }) }] : [],
+            reviewed: Boolean(x.human_approved), edited: Boolean(x.human_edited), sourceType: 'human',
+          }))
+        : undefined;
+      const snap = window.briefreadReqIntel?.analyzeLive
+        ? await window.briefreadReqIntel.analyzeLive(clean, 'auto', existingHuman)
+        : (window.briefreadReqIntel?.analyzeSync ? window.briefreadReqIntel.analyzeSync(clean) : null);
+      if (!snap) throw new Error('Analyzer unavailable');
+
+      const prevBrief = state.brief?.original_request === clean ? state.brief : null;
+      const resolvedMap = new Map(active(prevBrief?.missing_decisions).map((m) => [String(m.field || '').toLowerCase(), m]));
+      const approvedQuotes = new Set(active(prevBrief?.confirmed_items).filter((c) => c.human_approved).map((c) => String(c.source_quote || '').toLowerCase()));
+
+      const reqs = (snap.requirements || []).filter((r) => r.status === 'confirmed' && r.evidence?.length);
+      const unclear = (snap.requirements || []).filter((r) => r.status === 'unclear');
+      const missing = snap.missingItems || [];
+
+      const nextBrief = {
+        ...(prevBrief || {}),
+        request_id: prevBrief?.request_id || ('REQ_' + Date.now().toString(36)),
+        original_request: clean,
+        decision_gate: {
+          ...(prevBrief?.decision_gate || {}),
+          project_type: snap.projectType || 'website',
+          completeness_score: (snap.readinessScore || 30) / 100,
+        },
+        confirmed_items: reqs.map((r, i) => {
+          const q = r.evidence?.[0]?.quote || '';
+          return {
+            id: r.id || `C${i + 1}`,
+            category: r.category || 'Deliverables',
+            detail: r.title || r.statement,
+            source_quote: q,
+            human_approved: Boolean(r.reviewed || approvedQuotes.has(q.toLowerCase())),
+            human_edited: Boolean(r.edited),
+          };
+        }),
+        unclear_items: unclear.map((u, i) => ({
+          id: u.id || `U${i + 1}`,
+          category: u.category || 'Features',
+          term: u.evidence?.[0]?.quote || u.title,
+          reason: u.explanation || 'Needs clarification before confirming scope.',
+          suggested_question: u.suggestedQuestion || '',
+        })),
+        missing_decisions: missing.map((m, i) => {
+          const prevM = resolvedMap.get(String(m.title || '').toLowerCase());
+          return {
+            id: m.id || `M${i + 1}`,
+            category: m.category || 'Other',
+            field: m.title || m.statement,
+            why_it_matters: m.explanation || 'Not mentioned in the original client request.',
+            suggested_question: m.suggestedQuestion || '',
+            resolved_value: prevM?.resolved_value || '',
+            reviewer_note: prevM?.reviewer_note || '',
+          };
+        }),
+        client_questions: (snap.questions || []).map((q, i) => ({
+          id: q.id || `Q${i + 1}`,
+          question: q.question,
+          priority: q.priority || 'medium',
+          reason: q.reason || '',
+          source_refs: q.sourceIds || [],
+        })),
+        exclusions: prevBrief?.exclusions || [],
+        risk_alerts: prevBrief?.risk_alerts || [],
+        definition_of_done: prevBrief?.definition_of_done || [],
+      };
+      state.brief = nextBrief;
+      if (!Array.isArray(nextBrief.definition_of_done) || !nextBrief.definition_of_done.length) {
+        nextBrief.definition_of_done = reqs.slice(0, 6).map((r, i) => ({
+          id: `DOD_${i + 1}`,
+          text: `Deliver & verify: ${r.title || r.statement}`,
+          checked: false,
+          source_refs: [r.id || `C${i + 1}`],
+        }));
+      }
+      nextBrief.sample_tasks = buildAutoBriefTasks(nextBrief);
+      state.text = clean;
+      state.demo = false;
+      spState.analysisMode = snap.analysisMode || 'verified_rules';
+      spState.sourceEditOpen = false;
+      if (typeof buildInstantBlueprint === 'function') state.blueprint = buildInstantBlueprint(nextBrief);
+      window.briefreadArtifacts.save(nextBrief);
+      if (window.briefreadPersistence) window.briefreadPersistence.autoSaveBrief(nextBrief, false);
+      const label = spState.analysisMode === 'hybrid_ai' ? 'Hybrid AI + Rules' : 'Verified Rules';
+      splitNotice(`Analysis complete (${label}) — ${reqs.length} confirmed, ${unclear.length} unclear, ${missing.length} missing.`);
+    } catch (err) {
+      splitNotice(err?.message || 'Could not run analysis.');
+    } finally {
+      spState.analysisBusy = false;
+      paintStudioPane();
+    }
   }
 
   function renderEmptyState() {
-    return `<div class="sp-empty">
-      <h3>No brief loaded yet</h3>
-      <p>Paste a client request in the chat on the left, or load a starter sample to preview requirements, flowchart, prompt, questionnaire, AI README, and ZIP files.</p>
-      <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
-        <button type="button" class="primary" data-sp-action="loadSample">Load sample brief</button>
-        <button type="button" class="secondary" data-xaction="back">Return to previous page</button>
+    const mergedPlan = window.briefreadPlanner?.renderPlannerTab ? window.briefreadPlanner.renderPlannerTab(null) : '';
+    return `<div class="pv-shell">
+      <div class="pv-empty-wrap">
+        <section class="pv-empty-card">
+          <span class="pv-empty-eyebrow">Unified Preview &amp; Requirement Intelligence</span>
+          <h2>Every word is accounted for.</h2>
+          <p>Paste any client request in any language. BriefReady extracts verified facts with exact source quotes, flags unclear terms, detects missing decisions, and syncs Tasks, Docs, and Code / ZIP automatically.</p>
+          <textarea id="pvIntakeText" class="pv-intake-textarea" maxlength="20000" aria-label="Client request to analyze" placeholder="Paste any client email, WhatsApp message, or project notes...">${esc(spState.intakeText)}</textarea>
+          <div class="pv-empty-actions">
+            <button type="button" class="secondary sp-sm-btn" data-sp-action="loadSample">Load Sample Project</button>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <button type="button" class="secondary sp-sm-btn" data-xaction="back">Back</button>
+              <button type="button" class="primary sp-sm-btn" data-sp-action="analyzeIntake" ${spState.analysisBusy ? 'disabled' : ''}>${pvIcon('scan', 14)} ${spState.analysisBusy ? 'Analyzing clauses…' : 'Analyze Requirements'}</button>
+            </div>
+          </div>
+        </section>
+        ${mergedPlan}
       </div>
     </div>`;
   }
@@ -160,284 +389,238 @@
     </div>`;
   }
 
-  function renderSourceMessage(b) {
-    const source = String(b?.original_request || '');
-    const confirmedItems = active(b?.confirmed_items);
-    const unclearItems = active(b?.unclear_items);
-    const missingCount = active(b?.missing_decisions).filter((item) => !(item.resolved_value || '').trim()).length;
-    const approvedCount = confirmedItems.filter((item) => item.human_approved && !item.human_rejected).length;
-    const reviewCount = confirmedItems.filter((item) => !item.human_approved && !item.human_rejected).length;
-    const ranges = [];
-    const addExactRanges = (value, kind, id) => {
-      const needle = String(value || '').trim();
-      if (!needle || needle.length > source.length) return;
-      const haystack = kind === 'unclear' ? source.toLocaleLowerCase() : source;
-      const wanted = kind === 'unclear' ? needle.toLocaleLowerCase() : needle;
-      let at = 0, count = 0;
-      while ((at = haystack.indexOf(wanted, at)) >= 0 && count < 4) {
-        ranges.push({ start: at, end: at + needle.length, kind, id });
-        at += Math.max(1, needle.length); count++;
-      }
-    };
-    confirmedItems.forEach((item) => {
-      addExactRanges(item.detail, 'source-linked', item.id);
-      if (!ranges.some((range) => range.kind === 'source-linked' && range.id === item.id)) {
-        addExactRanges(item.source_quote, 'source-linked', item.id);
-      }
-    });
-    unclearItems.forEach((item) => addExactRanges(item.term, 'unclear', item.id));
-    const evidenceIds = new Set(ranges.filter((range) => range.kind === 'source-linked').map((range) => range.id));
-    const evidenceCount = confirmedItems.filter((item) => evidenceIds.has(item.id)).length;
-    const boundaries = [...new Set([0, source.length, ...ranges.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
-    const chunks = [];
-    for (let i = 0; i < boundaries.length - 1; i++) {
-      const start = boundaries[i], end = boundaries[i + 1];
-      if (end <= start) continue;
-      const matches = ranges.filter((range) => range.start < end && range.end > start);
-      const kind = matches.some((range) => range.kind === 'unclear') ? 'unclear' : matches.length ? 'source-linked' : '';
-      const text = source.slice(start, end);
-      const previous = chunks[chunks.length - 1];
-      if (previous?.kind === kind) previous.text += text;
-      else chunks.push({ kind, text });
-    }
-    const sourceHtml = source
-      ? chunks.map((chunk) => chunk.kind
-        ? `<mark class="sp-source-mark is-${chunk.kind}">${esc(chunk.text)}</mark>`
-        : esc(chunk.text)).join('')
-      : '<span class="sp-source-empty">No client message has been saved for this brief.</span>';
-    const editing = spState.sourceEditOpen;
-    return `<section class="sp-source-card" aria-labelledby="spSourceTitle" data-sp-select="source-message">
-      <header class="sp-source-head">
-        <div><span class="sp-source-kicker">SOURCE</span><h3 id="spSourceTitle">Client message</h3><p>Pasted request · original wording</p></div>
-        <div class="sp-source-actions">
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="copySourceMessage" ${source ? '' : 'disabled'}>Copy</button>
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="${editing ? 'cancelSourceEdit' : 'editSourceMessage'}" ${source ? '' : 'disabled'}>${editing ? 'Cancel edit' : 'Edit message'}</button>
-        </div>
-      </header>
-      <div class="sp-source-summary" role="group" aria-label="Client message review signals">
-        <div class="sp-source-signal is-linked"><strong>${evidenceCount}</strong><span>Evidence-linked</span><small>${approvedCount} approved · ${reviewCount} to review</small></div>
-        <div class="sp-source-signal is-unclear"><strong>${unclearItems.length}</strong><span>Unclear terms</span></div>
-        <div class="sp-source-signal is-missing"><strong>${missingCount}</strong><span>Missing details</span></div>
-      </div>
-      <div class="sp-source-legend" aria-label="Message highlight legend">
-        <span><i class="is-source-linked"></i>Source match · solid underline</span>
-        <span><i class="is-unclear"></i>Unclear · dashed underline</span>
-        <span><i class="is-missing"></i>Missing · not stated</span>
-      </div>
-      ${editing ? `<div class="sp-source-editor"><label for="spSourceDraft">Edit the client message before updating this brief</label><textarea id="spSourceDraft" maxlength="20000" rows="9">${esc(spState.sourceDraft)}</textarea><p>Reanalyzing replaces the current draft and refreshes its evidence links. Nothing is sent to the client.</p><button type="button" class="primary sp-sm-btn" data-sp-action="reanalyzeSource">Update brief from message</button></div>` : `<div class="sp-source-body">${sourceHtml}</div><p class="sp-source-note">Solid underlines mark wording linked to a requirement; they do not mean you approved it. The count above separates your approvals from items still to review. Dashed underlines mark unclear terms. Missing details are listed below because they are not present in the message.</p>`}
-    </section>`;
-  }
-
   function renderPreviewTab(b) {
     if (!b) return renderEmptyState();
     const rec = art(b);
     const editing = spState.editMode;
-    const confirmed = active(b.confirmed_items);
-    const approved = confirmed.filter((x) => x.human_approved).length;
-    const unclear = active(b.unclear_items);
-    const missing = active(b.missing_decisions);
-    const openMissing = missing.filter((m) => !(m.resolved_value || '').trim()).length;
-    const questions = active(b.client_questions);
+    const source = String(b.original_request || '');
+    const allItems = buildUnifiedItems(b);
+    const confirmedItems = allItems.filter((x) => x.status === 'confirmed');
+    const unclearItems = allItems.filter((x) => x.status === 'unclear');
+    const missingItems = allItems.filter((x) => x.status === 'missing');
+    const approvedCount = confirmedItems.filter((x) => x.approved).length;
     const excl = typeof getEffectiveExclusions === 'function' ? getEffectiveExclusions(b).filter((x) => !x.dismissed) : [];
     const risks = active(b.risk_alerts);
+    const questions = active(b.client_questions);
     const comments = Array.isArray(rec.pinnedComments) ? rec.pinnedComments : (rec.pinnedComments = []);
-    const layoutClass = `sp-doc density-${esc(rec.layout.density || 'comfortable')} cols-${esc(rec.layout.columns || 'two')}`;
 
-    const changeQueueHtml = editing ? `<section class="sp-comment-queue" aria-label="Preview comments for your coding assistant">
-      <div class="sp-sec-head">
-        <div>
-          <h3>Comments for your coding assistant (${comments.length})</h3>
-          <small>Select an item in the preview and describe the change. Copy or download your notes to share them with Codex, Antigravity, or another assistant.</small>
-        </div>
-        <div class="row" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="copyAgentQueue" ${comments.length ? '' : 'disabled'}>Copy notes</button>
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="downloadAgentQueue" ${comments.length ? '' : 'disabled'}>Download notes</button>
-        </div>
-      </div>
-      <div class="sp-comment-compose">
-        <span class="sp-meta-chip">${esc(spState.selectedElementId || 'Whole brief (click an item below to target)')}</span>
-        <input type="text" id="spPinCommentInput" class="sp-inline-input grow" placeholder="Write a change note for this element…" aria-label="Pinned review comment">
-        <button type="button" class="primary sp-sm-btn" data-sp-action="addPinnedComment">Save comment</button>
-      </div>
-      ${comments.length ? `<div class="sp-list" style="margin-top:8px">${comments.map((cm) => `
-        <div class="sp-item compact sp-comment-row">
-          <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <div class="row" style="gap:6px;flex-wrap:wrap">
-              <span class="sp-id">${esc(cm.elementId)}</span>
-              <span class="sp-status-pill ${cm.status === 'resolved' ? 'is-approved' : cm.status === 'copied_for_agent' ? 'is-modified' : 'is-pending'}">${cm.status === 'copied_for_agent' ? 'Copied for agent' : cm.status === 'resolved' ? 'Resolved' : 'Draft'}</span>
-            </div>
-            <div class="row" style="gap:6px">
-              <button type="button" class="secondary sp-sm-btn" data-sp-resolve-comment="${esc(cm.id)}">${cm.status === 'resolved' ? 'Reopen' : 'Mark Resolved'}</button>
-              <button type="button" class="sp-icon-mini" data-sp-del-comment="${esc(cm.id)}" aria-label="Remove comment">×</button>
-            </div>
+    const findSignalValue = (catRx, termRx, preferUnclear = false) => {
+      const confHit = confirmedItems.find((x) => catRx.test(x.category) || termRx.test(x.title) || termRx.test(x.quote));
+      const uncHit = unclearItems.find((u) => catRx.test(u.category) || termRx.test(u.quote) || termRx.test(u.title));
+      const missHit = missingItems.find((m) => catRx.test(m.category) || termRx.test(m.title));
+      if (preferUnclear && uncHit) return `${uncHit.quote || uncHit.title} (clarify)`;
+      if (confHit) return confHit.quote || confHit.title;
+      if (uncHit) return `${uncHit.quote || uncHit.title} (clarify)`;
+      if (missHit && missHit.resolvedValue) return missHit.resolvedValue;
+      return 'To be confirmed';
+    };
+    const detectLangLabel = (txt) => {
+      if (/[\u0900-\u097F]/.test(txt)) return 'Hindi / Devanagari';
+      if (/[\u0980-\u09FF]/.test(txt)) return 'Bengali';
+      if (/[\u0B80-\u0BFF]/.test(txt)) return 'Tamil';
+      if (/[\u0600-\u06FF]/.test(txt)) return 'Arabic';
+      if (/[\u3040-\u30FF]/.test(txt)) return 'Japanese';
+      if (/[\u4E00-\u9FFF]/.test(txt)) return 'Chinese';
+      if (/\b(hai|nahi|chahiye|banwana|karna|aur|bhi|paisa|jaldi)\b/i.test(txt)) return 'Hinglish / Bilingual';
+      return 'English';
+    };
+    const budgetSignal = findSignalValue(/\bBudget\b/i, /\b(budget|cost|price|fee|around\s+\d|\d+\s*k\b|₹|\$|usd|inr|rupees?)\b/i, true);
+    const deadlineSignal = findSignalValue(/\b(Timeline|Constraint)\b/i, /\b(deadline|timeline|target date|delivery date|due date|asap|soon|urgent\w*|next week|next month|next quarter|\d+\s*(?:days?|weeks?|months?))\b/i, true);
+    const platformSignal = findSignalValue(/\b(Platform|Deliverable)\b/i, /\b(website|mobile|ios|android|web|responsive|shopify|saas|video|reel|e-?commerce)\b/i, false);
+    const inputLangLabel = detectLangLabel(source);
+    const briefTasksCount = getBriefBoardTasks(b).length;
+
+    const rd = window.briefreadSamples?.computeBriefReadiness ? window.briefreadSamples.computeBriefReadiness(b) : null;
+    const readinessScore = rd ? rd.score : Math.round((confirmedItems.length / Math.max(1, confirmedItems.length + unclearItems.length + missingItems.length)) * 100);
+    const rdClass = readinessScore >= 75 ? 'is-high' : readinessScore >= 40 ? '' : 'is-low';
+    const modeLabel = spState.analysisMode === 'hybrid_ai' ? 'Hybrid AI + Rules' : spState.analysisMode === 'rule_fallback' ? 'Verified Rules' : 'Source-linked';
+    const projType = title(b?.decision_gate?.project_type || 'website');
+
+    const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
+    const bannerHtml = state.demo
+      ? `<div class="pv-banner is-sample" role="status">
+          <div class="pv-banner-copy"><strong>Interactive sample brief</strong><span>Click any phrase or card to jump between exact quotes, test edits, and preview exports.</span></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="primary sp-sm-btn" data-sp-action="duplicateSample">Use as starting point</button>
+            ${!gUser ? '<button type="button" class="secondary sp-sm-btn" data-sp-action="duplicateSampleSignedIn">Sign in to save</button>' : ''}
           </div>
-          <p class="sp-item-main">${esc(cm.comment)}</p>
-        </div>
-      `).join('')}</div>` : '<p class="sp-muted" style="margin:6px 0 0">Select a requirement, stage, or section in the preview, then write a change note here.</p>'}
-    </section>` : '';
+        </div>`
+      : (!gUser
+        ? `<div class="pv-banner" role="status">
+            <div class="pv-banner-copy"><strong>Guest mode</strong><span>Edits stay local in this browser. Sign in with Google anytime to save across sessions.</span></div>
+            <button type="button" class="secondary sp-sm-btn" data-setup-action="signin-page">Sign in to save</button>
+          </div>`
+        : '');
 
-    return `<div class="${layoutClass}">
-      ${editing ? `<div class="sp-edit-toolbar" role="toolbar" aria-label="Editor controls">
-        <div class="row" style="gap:6px;flex-wrap:wrap">
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="undo" ${rec.undoStack.length ? '' : 'disabled'}>Undo</button>
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="redo" ${rec.redoStack.length ? '' : 'disabled'}>Redo</button>
-          <select class="sp-inline-select" data-sp-layout="density" aria-label="Layout density">
-            <option value="comfortable" ${rec.layout.density === 'comfortable' ? 'selected' : ''}>Comfortable</option>
-            <option value="compact" ${rec.layout.density === 'compact' ? 'selected' : ''}>Compact</option>
-          </select>
-          <select class="sp-inline-select" data-sp-layout="columns" aria-label="Column layout">
-            <option value="two" ${rec.layout.columns === 'two' ? 'selected' : ''}>2 columns</option>
-            <option value="single" ${rec.layout.columns === 'single' ? 'selected' : ''}>Single column</option>
-          </select>
-          <label class="sp-inline-check"><input type="checkbox" data-sp-layout="showFlowchart" ${rec.layout.showFlowchart ? 'checked' : ''}> Flowchart</label>
-        </div>
-        <div class="row" style="gap:6px">
-          <button type="button" class="secondary sp-sm-btn" data-sp-action="syncWithAi" ${spState.syncBusy ? 'disabled' : ''}>${spState.syncBusy ? 'Checking AI…' : 'Sync with AI'}</button>
-          <button type="button" class="primary sp-sm-btn" data-sp-action="saveAndExit">Save & Preview</button>
-        </div>
-      </div>` : (rec.staleArtifacts.length ? `<div class="sp-sync-banner" role="status">
-        <span>Edits detected · Tabs to update: <strong>${esc(rec.staleArtifacts.join(', '))}</strong></span>
-        <div class="row" style="gap:6px">
-          <button type="button" class="primary sp-sm-btn" data-sp-action="syncWithAi">Sync with AI</button>
-        </div>
-      </div>` : '')}
-      ${changeQueueHtml}
+    const syncBannerHtml = rec.staleArtifacts.length
+      ? `<div class="pv-banner is-sync" role="status">
+          <div class="pv-banner-copy"><strong>Edits ready to sync</strong><span>Out of sync: ${esc(rec.staleArtifacts.join(', '))}</span></div>
+          <button type="button" class="primary sp-sm-btn" data-sp-action="syncWithAi" ${spState.syncBusy ? 'disabled' : ''}>${spState.syncBusy ? 'Syncing…' : 'Sync with AI'}</button>
+        </div>`
+      : '';
 
-      <div class="sp-doc-head">
-        <div class="grow stack" style="gap:6px">
-          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-            ${rec.baseline_locked ? tag('Baseline locked', true) : ''}
-            ${tag('Source-linked', false)}
-            ${rec.updatedAt ? `<span class="sp-muted" style="font-size:12px">Updated ${esc(new Date(rec.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
-          </div>
-          ${editing
-            ? `<input type="text" class="sp-inline-h1" data-sp-meta="customTitle" value="${esc(getBriefTitle(b))}" aria-label="Project title">
-               <textarea class="sp-inline-textarea" rows="2" data-sp-meta="customSummary" aria-label="Project summary">${esc(getBriefSummary(b))}</textarea>`
-            : `<h2>${esc(getBriefTitle(b))}</h2><p class="sp-muted">${esc(getBriefSummary(b))}</p>`}
-        </div>
-      </div>
+    const filteredItems = allItems.filter((it) => {
+      if (spState.reviewFilter === 'all') return true;
+      if (spState.reviewFilter === 'vague') return Boolean(it.vague || it.category === 'Design / Style');
+      return it.status === spState.reviewFilter;
+    });
 
-      ${renderSourceMessage(b)}
-
-      <div class="sp-kpi-strip" role="region" aria-label="Brief summary counts">
-        <div class="sp-kpi-cell"><span>Requirements</span><strong>${confirmed.length}</strong></div>
-        <div class="sp-kpi-cell"><span>Approved</span><strong>${approved}</strong></div>
-        <div class="sp-kpi-cell"><span>Open decisions</span><strong>${openMissing}</strong></div>
-        <div class="sp-kpi-cell"><span>Exclusions</span><strong>${excl.length}</strong></div>
-      </div>
-
-      ${(rec.layout.showFlowchart || editing) ? `<section class="sp-section">
-        <div class="sp-sec-head"><h3>Project Pipeline</h3><small>${editing ? 'Edit stages and connections' : 'Click any stage to jump directly'}</small></div>
-        ${renderFlowchart(b, editing)}
-      </section>` : ''}
-
-      <section class="sp-section">
-        <div class="sp-sec-head"><h3>Requirements & Source Evidence (${confirmed.length})</h3><small>${approved} approved · ${confirmed.filter((x) => x.human_rejected).length} rejected</small></div>
-        <div class="sp-list">
-          ${confirmed.length ? confirmed.map((item) => {
-            const stLabel = item.human_approved ? 'Approved' : item.human_rejected ? 'Rejected' : item.human_edited ? 'Modified' : !item.source_quote ? 'Source missing' : 'Pending review';
-            const stCls = item.human_approved ? 'approved' : item.human_rejected ? 'rejected' : item.human_edited ? 'modified' : !item.source_quote ? 'missing' : 'pending';
-            const qText = String(item.source_quote || '');
-            const longQ = qText.length > 140;
-            return `<article class="sp-item sp-req-row ${spState.selectedElementId === 'req:' + item.id ? 'selected' : ''}" data-sp-select="req:${esc(item.id)}">
-              <div class="sp-req-head">
-                <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
-                  ${tag(item.category || 'Requirement')}
-                  <span class="sp-id">${esc(item.id)}</span>
-                  <span class="sp-status-pill is-${stCls}">${stLabel}</span>
-                </div>
-                <div class="sp-req-actions">
-                  <button type="button" class="sp-ask-btn" data-sp-ask-line="${esc(qText || item.detail)}" data-sp-ask-id="${esc(item.id)}" title="Ask AI about this line">Ask AI</button>
-                  <button type="button" class="sp-chip-btn ${item.human_approved ? 'on' : ''}" data-sp-toggle-approve="${esc(item.id)}">${item.human_approved ? 'Approved' : 'Approve'}</button>
-                  <button type="button" class="sp-chip-btn reject ${item.human_rejected ? 'on' : ''}" data-sp-toggle-reject="${esc(item.id)}">${item.human_rejected ? 'Rejected' : 'Reject'}</button>
+    const boardCardsHtml = filteredItems.length
+      ? filteredItems.map((it) => {
+          const isEditing = spState.editingItemId === it.id;
+          const isHl = spState.highlightedReqId === it.id;
+          if (isEditing) {
+            return `<article class="pv-card is-${it.status}" id="pv-card-${esc(it.id)}">
+              <div class="pv-add-form" style="border:0;padding:0;background:transparent">
+                <input data-pv-ed-title="${esc(it.id)}" value="${esc(it.kind === 'unclear_list' ? (it.raw.term || '') : (it.kind === 'missing_list' ? (it.raw.field || '') : (it.raw.detail || '')))}" placeholder="Requirement title">
+                <textarea rows="2" data-pv-ed-note="${esc(it.id)}" placeholder="Reasoning / explanation">${esc(it.explanation)}</textarea>
+                <div class="row" style="gap:6px;flex-wrap:wrap">
+                  <select data-pv-ed-cat="${esc(it.id)}" style="flex:1 1 160px">${PV_CATEGORIES.map((c) => `<option value="${esc(c)}" ${it.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+                  <button type="button" class="secondary sp-sm-btn" data-pv-cancel-edit="1">Cancel</button>
+                  <button type="button" class="primary sp-sm-btn" data-pv-save-edit="${esc(it.id)}" data-pv-kind="${esc(it.kind)}">Save</button>
                 </div>
               </div>
-              ${editing
-                ? `<input type="text" class="sp-inline-input" data-sp-req-detail="${esc(item.id)}" value="${esc(item.detail)}" aria-label="Requirement ${esc(item.id)}">`
-                : `<p class="sp-item-main">${esc(item.detail)}</p>`}
-              ${qText ? (longQ
-                ? `<details class="sp-quote-wrap"><summary class="sp-quote"><strong>Source quote:</strong> “${esc(qText.slice(0, 120))}…” <small>Expand</small></summary><blockquote class="sp-quote is-full">“${esc(qText)}”</blockquote></details>`
-                : `<blockquote class="sp-quote"><strong>Source quote:</strong> “${esc(qText)}”</blockquote>`) : `<p class="sp-muted" style="font-size:12px">No verbatim quote attached — review before approving.</p>`}
             </article>`;
-          }).join('') : '<p class="sp-muted">No confirmed requirements extracted yet.</p>'}
-        </div>
-      </section>
+          }
+          const statusLbl = it.status === 'confirmed' ? 'CONFIRMED' : it.status === 'unclear' ? 'UNCLEAR' : 'MISSING';
+          const statusIco = it.status === 'confirmed' ? 'check' : it.status === 'unclear' ? 'alert' : 'gap';
+          const stateBadge = it.approved ? '<span class="pv-chip-meta is-ok">Approved</span>' : it.rejected ? '<span class="pv-chip-meta">Skipped</span>' : it.edited ? '<span class="pv-chip-meta">Edited</span>' : '';
+          return `<article class="pv-card is-${it.status}${it.rejected ? ' is-rejected' : ''}${isHl ? ' is-pulse' : ''}" id="pv-card-${esc(it.id)}" data-sp-select="${esc(it.id)}">
+            <div class="pv-card-top">
+              <span class="pv-status is-${it.status}">${pvIcon(statusIco, 11)} ${statusLbl}</span>
+              <span class="pv-chip-meta">${esc(it.category)}</span>
+              ${stateBadge}
+              <div class="pv-card-tools">
+                <button type="button" class="pv-icon-btn" data-sp-ask-line="${esc(it.quote || it.title)}" data-sp-ask-id="${esc(it.id)}" title="Ask AI about this item" aria-label="Ask AI">${pvIcon('chat', 12)}</button>
+                ${it.kind === 'confirmed_list' ? `<button type="button" class="pv-icon-btn${it.approved ? ' is-active' : ''}" data-sp-toggle-approve="${esc(it.id)}" title="${it.approved ? 'Approved' : 'Approve requirement'}" aria-label="Approve">${pvIcon('check', 12)}</button>` : ''}
+                ${it.kind === 'confirmed_list' ? `<button type="button" class="pv-icon-btn${it.rejected ? ' is-reject-active' : ''}" data-sp-toggle-reject="${esc(it.id)}" title="${it.rejected ? 'Restore' : 'Skip / Reject'}" aria-label="Reject">${pvIcon('x', 12)}</button>` : ''}
+                <button type="button" class="pv-icon-btn" data-pv-edit-item="${esc(it.id)}" title="Edit item" aria-label="Edit">${pvIcon('edit', 12)}</button>
+                <button type="button" class="pv-icon-btn is-danger" data-pv-del-item="${esc(it.id)}" data-pv-kind="${esc(it.kind)}" title="Delete item" aria-label="Delete">${pvIcon('trash', 12)}</button>
+              </div>
+            </div>
+            <div class="pv-card-title">${esc(it.title)}</div>
+            ${it.quote
+              ? `<button type="button" class="pv-quote-btn" data-pv-jump-src="${esc(it.id)}" title="Highlight quote in client message">Evidence: “${esc(it.quote)}”</button>`
+              : (it.status === 'missing' ? '<span class="pv-no-quote">Not present in original request — no fabricated quote.</span>' : (it.resolvedValue ? `<span class="pv-chip-meta is-ok">Answer: ${esc(it.resolvedValue)}</span>` : ''))}
+            <p class="pv-card-note">${esc(it.explanation)}</p>
+            ${it.question ? `<p class="pv-card-q"><strong>Question:</strong> ${esc(it.question)}</p>` : ''}
+            ${it.kind === 'missing_list' ? `<div class="pv-card-actions">
+              <button type="button" class="pv-mini-btn" data-sp-quick-resolve="${esc(it.id)}">${it.resolvedValue ? 'Edit answer' : 'Mark resolved'}</button>
+              <button type="button" class="pv-mini-btn" data-sp-dec-note="${esc(it.id)}">${it.reviewerNote ? 'Edit note' : 'Add note'}</button>
+              <button type="button" class="pv-mini-btn" data-sp-gen-q="${esc(it.id)}">Send to Docs</button>
+            </div>` : ''}
+          </article>`;
+        }).join('')
+      : '<div class="pv-empty-inline">No items match this filter yet. Try switching filters or adding a requirement above.</div>';
 
-      <div class="sp-two-col">
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Pending Decisions (${openMissing}/${missing.length})</h3><button type="button" class="sp-link-btn" data-nav="decision">Open Decision Gate</button></div>
-          <div class="sp-list">
-            ${missing.length ? missing.map((m) => {
-              const resolved = Boolean((m.resolved_value || '').trim());
-              return `<div class="sp-item compact">
-                <div class="row" style="justify-content:space-between;gap:8px">
-                  <strong>${esc(m.field)}</strong>
-                  <span class="sp-status-pill ${resolved ? 'is-approved' : 'is-pending'}">${resolved ? 'Resolved' : 'To be confirmed'}</span>
-                </div>
-                ${m.why_it_matters ? `<small class="sp-muted">${esc(m.why_it_matters)}</small>` : ''}
-                ${editing
-                  ? `<input type="text" class="sp-inline-input small" data-sp-dec-val="${esc(m.id)}" value="${esc(m.resolved_value || '')}" placeholder="To be confirmed" aria-label="Decision ${esc(m.field)}">`
-                  : (resolved ? `<span class="sp-dec-val ok">${esc(m.resolved_value)}</span>` : '')}
-              </div>`;
-            }).join('') : '<div class="sp-completed-note">All project decisions are resolved.</div>'}
+    const dod = active(b.definition_of_done);
+    const dodDone = dod.filter((d) => d.checked).length;
+    const verifiedPct = rd ? rd.verifiedPct : (confirmedItems.length ? 100 : 0);
+    const approvedPct = confirmedItems.length ? Math.round((approvedCount / confirmedItems.length) * 100) : 0;
+    const resolvedDecisionsCount = missingItems.filter((m) => m.resolvedValue).length;
+    const resolvedPct = missingItems.length ? Math.round((resolvedDecisionsCount / missingItems.length) * 100) : 100;
+    const dodPct = dod.length ? Math.round((dodDone / dod.length) * 100) : 0;
+    const nextHint = rd?.nextHint || (missingItems.length > resolvedDecisionsCount ? 'Confirm open client decisions before locking budget or timeline.' : 'Approve verified items before generating final handoff docs.');
+    const optA = b.option_a || {
+      title: 'Option A · Lean Phase 1',
+      summary: confirmedItems.length
+        ? `Core verified scope (${confirmedItems.slice(0, 3).map((x) => x.title).join(', ')})`
+        : 'Core confirmed deliverables only — unconfirmed items deferred.',
+      items: confirmedItems.slice(0, 4).map((x) => x.title),
+    };
+    const optB = b.option_b || {
+      title: 'Option B · Full Requested Scope',
+      summary: 'Includes Phase 1 core plus conditional/unclear items once client confirms open decisions.',
+      items: [...confirmedItems.slice(0, 3).map((x) => x.title), ...unclearItems.slice(0, 3).map((u) => `${u.title} (pending clarity)`)],
+    };
+
+    const editToolbarHtml = editing
+      ? `<div class="pv-banner" role="toolbar" aria-label="Editor controls">
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="secondary sp-sm-btn" data-sp-action="undo" ${rec.undoStack.length ? '' : 'disabled'}>Undo</button>
+            <button type="button" class="secondary sp-sm-btn" data-sp-action="redo" ${rec.redoStack.length ? '' : 'disabled'}>Redo</button>
+            <select class="sp-inline-select" data-sp-layout="density" aria-label="Layout density">
+              <option value="comfortable" ${rec.layout.density === 'comfortable' ? 'selected' : ''}>Comfortable</option>
+              <option value="compact" ${rec.layout.density === 'compact' ? 'selected' : ''}>Compact</option>
+            </select>
+          </div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            <button type="button" class="secondary sp-sm-btn" data-sp-action="syncWithAi" ${spState.syncBusy ? 'disabled' : ''}>Sync with AI</button>
+            <button type="button" class="primary sp-sm-btn" data-sp-action="saveAndExit">Save &amp; Done</button>
+          </div>
+        </div>`
+      : '';
+
+    const fullDetailsSectionsHtml = `
+      <div class="pv-context-grid">
+        <section class="pv-context-card">
+          <h4>Open Decisions (${missingItems.filter((m) => !m.resolvedValue).length}/${missingItems.length}) <button type="button" class="pv-mini-btn" data-sp-tab="questionnaire">Questionnaire →</button></h4>
+          ${missingItems.length ? `<div class="stack" style="gap:8px">${missingItems.map((m) => `<div class="sp-item compact">
+            <div class="row" style="justify-content:space-between;gap:8px;align-items:center">
+              <strong>${esc(m.title)}</strong>
+              <span class="sp-status-pill ${m.resolvedValue ? 'is-approved' : 'is-pending'}">${m.resolvedValue ? 'Confirmed' : 'To be confirmed'}</span>
+            </div>
+            ${m.explanation ? `<small class="sp-muted">${esc(m.explanation)}</small>` : ''}
+            ${m.resolvedValue ? `<span class="sp-dec-val ok">${esc(m.resolvedValue)}</span>` : ''}
+            ${m.reviewerNote ? `<small class="sp-dec-note">Note: ${esc(m.reviewerNote)}</small>` : ''}
+            <div class="row" style="gap:5px;flex-wrap:wrap;margin-top:4px">
+              <button type="button" class="pv-mini-btn" data-sp-quick-resolve="${esc(m.id)}">${m.resolvedValue ? 'Edit answer' : 'Mark resolved'}</button>
+              <button type="button" class="pv-mini-btn" data-sp-dec-note="${esc(m.id)}">${m.reviewerNote ? 'Edit note' : 'Add note'}</button>
+              <button type="button" class="pv-mini-btn" data-sp-gen-q="${esc(m.id)}">Add question</button>
+            </div>
+          </div>`).join('')}</div>` : '<div class="pv-empty-inline">All key decisions are confirmed.</div>'}
+        </section>
+
+        <section class="pv-context-card">
+          <h4>Questions for Your Client (${questions.length}) <button type="button" class="pv-mini-btn" data-sp-tab="questionnaire">View All &amp; Copy →</button></h4>
+          ${questions.length ? `<div class="stack" style="gap:6px">${questions.slice(0, 6).map((q, qi) => `<div class="sp-item compact">
+            <div class="row" style="justify-content:space-between;gap:6px"><small class="sp-muted">Q${qi + 1} · ${esc(title(q.priority || 'medium'))}</small></div>
+            <p class="sp-item-main" style="margin:2px 0 0;font-size:12.5px">${esc(q.question)}</p>
+          </div>`).join('')}${questions.length > 6 ? `<small class="sp-muted">+${questions.length - 6} more in Questionnaire tab</small>` : ''}</div>` : '<div class="pv-empty-inline">No open questions remaining.</div>'}
+        </section>
+
+        <section class="pv-context-card">
+          <h4>Words That Need Clarity &amp; Risks (${unclearItems.length + risks.length})</h4>
+          <ul class="pv-context-list">
+            ${unclearItems.map((u) => `<li><strong>${esc(u.quote || u.title)}:</strong> ${esc(u.explanation)}</li>`).join('')}
+            ${risks.map((rk) => `<li><strong>Risk — ${esc(rk.title)}:</strong> ${esc(rk.reason)}</li>`).join('')}
+            ${(!unclearItems.length && !risks.length) ? '<li>No ambiguous wording or risk alerts detected.</li>' : ''}
+          </ul>
+        </section>
+
+        <section class="pv-context-card">
+          <h4>Not Included / Exclusions (${excl.length})</h4>
+          ${excl.length ? `<div class="stack" style="gap:6px">${excl.map((ex, i) => `<div class="sp-item compact">${editing
+            ? `<input type="text" class="sp-inline-input small" data-sp-excl-item="${esc(ex.id || i)}" value="${esc(ex.item)}" aria-label="Exclusion ${i + 1}">`
+            : `<p class="sp-item-main" style="margin:0;font-size:12.5px">${esc(ex.item)}</p>`}</div>`).join('')}</div>` : '<div class="pv-empty-inline">No explicit exclusions listed yet.</div>'}
+        </section>
+
+        <section class="pv-context-card">
+          <h4>Definition of Done (${dodDone}/${dod.length}) ${editing ? '<button type="button" class="pv-mini-btn" data-pv-action="addDod">+ Add DoD</button>' : ''}</h4>
+          ${dod.length ? `<div class="stack" style="gap:6px">${dod.map((d) => `<label class="row" style="gap:8px;align-items:flex-start;font-size:12.5px;cursor:pointer">
+            <input type="checkbox" data-pv-dod-check="${esc(d.id)}" ${d.checked ? 'checked' : ''} style="margin-top:2px">
+            <span style="${d.checked ? 'text-decoration:line-through;opacity:.65' : ''}">${esc(d.text)}</span>
+          </label>`).join('')}</div>` : '<div class="pv-empty-inline">Confirm requirements to generate acceptance checklist items.</div>'}
+        </section>
+
+        <section class="pv-context-card">
+          <h4>Scope Options (Option A vs Option B)</h4>
+          <div class="stack" style="gap:8px">
+            <div class="sp-item compact">
+              <strong>${esc(optA.title || 'Option A · Lean MVP')}</strong>
+              <small class="sp-muted">${esc(optA.summary || '')}</small>
+              ${(optA.items || []).length ? `<ul class="pv-context-list" style="margin-top:4px">${(optA.items || []).slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            </div>
+            <div class="sp-item compact">
+              <strong>${esc(optB.title || 'Option B · Full Scope')}</strong>
+              <small class="sp-muted">${esc(optB.summary || '')}</small>
+              ${(optB.items || []).length ? `<ul class="pv-context-list" style="margin-top:4px">${(optB.items || []).slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            </div>
           </div>
         </section>
 
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Client Questions (${questions.length})</h3><button type="button" class="sp-link-btn" data-sp-tab="questionnaire">Open all</button></div>
-          <div class="sp-list">
-            ${questions.length ? questions.map((q) => `
-              <div class="sp-item compact">
-                ${editing
-                  ? `<input type="text" class="sp-inline-input small" data-sp-q-text="${esc(q.id)}" value="${esc(q.question)}" aria-label="Question ${esc(q.id)}">`
-                  : `<p class="sp-item-main">${esc(q.question)}</p>`}
-                <small class="sp-muted">${esc(title(q.priority || 'medium'))} priority</small>
-              </div>`).join('') : '<div class="sp-completed-note">No open client questions remaining.</div>'}
-          </div>
-        </section>
-      </div>
-
-      <div class="sp-two-col">
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Reference Links (${rec.links.length})</h3>${editing ? '<button type="button" class="sp-link-btn" data-sp-action="addLink">+ Add link</button>' : ''}</div>
-          <div class="sp-list">
-            ${rec.links.map((lnk, i) => {
-              const safeHref = window.briefreadArtifacts.sanitizeUrl(lnk.url);
-              return `<div class="sp-item compact">
-                ${editing
-                  ? `<div class="stack" style="gap:5px">
-                      <input type="text" class="sp-inline-input small" data-sp-link-label="${i}" value="${esc(lnk.label)}" placeholder="Link label" aria-label="Link ${i + 1} label">
-                      <input type="url" class="sp-inline-input small" data-sp-link-url="${i}" value="${esc(lnk.url)}" placeholder="https://example.com" aria-label="Link ${i + 1} URL">
-                      <div class="row"><input type="text" class="sp-inline-input small grow" data-sp-link-note="${i}" value="${esc(lnk.note || '')}" placeholder="Description" aria-label="Link ${i + 1} description"><button type="button" class="sp-icon-mini" data-sp-del-link="${i}" aria-label="Delete link">×</button></div>
-                    </div>`
-                  : `${safeHref ? `<a class="sp-ext-link" href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer">${esc(lnk.label || safeHref)}</a>` : `<strong>${esc(lnk.label || 'Reference link')}</strong>`}${lnk.note ? `<small class="sp-muted">${esc(lnk.note)}</small>` : ''}`}
-              </div>`;
-            }).join('')}
-          </div>
-        </section>
-
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Visual Assets & Alt Text (${rec.assets.length})</h3>${editing ? '<button type="button" class="sp-link-btn" data-sp-action="addAsset">+ Add asset</button>' : ''}</div>
-          <div class="sp-list">
-            ${rec.assets.map((as, i) => {
-              const safeImg = window.briefreadArtifacts.sanitizeUrl(as.url);
-              return `<div class="sp-item compact">
-                ${editing
-                  ? `<div class="stack" style="gap:5px">
-                      <input type="text" class="sp-inline-input small" data-sp-asset-title="${i}" value="${esc(as.title)}" placeholder="Asset title" aria-label="Asset ${i + 1} title">
-                      <input type="url" class="sp-inline-input small" data-sp-asset-url="${i}" value="${esc(as.url)}" placeholder="https://... (optional image URL)" aria-label="Asset ${i + 1} URL">
-                      <div class="row"><input type="text" class="sp-inline-input small grow" data-sp-asset-alt="${i}" value="${esc(as.alt || '')}" placeholder="Image description / alt text" aria-label="Asset ${i + 1} alt text"><button type="button" class="sp-icon-mini" data-sp-del-asset="${i}" aria-label="Delete asset">×</button></div>
-                    </div>`
-                  : `${safeImg ? `<img class="sp-asset-thumb" src="${esc(safeImg)}" alt="${esc(as.alt || as.title)}">` : ''}<strong>${esc(as.title)}</strong><small class="sp-muted">${esc(as.alt || 'No description yet')}</small>`}
-              </div>`;
-            }).join('')}
-          </div>
-        </section>
-      </div>
-
-      <div class="sp-two-col">
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Scope Matrix Table</h3>${editing ? '<button type="button" class="sp-link-btn" data-sp-action="addRow">+ Add row</button>' : ''}</div>
+        <section class="pv-context-card" style="grid-column:1/-1">
+          <h4>Scope Matrix Table (${rec.scopeTable.length}) ${editing ? '<button type="button" class="pv-mini-btn" data-sp-action="addRow">+ Add row</button>' : ''}</h4>
           <div class="sp-table-wrap">
             <table class="sp-data-table">
               <thead><tr><th>Item</th><th>Owner</th><th>Status</th>${editing ? '<th></th>' : ''}</tr></thead>
@@ -452,48 +635,176 @@
             </table>
           </div>
         </section>
-
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Action Buttons & Notes</h3>${editing ? '<button type="button" class="sp-link-btn" data-sp-action="addButton">+ Add button</button>' : ''}</div>
-          <div class="sp-list">
-            <div class="row" style="gap:8px;flex-wrap:wrap">
-              ${rec.buttons.map((btnObj, i) => editing
-                ? `<div class="sp-edge-row">
-                    <input type="text" class="sp-inline-input small" data-sp-btn-label="${i}" value="${esc(btnObj.label)}" aria-label="Button ${i + 1} label">
-                    <select class="sp-inline-select" data-sp-btn-target="${i}" aria-label="Button ${i + 1} target">${['preview', 'prompt', 'questionnaire', 'readme', 'code', 'plugins'].map((t) => `<option value="${t}" ${btnObj.targetTab === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
-                    <button type="button" class="sp-icon-mini" data-sp-del-btn="${i}" aria-label="Remove button">×</button>
-                  </div>`
-                : `<button type="button" class="secondary sp-sm-btn" data-sp-tab="${esc(btnObj.targetTab || 'questionnaire')}">${esc(btnObj.label)}</button>`).join('')}
-            </div>
-            ${editing
-              ? `<textarea class="sp-inline-textarea" rows="3" data-sp-notes-list="1" placeholder="One checklist item or scope note per line…" aria-label="Custom notes list">${esc((rec.notesList || []).join('\n'))}</textarea>`
-              : ((rec.notesList || []).length ? `<ul class="sp-md-list">${rec.notesList.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '')}
-          </div>
-        </section>
       </div>
 
-      ${unclear.length || risks.length || excl.length ? `<div class="sp-two-col">
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Unclear Terms & Risks</h3></div>
-          <div class="sp-list">
-            ${unclear.map((u) => `<div class="sp-item compact"><strong>${esc(u.term)}</strong><small class="sp-muted">${esc(u.reason)}</small></div>`).join('')}
-            ${risks.map((r) => `<div class="sp-item compact"><strong>${esc(r.title)}</strong><small class="sp-muted">${esc(r.reason)}</small></div>`).join('')}
-          </div>
-        </section>
-        <section class="sp-section">
-          <div class="sp-sec-head"><h3>Explicit Exclusions (${excl.length})</h3></div>
-          <div class="sp-list">
-            ${excl.length ? excl.map((ex, i) => `<div class="sp-item compact">${editing
-              ? `<input type="text" class="sp-inline-input small" data-sp-excl-item="${esc(ex.id || i)}" value="${esc(ex.item)}" aria-label="Exclusion ${i + 1}">`
-              : `<p class="sp-item-main">${esc(ex.item)}</p>`}</div>`).join('') : '<p class="sp-muted">No exclusions listed.</p>'}
-          </div>
-        </section>
-      </div>` : ''}
+      ${window.briefreadPlanner?.renderPlannerTab ? window.briefreadPlanner.renderPlannerTab(b) : ''}
 
-      ${rec.auditEvents.length ? `<section class="sp-section">
-        <div class="sp-sec-head"><h3>Recent Artifact Audit Trail (${rec.auditEvents.length})</h3></div>
-        <div class="sp-audit-strip">${rec.auditEvents.slice(0, 6).map((ev) => `<div class="sp-audit-row"><span class="sp-meta-chip">${esc(ev.actor)}</span><span class="grow">${esc(ev.detail)}</span><small class="sp-muted">${esc(new Date(ev.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</small></div>`).join('')}</div>
-      </section>` : ''}
+      <div class="pv-context-grid">
+        <div class="pv-context-card">
+          <h4>Reference Links (${rec.links.length}) ${editing ? '<button type="button" class="pv-mini-btn" data-sp-action="addLink">+ Add</button>' : ''}</h4>
+          ${rec.links.length ? rec.links.map((lnk, i) => {
+            const safeHref = window.briefreadArtifacts.sanitizeUrl(lnk.url);
+            return editing
+              ? `<div class="stack" style="gap:4px"><input class="sp-inline-input small" data-sp-link-label="${i}" value="${esc(lnk.label)}" placeholder="Label"><input class="sp-inline-input small" data-sp-link-url="${i}" value="${esc(lnk.url)}" placeholder="https://..."></div>`
+              : `<div style="font-size:12.5px">${safeHref ? `<a href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer">${esc(lnk.label || safeHref)}</a>` : `<strong>${esc(lnk.label)}</strong>`}${lnk.note ? ` <span class="sp-muted">— ${esc(lnk.note)}</span>` : ''}</div>`;
+          }).join('') : '<div class="pv-empty-inline">No reference links yet.</div>'}
+        </div>
+        <div class="pv-context-card">
+          <h4>Visual Assets (${rec.assets.length}) ${editing ? '<button type="button" class="pv-mini-btn" data-sp-action="addAsset">+ Add</button>' : ''}</h4>
+          ${rec.assets.length ? rec.assets.map((as, i) => editing
+            ? `<div class="stack" style="gap:4px"><input class="sp-inline-input small" data-sp-asset-title="${i}" value="${esc(as.title)}" placeholder="Title"><input class="sp-inline-input small" data-sp-asset-url="${i}" value="${esc(as.url)}" placeholder="Image URL"></div>`
+            : `<div style="font-size:12.5px"><strong>${esc(as.title)}</strong> <span class="sp-muted">${esc(as.alt || '')}</span></div>`).join('') : '<div class="pv-empty-inline">No assets attached yet.</div>'}
+        </div>
+        <div class="pv-context-card" style="grid-column:1/-1">
+          <h4>Review Notes &amp; Audit (${comments.length} notes · ${rec.auditEvents.length} events) <button type="button" class="pv-mini-btn" data-sp-action="copyAgentQueue" ${comments.length ? '' : 'disabled'}>Copy notes</button></h4>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            <input type="text" id="spPinCommentInput" class="sp-inline-input grow" placeholder="Add a review note for this brief..." aria-label="Pinned review comment">
+            <button type="button" class="primary sp-sm-btn" data-sp-action="addPinnedComment">Save note</button>
+          </div>
+          ${comments.length ? `<ul class="pv-context-list">${comments.map((cm) => `<li><strong>${esc(cm.elementId)}:</strong> ${esc(cm.comment)}</li>`).join('')}</ul>` : ''}
+          ${rec.auditEvents.length ? `<ul class="pv-context-list">${rec.auditEvents.slice(0, 5).map((ev) => `<li><strong>${esc(ev.actor)}</strong> — ${esc(ev.detail)}</li>`).join('')}</ul>` : ''}
+        </div>
+      </div>`;
+
+    return `<div class="pv-shell">
+      ${editToolbarHtml}
+      ${bannerHtml}
+      ${syncBannerHtml}
+
+      <header class="pv-hero">
+        <div class="pv-hero-left">
+          <div class="pv-eyebrow-row">
+            <span class="pv-badge-meta">${esc(projType)}</span>
+            <span class="pv-badge-meta is-ai">${esc(modeLabel)}</span>
+            ${rec.baseline_locked ? '<span class="pv-badge-meta">Baseline locked</span>' : ''}
+            ${rec.updatedAt || b.savedAt ? `<span>Updated ${esc(new Date(rec.updatedAt || b.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
+          </div>
+          ${editing
+            ? `<input type="text" class="sp-inline-h1" data-sp-meta="customTitle" value="${esc(getBriefTitle(b))}" aria-label="Project title">
+               <textarea class="sp-inline-textarea" rows="2" data-sp-meta="customSummary" aria-label="Project summary">${esc(getBriefSummary(b))}</textarea>`
+            : `<h2>${esc(getBriefTitle(b))}</h2><p class="pv-hero-summary">${esc(getBriefSummary(b))}</p>`}
+        </div>
+        <div class="pv-hero-right">
+          <span class="pv-readiness ${rdClass}"><span class="pv-readiness-dot"></span>${readinessScore}% Ready</span>
+          <button type="button" class="secondary sp-sm-btn" data-sp-action="editSourceMessage">${pvIcon('edit', 13)} Edit Source</button>
+          <button type="button" class="primary sp-sm-btn" data-sp-action="reanalyzeWithIntel" ${spState.analysisBusy ? 'disabled' : ''}>${pvIcon('scan', 13)} ${spState.analysisBusy ? 'Analyzing…' : 'Analyze Clauses'}</button>
+        </div>
+      </header>
+
+      <div class="pv-kpis" role="region" aria-label="Evidence classification summary">
+        <button type="button" class="pv-kpi${spState.reviewFilter === 'confirmed' ? ' active' : ''}" data-pv-filter="confirmed">
+          <span class="pv-kpi-top"><span>Confirmed</span><span class="pv-dot is-confirmed"></span></span>
+          <span class="pv-kpi-val"><strong>${confirmedItems.length}</strong><small>${approvedCount} approved</small></span>
+        </button>
+        <button type="button" class="pv-kpi${spState.reviewFilter === 'unclear' ? ' active' : ''}" data-pv-filter="unclear">
+          <span class="pv-kpi-top"><span>Unclear</span><span class="pv-dot is-unclear"></span></span>
+          <span class="pv-kpi-val"><strong>${unclearItems.length}</strong><small>Needs clarity</small></span>
+        </button>
+        <button type="button" class="pv-kpi${spState.reviewFilter === 'missing' ? ' active' : ''}" data-pv-filter="missing">
+          <span class="pv-kpi-top"><span>Missing</span><span class="pv-dot is-missing"></span></span>
+          <span class="pv-kpi-val"><strong>${missingItems.length}</strong><small>Not mentioned</small></span>
+        </button>
+        <button type="button" class="pv-kpi" data-pv-filter="all">
+          <span class="pv-kpi-top"><span>Exclusions &amp; Risks</span><span class="pv-dot is-excluded"></span></span>
+          <span class="pv-kpi-val"><strong>${excl.length + risks.length}</strong><small>Show all items</small></span>
+        </button>
+      </div>
+
+      <section class="pv-snapshot-band" aria-label="Project constraints and readiness breakdown">
+        <div class="pv-snapshot-grid">
+          <div class="pv-snap-tile">
+            <span>Timeline &amp; Deadline</span>
+            <strong>${esc(deadlineSignal)}</strong>
+          </div>
+          <div class="pv-snap-tile">
+            <span>Budget Cap</span>
+            <strong>${esc(budgetSignal)}</strong>
+          </div>
+          <div class="pv-snap-tile">
+            <span>Platform &amp; Output</span>
+            <strong>${esc(platformSignal)}</strong>
+          </div>
+          <div class="pv-snap-tile">
+            <span>Source Language &amp; Tasks</span>
+            <strong>${esc(inputLangLabel)} · ${briefTasksCount} task${briefTasksCount === 1 ? '' : 's'}</strong>
+          </div>
+        </div>
+        <div class="pv-readiness-panel">
+          <div class="pv-readiness-bars">
+            <div class="pv-bar-item"><span>Quote Verification</span><b>${verifiedPct}%</b><div><i style="width:${verifiedPct}%"></i></div></div>
+            <div class="pv-bar-item"><span>Human Approval</span><b>${approvedPct}%</b><div><i style="width:${approvedPct}%"></i></div></div>
+            <div class="pv-bar-item"><span>Decision Clarity</span><b>${resolvedPct}%</b><div><i style="width:${resolvedPct}%"></i></div></div>
+            <div class="pv-bar-item"><span>DoD Progress</span><b>${dodPct}%</b><div><i style="width:${dodPct}%"></i></div></div>
+          </div>
+          <div class="pv-next-step">
+            <span>Next recommended step</span>
+            <strong>${esc(nextHint)}</strong>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="pv-mini-btn is-highlight" data-sp-tab="ai-tools">Best AI Tools (12) →</button>
+              <button type="button" class="pv-mini-btn" data-sp-tab="tasks">Tasks (${briefTasksCount}) →</button>
+              <button type="button" class="pv-mini-btn" data-sp-tab="questionnaire">Questionnaire (${questions.length}) →</button>
+              <button type="button" class="pv-mini-btn" data-sp-tab="docs">Docs →</button>
+              <button type="button" class="pv-mini-btn" data-sp-tab="code">Code / ZIP →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pv-workbench" id="spUnifiedBoard" aria-label="Unified source tracing and requirement review">
+        <div class="pv-pane pv-source-pane">
+          <div class="pv-pane-head">
+            <div class="pv-pane-title">
+              <span class="pv-pane-kicker">Source</span>
+              <h3>Client Message</h3>
+            </div>
+            <div class="row" style="gap:6px">
+              <button type="button" class="pv-mini-btn" data-sp-action="copySourceMessage" ${source ? '' : 'disabled'}>${pvIcon('copy', 12)} Copy</button>
+              <button type="button" class="pv-mini-btn" data-sp-action="${spState.sourceEditOpen ? 'cancelSourceEdit' : 'editSourceMessage'}">${spState.sourceEditOpen ? 'Cancel' : 'Edit'}</button>
+            </div>
+          </div>
+          <div class="pv-legend">
+            <span><i class="is-confirmed"></i>Confirmed</span>
+            <span><i class="is-unclear"></i>Unclear</span>
+          </div>
+          ${spState.sourceEditOpen
+            ? `<div class="pv-add-form">
+                <textarea id="spSourceDraft" rows="8" maxlength="20000" aria-label="Edit client message">${esc(spState.sourceDraft)}</textarea>
+                <div class="row" style="gap:6px;justify-content:flex-end">
+                  <button type="button" class="secondary sp-sm-btn" data-sp-action="cancelSourceEdit">Cancel</button>
+                  <button type="button" class="primary sp-sm-btn" data-sp-action="reanalyzeSource" ${spState.analysisBusy ? 'disabled' : ''}>${spState.analysisBusy ? 'Analyzing…' : 'Save & Re-analyze'}</button>
+                </div>
+              </div>`
+            : `<div class="pv-source-box">${renderUnifiedSourceHtml(source, allItems)}</div>`}
+          <p class="pv-source-hint">Click any highlighted phrase to jump to its requirement card. Green marks verified exact quotes; amber marks vague, conditional, or approximate wording.</p>
+        </div>
+
+        <div class="pv-pane">
+          <div class="pv-pane-head">
+            <div class="pv-pane-title">
+              <h3>Review Board</h3>
+              <small>${filteredItems.length} of ${allItems.length}</small>
+            </div>
+            <button type="button" class="pv-mini-btn" data-sp-action="toggleAddReq">${pvIcon('plus', 12)} Add item</button>
+          </div>
+          <div class="pv-filters" role="tablist" aria-label="Filter requirements">
+            ${[['all', 'All'], ['confirmed', 'Confirmed'], ['unclear', 'Unclear'], ['missing', 'Missing'], ['vague', 'Vague']].map(([id, lbl]) => `<button type="button" role="tab" aria-selected="${spState.reviewFilter === id}" class="pv-filter-btn${spState.reviewFilter === id ? ' active' : ''}" data-pv-filter="${id}">${lbl}</button>`).join('')}
+          </div>
+          ${spState.addReqOpen ? `<form id="pvAddReqForm" class="pv-add-form">
+            <input name="title" placeholder="Requirement or missing decision title" required>
+            <input name="quote" placeholder="Exact quote from client message (required for Confirmed)">
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <select name="status" style="flex:1 1 130px"><option value="unclear">Unclear</option><option value="confirmed">Confirmed</option><option value="missing">Missing</option></select>
+              <select name="category" style="flex:1 1 160px">${PV_CATEGORIES.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+              <button type="submit" class="primary sp-sm-btn">Add</button>
+            </div>
+          </form>` : ''}
+          <div class="pv-board-scroll">${boardCardsHtml}</div>
+        </div>
+      </section>
+
+      <section class="pv-context" aria-label="Full brief details and plan">
+        ${fullDetailsSectionsHtml}
+      </section>
     </div>`;
   }
 
@@ -557,7 +868,7 @@
       <div class="sp-bottom-bar">
         <span class="sp-muted">${content.length.toLocaleString()} chars · ${editing ? 'Editing live (auto-saved)' : `v${art(b).artifact_version} synced`}</span>
         <div class="row" style="gap:8px;flex-wrap:wrap">
-          ${isQ ? '<button type="button" class="secondary" data-sp-tab="plugins">Open in Plugins</button>' : ''}
+          ${isQ ? '<button type="button" class="secondary" data-sp-action="openClientsWithBrief">Draft in Clients &amp; Messages →</button>' : ''}
           ${isReadme ? '<button type="button" class="secondary" data-sp-action="downloadReadme">Download README.md</button>' : ''}
           <button type="button" class="primary" data-sp-action="${isPrompt ? 'copyPrompt' : isQ ? 'copyQuestionnaire' : 'copyReadme'}">${icon('copy', 15)} ${isPrompt ? 'Copy Prompt' : isQ ? 'Copy All Questionnaire' : 'Copy AI README'}</button>
         </div>
@@ -608,8 +919,8 @@
 
     return `<div class="sp-ide">
       <div class="sp-ide-main">
-        <aside class="sp-tree" aria-label="ZIP package file tree">
-          <div class="sp-tree-head"><span>MANIFEST (${files.length})</span><small>${Math.max(1, Math.round(totalBytes / 1024))} KB</small></div>
+        <aside class="sp-tree" aria-label="Project package file tree">
+          <div class="sp-tree-head"><span>Project Files (${files.length})</span><small>${Math.max(1, Math.round(totalBytes / 1024))} KB</small></div>
           <div class="sp-tree-list">${treeHtml}</div>
         </aside>
         <section class="sp-viewer">
@@ -625,7 +936,6 @@
               ${ext === 'json' ? `<button type="button" class="secondary sp-sm-btn" data-sp-action="formatJson">Format JSON</button>` : ''}
               <button type="button" class="secondary sp-sm-btn" data-sp-action="copyActiveFile">Copy</button>
               <button type="button" class="secondary sp-sm-btn" data-sp-action="downloadActiveFile">Download</button>
-              <button type="button" class="secondary sp-sm-btn" data-sp-action="enhanceBlueprint">Enhance with AI</button>
             </div>
           </div>
           ${jsonWarning ? `<div class="sp-inline-error" role="alert">${esc(jsonWarning)}</div>` : ''}
@@ -633,7 +943,7 @@
         </section>
       </div>
       <div class="sp-bottom-bar">
-        <span class="sp-muted">${files.length} files · Tree matches ZIP byte-for-byte · Secrets stripped automatically</span>
+        <span class="sp-muted">${files.length} files · Preview matches downloadable ZIP · Sensitive values omitted</span>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button type="button" class="secondary" data-sp-action="copyAllZipFiles">Copy All Docs</button>
           <button type="button" class="primary" data-sp-action="downloadZip">${icon('download', 15)} Download ZIP</button>
@@ -642,24 +952,180 @@
     </div>`;
   }
 
-  function renderPluginsTab() {
-    if (typeof clientPluginsView !== 'function') return renderEmptyState();
-    return `<div class="sp-plugins-wrap"><div class="sp-plugins-inner">${clientPluginsView()}</div></div>`;
+  function buildAutoBriefTasks(b) {
+    if (!b) return [];
+    const tasks = [];
+    const conf = active(b.confirmed_items);
+    const unclear = active(b.unclear_items);
+    const missing = active(b.missing_decisions);
+    const dod = active(b.definition_of_done);
+
+    if (conf.length) {
+      tasks.push({
+        id: 'BT_DONE_AUDIT',
+        title: `Source quotes verified (${conf.length} confirmed item${conf.length === 1 ? '' : 's'})`,
+        status: 'done',
+        priority: 'medium',
+        ref: conf[0]?.id || 'Source',
+      });
+    }
+    missing.filter((m) => (m.resolved_value || '').trim()).forEach((m, i) => {
+      tasks.push({
+        id: `BT_M_DONE_${i}`,
+        title: `Confirmed ${m.field}: ${m.resolved_value}`,
+        status: 'done',
+        priority: 'low',
+        ref: m.id,
+      });
+    });
+    dod.filter((d) => d.checked).forEach((d, i) => {
+      tasks.push({
+        id: `BT_DOD_DONE_${i}`,
+        title: d.text,
+        status: 'done',
+        priority: 'medium',
+        ref: d.id,
+      });
+    });
+
+    missing.filter((m) => !(m.resolved_value || '').trim()).slice(0, 4).forEach((m, i) => {
+      tasks.push({
+        id: `BT_M_${i}`,
+        title: `Confirm with client: ${m.field}`,
+        status: 'todo',
+        priority: 'high',
+        ref: m.id,
+      });
+    });
+    unclear.slice(0, 4).forEach((u, i) => {
+      tasks.push({
+        id: `BT_U_${i}`,
+        title: `Clarify unclear phrase: “${u.term || u.reason}”`,
+        status: 'in_review',
+        priority: 'high',
+        ref: u.id,
+      });
+    });
+    conf.forEach((item, i) => {
+      const status = item.human_approved ? 'in_progress' : (i < 2 ? 'todo' : 'in_review');
+      tasks.push({
+        id: `BT_E_${i}`,
+        title: item.detail,
+        status,
+        priority: item.human_approved ? 'high' : 'medium',
+        ref: item.id,
+      });
+    });
+    dod.filter((d) => !d.checked).slice(0, 3).forEach((d, i) => {
+      tasks.push({
+        id: `BT_DOD_${i}`,
+        title: d.text,
+        status: 'todo',
+        priority: 'medium',
+        ref: d.id,
+      });
+    });
+    return tasks;
   }
+
+  function getBriefBoardTasks(b) {
+    if (!b) return [];
+    if (!Array.isArray(b.sample_tasks) || !b.sample_tasks.length) {
+      const ws = (window.briefreadWorkspaceTasks?.list?.() || []).filter((t) => t.project_id === b.request_id);
+      if (ws.length) return ws;
+      b.sample_tasks = buildAutoBriefTasks(b);
+    }
+    return b.sample_tasks;
+  }
+
+  function renderBriefTasksTab(b) {
+    if (!b) return renderEmptyState();
+    const list = getBriefBoardTasks(b);
+    const cols = [['todo', 'To Do'], ['in_progress', 'In Progress'], ['in_review', 'In Review'], ['done', 'Done']];
+    const prios = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']];
+    return `<div class="sp-doc-pane">
+      <div class="sp-doc-pane-head">
+        <div>
+          <h3>Tasks &amp; Next Actions (${list.length})</h3>
+          <p class="sp-muted">Auto-generated from your prompt, verified quotes, unclear items, and open decisions for ${esc(getBriefTitle(b))}.</p>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="secondary sp-sm-btn" data-sp-action="refreshBriefTasks" title="Regenerate tasks from latest brief">Sync from Brief</button>
+          <button type="button" class="secondary sp-sm-btn" data-xnav="tasks" title="Open full workspace Kanban board">Open Board →</button>
+          <button type="button" class="primary sp-sm-btn" data-sp-action="addBriefTask">+ Add task</button>
+        </div>
+      </div>
+      <div class="sp-tasks-grid">
+        ${cols.map(([st, lbl]) => {
+          const items = list.filter((t) => t.status === st);
+          return `<section class="sp-task-col" aria-label="${esc(lbl)}">
+            <header class="sp-task-col-head"><strong>${esc(lbl)}</strong><span>${items.length}</span></header>
+            <div class="sp-task-col-body">
+              ${items.length ? items.map((t) => `<article class="sp-task-card">
+                <div class="row" style="justify-content:space-between;gap:6px;align-items:center">
+                  ${t.ref ? `<button type="button" class="sp-id sp-ref-jump" data-sp-jump-ref="${esc(t.ref)}" title="Jump to ${esc(t.ref)} in Preview">${esc(t.ref)}</button>` : '<span></span>'}
+                  <select class="sp-inline-select sp-prio-select" data-sp-task-priority="${esc(t.id)}" aria-label="Priority for ${esc(t.title)}">
+                    ${prios.map(([pid, plbl]) => `<option value="${pid}" ${(t.priority || 'medium') === pid ? 'selected' : ''}>${plbl}</option>`).join('')}
+                  </select>
+                </div>
+                <p class="sp-task-title">${esc(t.title)}</p>
+                <div class="sp-task-actions">
+                  <select class="sp-inline-select grow" data-sp-task-status="${esc(t.id)}" aria-label="Status for ${esc(t.title)}">
+                    ${cols.map(([sid, slbl]) => `<option value="${sid}" ${t.status === sid ? 'selected' : ''}>${slbl}</option>`).join('')}
+                  </select>
+                  <button type="button" class="secondary sp-sm-btn" data-sp-edit-task="${esc(t.id)}" title="Edit task title">Edit</button>
+                  <button type="button" class="sp-icon-mini" data-sp-del-task="${esc(t.id)}" aria-label="Delete task" title="Delete task">×</button>
+                </div>
+              </article>`).join('') : '<p class="sp-muted" style="font-size:12px">No tasks here yet.</p>'}
+            </div>
+          </section>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  function renderDocsTab(b) {
+    if (!b) return renderEmptyState();
+    const stale = art(b).staleArtifacts || [];
+    const items = [
+      ['prompt', 'Project Prompt'],
+      ['readme', 'AI README'],
+    ];
+    return `<div class="sp-docs-shell">
+      <div class="sp-docs-nav" role="tablist" aria-label="Handoff documents">
+        ${items.map(([id, lbl]) => {
+          const activeDoc = spState.docTab === id;
+          const isStale = stale.includes(id);
+          return `<button type="button" role="tab" aria-selected="${activeDoc}" class="sp-docs-nav-btn ${activeDoc ? 'active' : ''}" data-sp-doc-tab="${id}">${lbl}${isStale ? '<i class="sp-mod-dot" title="Out of sync with brief edits"></i>' : ''}</button>`;
+        }).join('')}
+      </div>
+      ${renderDocTab(b, spState.docTab)}
+    </div>`;
+  }
+
+  const TAB_RENDERERS = {
+    preview: (b) => renderPreviewTab(b),
+    'ai-tools': (b) => (window.briefreadPlanner?.renderAiToolsTab ? window.briefreadPlanner.renderAiToolsTab(b) : renderEmptyState()),
+    tasks: (b) => renderBriefTasksTab(b),
+    questionnaire: (b) => renderDocTab(b, 'questionnaire'),
+    docs: (b) => renderDocsTab(b),
+    code: (b) => renderCodeTab(b),
+  };
 
   function paintStudioPane() {
     const root = $('spNativePane');
     if (!root) return;
     root.classList.toggle('mobile-view', spState.mobileView);
-    const tab = spState.tab;
+    const tab = TAB_RENDERERS[spState.tab] ? spState.tab : 'preview';
     const stale = state.brief ? art(state.brief).staleArtifacts : [];
-    document.querySelectorAll('[data-sp-tab]').forEach((btn) => {
-      if (btn.closest('.split-tabs')) {
-        const isSel = btn.dataset.spTab === tab;
-        btn.classList.toggle('selected', isSel);
-        btn.classList.toggle('has-stale', stale.includes(btn.dataset.spTab === 'code' ? 'files' : btn.dataset.spTab));
-        btn.setAttribute('aria-selected', String(isSel));
-      }
+    const docsStale = stale.some((x) => x === 'prompt' || x === 'questionnaire' || x === 'readme');
+    document.querySelectorAll('.split-tabs [data-sp-tab]').forEach((btn) => {
+      const target = btn.dataset.spTab;
+      const isSel = target === tab;
+      const isStale = target === 'docs' ? docsStale : stale.includes(target === 'code' ? 'files' : target);
+      btn.classList.toggle('selected', isSel);
+      btn.classList.toggle('has-stale', isStale);
+      btn.setAttribute('aria-selected', String(isSel));
     });
     const editBtn = $('spEditToggle');
     if (editBtn) {
@@ -668,14 +1134,13 @@
     }
     const hdrTitle = $('spHeaderTitle');
     if (hdrTitle) hdrTitle.textContent = state.brief ? getBriefTitle(state.brief) : 'New Session';
+    const tasksTabBtn = document.querySelector('.split-tabs [data-sp-tab="tasks"]');
+    if (tasksTabBtn) {
+      const cnt = state.brief ? getBriefBoardTasks(state.brief).length : (window.briefreadWorkspaceTasks?.list?.()?.length || 0);
+      tasksTabBtn.textContent = cnt ? `Tasks (${cnt})` : 'Tasks';
+    }
 
-    const b = state.brief;
-    if (tab === 'preview') root.innerHTML = renderPreviewTab(b);
-    else if (tab === 'prompt') root.innerHTML = renderDocTab(b, 'prompt');
-    else if (tab === 'questionnaire') root.innerHTML = renderDocTab(b, 'questionnaire');
-    else if (tab === 'readme') root.innerHTML = renderDocTab(b, 'readme');
-    else if (tab === 'code') root.innerHTML = renderCodeTab(b);
-    else if (tab === 'plugins') root.innerHTML = renderPluginsTab();
+    root.innerHTML = TAB_RENDERERS[tab](state.brief);
   }
 
   function toggleEditMode(force) {
@@ -866,16 +1331,16 @@
           ${[['overview', 'Overview'], ['requirements', 'Requirements'], ['decisions', 'Decisions'], ['questions', 'Questions'], ['exclusions', 'Exclusions'], ['dod', 'DoD'], ['prompt', 'Prompt'], ['readme', 'README']].map(([id, lbl]) => `<label class="sp-inline-check"><input type="checkbox" data-sp-share-sec="${id}" ${cfg.sections.includes(id) ? 'checked' : ''}> ${lbl}</label>`).join('')}
         </div>
       </fieldset>
-      <label class="check-line"><input type="checkbox" id="spShareIncludeSrc" ${cfg.include_source_request ? 'checked' : ''}> Include raw client request text (explicit opt-in)</label>
+      <label class="check-line"><input type="checkbox" id="spShareIncludeSrc" ${cfg.include_source_request ? 'checked' : ''}> Include original client message <span class="muted">(off by default for privacy)</span></label>
       ${spState.shareError ? `<div class="notice error" role="alert">${esc(spState.shareError)}</div>` : ''}
       ${res ? `<div class="sp-share-created stack">
         <strong>Share link created (${esc(res.visibility)})</strong>
         <input type="text" readonly value="${esc(res.share_url)}" aria-label="Created share URL">
-        <small class="muted">Expires: ${esc(new Date(res.expires_at).toLocaleString())}</small>
+        <small class="muted">${res.expires_at ? `Expires: ${esc(new Date(res.expires_at).toLocaleString())}` : 'Read-only snapshot embedded in URL — no server storage used.'}</small>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button type="button" class="primary" data-sp-action="copyCreatedShareUrl">Copy Link</button>
           ${navigator.share ? '<button type="button" class="secondary" data-sp-action="nativeShareLink">Share…</button>' : ''}
-          <button type="button" class="secondary" data-sp-action="revokeShareLink">Revoke Link</button>
+          ${res.portable ? '' : '<button type="button" class="secondary" data-sp-action="revokeShareLink">Revoke Link</button>'}
         </div>
       </div>` : ''}
       <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -921,8 +1386,35 @@
     if (!dlg.open) dlg.showModal();
   }
 
+  function encodePortableSnapshot(payload) {
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    return 'snap_' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodePortableSnapshot(token) {
+    if (!token || !token.startsWith('snap_')) return null;
+    try {
+      const b64 = token.slice(5).replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+      const bin = atob(b64 + pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch { return null; }
+  }
+
   function renderSharedView(token) {
     if (!token) return heading('Shared brief', 'No share token supplied.') + '<div class="card panel">Return to workspace to open a brief.</div>';
+    if (token.startsWith('snap_')) {
+      const snapDoc = decodePortableSnapshot(token);
+      if (!snapDoc || typeof snapDoc !== 'object') {
+        return heading('Shared brief', 'Invalid snapshot link') + '<div class="card panel stack"><p class="muted">This share link appears incomplete or damaged.</p><button type="button" class="secondary" data-nav="dashboard">Open workspace</button></div>';
+      }
+      spState.sharedCache[token] = { data: snapDoc };
+    }
     const cached = spState.sharedCache[token];
     if (!cached) {
       spState.sharedCache[token] = { loading: true };
@@ -941,19 +1433,35 @@
     if (cached.error) return heading('Shared brief', 'Unable to open link') + `<div class="card panel stack"><div class="notice error">${esc(cached.error)}</div><button type="button" class="secondary" data-nav="dashboard">Open workspace</button></div>`;
     const d = cached.data;
     const snap = d.snapshot || {};
-    return heading(esc(d.title || 'Shared brief'), `Read-only ${esc(d.visibility || 'shared')} snapshot · Expires ${d.expires_at ? esc(new Date(d.expires_at).toLocaleString()) : '—'}`) +
+    return heading(esc(d.title || 'Shared brief'), `Read-only ${esc(d.visibility || 'shared')} snapshot${d.expires_at ? ` · Expires ${esc(new Date(d.expires_at).toLocaleString())}` : ''}`) +
       `<div class="view-stack">
-        <section class="card panel stack"><p>${esc(snap.summary || '')}</p></section>
+        ${snap.summary ? `<section class="card panel stack"><p>${esc(snap.summary)}</p></section>` : ''}
+        ${snap.original_request ? `<section class="card panel stack"><h2>Original Client Request</h2><p>${esc(snap.original_request)}</p></section>` : ''}
         ${(snap.confirmed_items || []).length ? `<section class="card panel stack"><h2>Requirements (${snap.confirmed_items.length})</h2>${snap.confirmed_items.map((x) => `<div class="quote"><strong>${esc(x.id)}:</strong> ${esc(x.detail)}${x.source_quote ? `<p class="muted">“${esc(x.source_quote)}”</p>` : ''}</div>`).join('')}</section>` : ''}
         ${(snap.missing_decisions || []).length ? `<section class="card panel stack"><h2>Open Decisions (${snap.missing_decisions.length})</h2><ul>${snap.missing_decisions.map((m) => `<li><strong>${esc(m.field)}:</strong> ${esc(m.resolved_value || m.status || 'To be confirmed')}</li>`).join('')}</ul></section>` : ''}
         ${(snap.client_questions || []).length ? `<section class="card panel stack"><h2>Client Questions (${snap.client_questions.length})</h2><ol>${snap.client_questions.map((q) => `<li>${esc(q.question)}</li>`).join('')}</ol></section>` : ''}
+        ${(snap.exclusions || []).length ? `<section class="card panel stack"><h2>Explicit Exclusions (${snap.exclusions.length})</h2><ul>${snap.exclusions.map((e) => `<li>${esc(e.item)}</li>`).join('')}</ul></section>` : ''}
+        ${(snap.definition_of_done || []).length ? `<section class="card panel stack"><h2>Definition of Done (${snap.definition_of_done.length})</h2><ul>${snap.definition_of_done.map((item) => `<li>${item.checked ? '[x]' : '[ ]'} ${esc(item.text)}</li>`).join('')}</ul></section>` : ''}
       </div>`;
   }
 
   window.briefreadStudioPreview = {
     state: spState,
     openTab(tab) {
-      spState.tab = tab;
+      if (tab === 'plugins') {
+        if (typeof go === 'function') go('workspace-clients');
+        return;
+      }
+      const mapped = TAB_ALIASES[tab];
+      if (mapped && typeof mapped === 'object') {
+        spState.tab = mapped.tab;
+        spState.docTab = mapped.doc;
+      } else {
+        spState.tab = TAB_RENDERERS[mapped || tab] ? (mapped || tab) : 'preview';
+      }
+      if (tab === 'planner') {
+        spState.contextTab = 'plan';
+      }
       if (typeof studioProcessing !== 'undefined' && studioProcessing) {
         processingRun++;
         studioProcessing = false;
@@ -961,6 +1469,16 @@
       waitingForReview = false;
       if (typeof paintStudioWait === 'function') paintStudioWait();
       paintStudioPane();
+      if (tab === 'planner') {
+        requestAnimationFrame(() => document.getElementById('spPlanSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      } else if (tab === 'intelligence') {
+        requestAnimationFrame(() => document.getElementById('spUnifiedBoard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      }
+    },
+    syncAutoTasks(b) {
+      if (!b) return;
+      b.sample_tasks = buildAutoBriefTasks(b);
+      window.briefreadArtifacts.save(b);
     },
     resetForNewBrief() {
       spState.editMode = false;
@@ -974,20 +1492,147 @@
     },
     paint: paintStudioPane,
     toggleEdit: toggleEditMode,
+    setEdit(on) {
+      spState.editMode = Boolean(on);
+      if (state.brief) spState.tab = 'preview';
+      paintStudioPane();
+    },
+    setQFormat(fmt) {
+      spState.qFormat = fmt;
+      if (state.brief) art(state.brief).customQuestionnaire = null;
+      paintStudioPane();
+    },
     openShare: openShareDialog,
     openReport: openReportDialog,
     renderSharedView,
     getAllZipFiles,
+    getWorkspaceSnapshot() {
+      const b = state.brief;
+      const tasks = window.briefreadWorkspaceTasks?.list?.() || [];
+      const ct = typeof clientTools === 'function' ? clientTools() : null;
+      const zipFiles = b ? getAllZipFiles(b) : [];
+      const activeFileObj = zipFiles.find((f) => f.path === spState.activeFile) || zipFiles[0] || null;
+      const plannerCtx = window.briefreadPlanner?.detectWorkContext ? window.briefreadPlanner.detectWorkContext(b) : null;
+      return {
+        active_tab: spState.tab || 'preview',
+        preview_summary: b
+          ? `${getBriefTitle(b)} · ${active(b.confirmed_items).filter((x) => x.human_approved).length}/${active(b.confirmed_items).length} approved, ${active(b.missing_decisions).filter((m) => !(m.resolved_value || '').trim()).length} open decisions, ${active(b.unclear_items).length} unclear, ${active(b.definition_of_done).length} DoD`
+          : 'No active brief loaded yet.',
+        planner_summary: plannerCtx ? `Category: ${plannerCtx.label}` : '',
+        prompt_text: b ? getPromptContent(b).slice(0, 5500) : '',
+        questionnaire_text: b ? getQuestionnaireContent(b, true).slice(0, 4500) : '',
+        readme_text: b ? getReadmeContent(b).slice(0, 5500) : '',
+        code_manifest: zipFiles.length
+          ? `Files (${zipFiles.length}): ${zipFiles.map((f) => f.path).join(', ')}${activeFileObj ? `\n\nActive File (${activeFileObj.path}):\n${String(activeFileObj.content || '').slice(0, 2200)}` : ''}`
+          : '',
+        plugins_state: ct
+          ? `Active channel: ${ct.channel}; contacts saved: ${(ct.contacts || []).length}; draft length: ${(ct.draft || '').length} chars${ct.draft ? `\nCurrent draft:\n${ct.draft.slice(0, 1400)}` : ''}`
+          : '',
+        tasks_summary: tasks.length
+          ? (() => {
+              const order = [['todo', 'To Do'], ['in_progress', 'In Progress'], ['in_review', 'In Review'], ['done', 'Done'], ['backlog', 'Backlog']];
+              const groups = order.map(([st, lbl]) => {
+                const list = tasks.filter((t) => t.status === st);
+                return list.length ? `${lbl} (${list.length}): ${list.slice(0, 6).map((t) => t.title).join('; ')}` : `${lbl} (0)`;
+              });
+              return `Kanban Memory (${tasks.length} total) — ${groups.join(' | ')}`;
+            })()
+          : 'Kanban Memory (0 tasks across Backlog, To Do, In Progress, In Review, Done).',
+      };
+    },
+    setPromptContent(nextText) {
+      if (!state.brief || !String(nextText || '').trim()) return false;
+      const rec = art(state.brief);
+      window.briefreadArtifacts.pushUndo(state.brief);
+      const prev = getPromptContent(state.brief);
+      rec.customPrompt = String(nextText).trim();
+      window.briefreadArtifacts.recordEdit(state.brief, { field: 'prompt_text', elementId: 'prompt_doc', elementType: 'markdown', prev: prev.slice(0, 200), next: rec.customPrompt.slice(0, 200), detail: 'Agent optimized Project Prompt', dependents: [] });
+      window.briefreadArtifacts.save(state.brief);
+      paintStudioPane();
+      return true;
+    },
+    setReadmeContent(nextText) {
+      if (!state.brief || !String(nextText || '').trim()) return false;
+      const rec = art(state.brief);
+      window.briefreadArtifacts.pushUndo(state.brief);
+      const prev = getReadmeContent(state.brief);
+      rec.customReadme = String(nextText).trim();
+      window.briefreadArtifacts.recordEdit(state.brief, { field: 'readme_text', elementId: 'readme_doc', elementType: 'markdown', prev: prev.slice(0, 200), next: rec.customReadme.slice(0, 200), detail: 'Agent optimized AI README', dependents: [] });
+      window.briefreadArtifacts.save(state.brief);
+      paintStudioPane();
+      return true;
+    },
   };
 
   document.addEventListener('click', async (e) => {
+    const markReq = e.target.closest('[data-sp-mark-req]');
+    if (markReq && state.brief) {
+      const reqId = markReq.dataset.spMarkReq;
+      spState.highlightedReqId = reqId;
+      spState.selectedElementId = 'req:' + reqId;
+      paintStudioPane();
+      requestAnimationFrame(() => {
+        document.querySelector(`[data-sp-select="req:${CSS.escape(reqId)}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
     const selEl = e.target.closest('[data-sp-select]');
     if (selEl && !e.target.closest('button,input,textarea,select,a')) {
       spState.selectedElementId = selEl.dataset.spSelect;
       if (spState.editMode) paintStudioPane();
     }
+    const focusTarget = e.target.closest('[data-sp-focus-req]');
+    if (focusTarget && state.brief) {
+      const reqId = focusTarget.dataset.spFocusReq;
+      spState.highlightedReqId = reqId;
+      spState.selectedElementId = 'req:' + reqId;
+      paintStudioPane();
+      requestAnimationFrame(() => {
+        const markEl = document.querySelector(`.sp-source-mark[data-sp-mark-req="${CSS.escape(reqId)}"]`) || document.querySelector('.sp-source-card');
+        markEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
+    const pvMark = e.target.closest('[data-pv-jump-card]');
+    if (pvMark && state.brief) {
+      focusUnifiedItem(pvMark.dataset.pvJumpCard, 'card');
+      return;
+    }
     const btn = e.target.closest('button');
     if (!btn) return;
+    if (btn.dataset.spJumpRef && state.brief) {
+      const refId = btn.dataset.spJumpRef;
+      spState.tab = 'preview';
+      if (/^E\d+/i.test(refId)) {
+        spState.highlightedReqId = refId;
+        spState.selectedElementId = 'req:' + refId;
+      }
+      paintStudioPane();
+      requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-sp-select="req:${CSS.escape(refId)}"]`) || document.querySelector(`[data-sp-quick-resolve="${CSS.escape(refId)}"]`)?.closest('.sp-item');
+        el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
+    if (btn.dataset.spEditTask && state.brief) {
+      const list = getBriefBoardTasks(state.brief);
+      const t = list.find((x) => x.id === btn.dataset.spEditTask);
+      if (t) {
+        const nextTitle = await (window.briefreadPrompt?.('Edit task title:', t.title, { title: 'Edit brief task', confirmLabel: 'Save task' }) ?? Promise.resolve(null));
+        if (nextTitle && nextTitle.trim()) {
+          t.title = nextTitle.trim();
+          paintStudioPane();
+          splitNotice('Task updated.');
+        }
+      }
+      return;
+    }
+    if (btn.dataset.spDelTask && state.brief) {
+      state.brief.sample_tasks = getBriefBoardTasks(state.brief).filter((x) => x.id !== btn.dataset.spDelTask);
+      paintStudioPane();
+      splitNotice('Task removed.');
+      return;
+    }
     if (btn.dataset.spResolveComment && state.brief) {
       const rec = art(state.brief);
       const item = (rec.pinnedComments || []).find((x) => x.id === btn.dataset.spResolveComment);
@@ -1005,7 +1650,60 @@
       paintStudioPane();
       return;
     }
+    if (btn.dataset.pvAction === 'addDod' && state.brief) {
+      const text = await (window.briefreadPrompt?.('Enter acceptance criterion for Definition of Done:', '', { title: 'Add Definition of Done', confirmLabel: 'Add' }) ?? Promise.resolve(null));
+      if (text && text.trim()) {
+        state.brief.definition_of_done = [...(state.brief.definition_of_done || []), { id: 'DOD_' + Date.now().toString(36), text: text.trim(), checked: false }];
+        window.briefreadArtifacts.save(state.brief);
+        paintStudioPane();
+      }
+      return;
+    }
     if (btn.dataset.spTab) { window.briefreadStudioPreview.openTab(btn.dataset.spTab); return; }
+    if (btn.dataset.pvFilter) { spState.reviewFilter = btn.dataset.pvFilter; paintStudioPane(); return; }
+    if (btn.dataset.pvContext) { spState.contextTab = btn.dataset.pvContext; paintStudioPane(); return; }
+    if (btn.dataset.pvJumpCard) { focusUnifiedItem(btn.dataset.pvJumpCard, 'card'); return; }
+    if (btn.dataset.pvJumpSrc) { focusUnifiedItem(btn.dataset.pvJumpSrc, 'source'); return; }
+    if (btn.dataset.pvEditItem) { spState.editingItemId = btn.dataset.pvEditItem; paintStudioPane(); return; }
+    if (btn.dataset.pvCancelEdit) { spState.editingItemId = ''; paintStudioPane(); return; }
+    if (btn.dataset.pvSaveEdit && state.brief) {
+      const id = btn.dataset.pvSaveEdit;
+      const kind = btn.dataset.pvKind;
+      const tVal = String(document.querySelector(`[data-pv-ed-title="${CSS.escape(id)}"]`)?.value || '').trim();
+      const nVal = String(document.querySelector(`[data-pv-ed-note="${CSS.escape(id)}"]`)?.value || '').trim();
+      const cVal = String(document.querySelector(`[data-pv-ed-cat="${CSS.escape(id)}"]`)?.value || '').trim();
+      if (kind === 'confirmed_list') {
+        const it = (state.brief.confirmed_items || []).find((x) => x.id === id);
+        if (it) { it.detail = tVal || it.detail; it.category = cVal || it.category; it.human_edited = true; }
+      } else if (kind === 'unclear_list') {
+        const it = (state.brief.unclear_items || []).find((x) => x.id === id);
+        if (it) { it.term = tVal || it.term; it.reason = nVal || it.reason; it.category = cVal || it.category; }
+      } else if (kind === 'missing_list') {
+        const it = (state.brief.missing_decisions || []).find((x) => x.id === id);
+        if (it) { it.field = tVal || it.field; it.why_it_matters = nVal || it.why_it_matters; it.category = cVal || it.category; }
+      }
+      spState.editingItemId = '';
+      window.briefreadArtifacts.recordEdit(state.brief, { elementId: id, elementType: 'text', detail: `Edited item ${id}`, dependents: ['prompt', 'questionnaire', 'readme', 'files'] });
+      paintStudioPane();
+      splitNotice('Requirement updated.');
+      return;
+    }
+    if (btn.dataset.pvDelItem && state.brief) {
+      const id = btn.dataset.pvDelItem;
+      const kind = btn.dataset.pvKind;
+      if (kind === 'confirmed_list') state.brief.confirmed_items = (state.brief.confirmed_items || []).filter((x) => x.id !== id);
+      if (kind === 'unclear_list') state.brief.unclear_items = (state.brief.unclear_items || []).filter((x) => x.id !== id);
+      if (kind === 'missing_list') state.brief.missing_decisions = (state.brief.missing_decisions || []).filter((x) => x.id !== id);
+      window.briefreadArtifacts.recordEdit(state.brief, { elementId: id, elementType: 'text', detail: `Removed item ${id}`, dependents: ['prompt', 'questionnaire', 'readme', 'files'] });
+      paintStudioPane();
+      splitNotice('Item removed.');
+      return;
+    }
+    if (btn.dataset.spDocTab) {
+      spState.tab = 'docs';
+      spState.docTab = btn.dataset.spDocTab;
+      paintStudioPane(); return;
+    }
     if (btn.dataset.spQfmt) {
       spState.qFormat = btn.dataset.spQfmt;
       if (state.brief) art(state.brief).customQuestionnaire = null;
@@ -1018,6 +1716,67 @@
       paintStudioPane(); return;
     }
     if (btn.dataset.spFile) { spState.activeFile = btn.dataset.spFile; paintStudioPane(); return; }
+    if (btn.dataset.spFocusReq && state.brief) {
+      const reqId = btn.dataset.spFocusReq;
+      spState.highlightedReqId = reqId;
+      spState.selectedElementId = 'req:' + reqId;
+      paintStudioPane();
+      requestAnimationFrame(() => {
+        const markEl = document.querySelector(`.sp-source-mark[data-sp-mark-req="${CSS.escape(reqId)}"]`) || document.querySelector('.sp-source-card');
+        markEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
+    if (btn.dataset.spQuickResolve && state.brief) {
+      const m = (state.brief.missing_decisions || []).find((x) => x.id === btn.dataset.spQuickResolve);
+      if (m) {
+        const val = await (window.briefreadPrompt?.(`Confirm answer for: ${m.field}`, m.resolved_value || '', { title: 'Resolve open decision', confirmLabel: 'Save answer' }) ?? Promise.resolve(null));
+        if (val !== null) {
+          m.resolved_value = val.trim();
+          m.human_edited = true;
+          window.briefreadArtifacts.recordEdit(state.brief, { elementId: m.id, elementType: 'text', detail: `Resolved ${m.field}`, dependents: ['prompt', 'questionnaire', 'readme', 'files'] });
+          paintStudioPane();
+          splitNotice(val.trim() ? 'Decision resolved — Readiness Score updated.' : 'Decision cleared.');
+        }
+      }
+      return;
+    }
+    if (btn.dataset.spDecNote && state.brief) {
+      const m = (state.brief.missing_decisions || []).find((x) => x.id === btn.dataset.spDecNote);
+      if (m) {
+        const note = await (window.briefreadPrompt?.(`Add reviewer note for: ${m.field}`, m.reviewer_note || '', { title: 'Reviewer note', confirmLabel: 'Save note' }) ?? Promise.resolve(null));
+        if (note !== null) {
+          m.reviewer_note = note.trim();
+          window.briefreadArtifacts.save(state.brief);
+          paintStudioPane();
+          splitNotice('Decision note saved.');
+        }
+      }
+      return;
+    }
+    if (btn.dataset.spGenQ && state.brief) {
+      const m = (state.brief.missing_decisions || []).find((x) => x.id === btn.dataset.spGenQ);
+      if (m) {
+        const existing = (state.brief.client_questions || []).find((q) => !q.dismissed && (q.source_refs || []).includes(m.id));
+        if (!existing) {
+          const nextId = 'Q' + ((state.brief.client_questions?.length || 0) + 1);
+          state.brief.client_questions = [...(state.brief.client_questions || []), {
+            id: nextId,
+            question: `Could you confirm ${m.field.toLowerCase()}?`,
+            priority: 'high',
+            reason: m.why_it_matters || 'Clarifies open decision before kickoff.',
+            source_refs: [m.id],
+          }];
+          art(state.brief).customQuestionnaire = null;
+          window.briefreadArtifacts.recordEdit(state.brief, { elementId: nextId, elementType: 'text', detail: `Generated question for ${m.field}`, dependents: ['questionnaire', 'files'] });
+          splitNotice('Added follow-up question to Questionnaire.');
+        } else {
+          splitNotice('Question already in Questionnaire — opening tab.');
+        }
+        window.briefreadStudioPreview.openTab('questionnaire');
+      }
+      return;
+    }
     if (btn.dataset.spAskLine) {
       if (typeof window.setStudioQuotedLine === 'function') window.setStudioQuotedLine(btn.dataset.spAskLine, btn.dataset.spAskId || '');
       return;
@@ -1081,7 +1840,7 @@
       paintStudioPane(); return;
     }
     if (btn.dataset.spDelQ && state.brief) {
-      if (!confirm('Remove this question from the active questionnaire?')) return;
+      if (!(await (window.briefreadConfirm?.('Remove this question from the active questionnaire?', { title: 'Remove question?', confirmLabel: 'Remove' }) ?? Promise.resolve(true)))) return;
       const q = (state.brief.client_questions || []).find((x) => x.id === btn.dataset.spDelQ);
       if (q) {
         q.dismissed = true;
@@ -1116,33 +1875,73 @@
       paintStudioPane();
       return;
     }
+    if (a === 'analyzeIntake') {
+      const txt = String($('pvIntakeText')?.value || spState.intakeText || '').trim();
+      await runUnifiedAnalysis(txt);
+      return;
+    }
+    if (a === 'reanalyzeWithIntel' && b) {
+      await runUnifiedAnalysis(b.original_request || '');
+      return;
+    }
+    if (a === 'toggleAddReq') {
+      spState.addReqOpen = !spState.addReqOpen;
+      paintStudioPane();
+      return;
+    }
     if (a === 'reanalyzeSource' && b) {
       const revisedSource = String($('spSourceDraft')?.value || '').trim();
       if (!revisedSource) { splitNotice('Add the client message before updating the brief.'); return; }
-      state.text = revisedSource;
-      state.context = '';
-      state.files = [];
-      state.brief = null;
-      state.demo = false;
-      spState.sourceEditOpen = false;
-      spState.sourceDraft = '';
-      if (typeof studioMessages !== 'undefined') {
-        studioMessages.push({ id: 'm' + Date.now().toString(36), role: 'user', text: revisedSource });
-        if (typeof paintStudioMessages === 'function') paintStudioMessages();
+      await runUnifiedAnalysis(revisedSource);
+      return;
+    }
+    if (a === 'openClientsWithBrief' && b) {
+      if (typeof clientTools === 'function' && typeof buildQuestionnaireText === 'function') {
+        const ct = clientTools();
+        ct.draft = buildQuestionnaireText(b, spState.qFormat);
+        persistClient?.('briefread.client.draft.v1', ct.draft);
       }
-      if (typeof startStudioAnalysis === 'function') startStudioAnalysis();
-      else splitNotice('Brief analysis is unavailable right now. Your edited message is still in the chat.');
+      if (typeof go === 'function') go('workspace-clients');
+      return;
+    }
+    if (a === 'duplicateSample') {
+      if (typeof duplicateActiveSampleToWorkspace === 'function') await duplicateActiveSampleToWorkspace(false);
+      return;
+    }
+    if (a === 'duplicateSampleSignedIn') {
+      if (typeof duplicateActiveSampleToWorkspace === 'function') await duplicateActiveSampleToWorkspace(true);
+      return;
+    }
+    if (a === 'refreshBriefTasks' && b) {
+      b.sample_tasks = buildAutoBriefTasks(b);
+      window.briefreadArtifacts.save(b);
+      paintStudioPane();
+      splitNotice(`Synced ${b.sample_tasks.length} tasks from brief.`);
+      return;
+    }
+    if (a === 'addBriefTask' && b) {
+      const tTitle = await (window.briefreadPrompt?.('Enter a task for this project brief.', '', { title: 'Add brief task', confirmLabel: 'Add task' }) ?? Promise.resolve(null));
+      if (tTitle && tTitle.trim()) {
+        const list = getBriefBoardTasks(b);
+        list.unshift({ id: 'BT_' + Date.now().toString(36), title: tTitle.trim(), status: 'todo', priority: 'medium', ref: 'Scope' });
+        b.sample_tasks = list;
+        if (window.briefreadWorkspaceTasks?.create && !state.demo) {
+          void window.briefreadWorkspaceTasks.create(tTitle.trim(), { status: 'todo', project_id: b.request_id });
+        }
+        paintStudioPane();
+        splitNotice('Task added to brief board.');
+      }
       return;
     }
     if (a === 'loadSample') {
-      state.brief = demoBrief();
-      state.demo = true;
-      state.text = state.brief.original_request;
-      window.briefreadStudioPreview.resetForNewBrief();
-      studioResultReady = true;
-      window.briefreadStudioPreview.openTab('preview');
-      if (typeof pushAssistantReply === 'function') {
-        pushAssistantReply('Loaded sample E-commerce website brief. All tabs are ready.', { meta: 'Local Sample · Instant', kind: 'analysis' });
+      if (typeof openSampleBrief === 'function') openSampleBrief(0);
+      else {
+        state.brief = demoBrief();
+        state.demo = true;
+        state.text = state.brief.original_request;
+        window.briefreadStudioPreview.resetForNewBrief();
+        studioResultReady = true;
+        window.briefreadStudioPreview.openTab('preview');
       }
       return;
     }
@@ -1284,66 +2083,69 @@
       download('briefread-project-pack.zip', zip(manifest.map((f) => ({ path: f.path, content: f.content }))));
       splitNotice(`ZIP downloaded (${manifest.length} files).`);
     }
-    if (a === 'enhanceBlueprint' && b) {
-      btn.disabled = true; btn.textContent = 'Enhancing…';
-      try {
-        const res = await post('/api/ai/generate-prompt', {
-          brief: normalizeBriefForApi(b),
-          preset: 'multi_file_zip',
-          gate_mode: 'allow_open_placeholders',
-          stack: {},
-          project_title: getBriefTitle(b),
-          prefer_ai: true,
-        });
-        if (Array.isArray(res?.sections) && res.sections.length) {
-          state.blueprint = res;
-          paintStudioPane();
-          splitNotice('Blueprint enhanced with live AI.');
-        }
-      } catch (err) {
-        splitNotice(err?.message || 'AI enhancement unavailable.');
-      } finally {
-        if (btn.isConnected) { btn.disabled = false; btn.textContent = 'Enhance with AI'; }
-      }
-    }
     if (a === 'createShareLink' && b) {
-      spState.shareBusy = true; spState.shareError = ''; openShareDialog();
+      spState.shareBusy = true; spState.shareError = ''; spState.shareErrorCode = ''; openShareDialog();
+      const payload = {
+        brief_id: b.request_id || 'DRAFT',
+        title: getBriefTitle(b),
+        visibility: spState.shareConfig.visibility,
+        expires_in_hours: Number(spState.shareConfig.expires_in_hours) || 72,
+        include_source_request: Boolean(spState.shareConfig.include_source_request),
+        sections: spState.shareConfig.sections.length ? spState.shareConfig.sections : ['overview'],
+        snapshot: {
+          project_type: b.decision_gate?.project_type || 'other',
+          summary: getBriefSummary(b),
+          ...(spState.shareConfig.include_source_request ? { original_request: b.original_request || '' } : {}),
+          confirmed_items: active(b.confirmed_items).map((x) => ({
+            id: x.id, category: x.category || 'Other', detail: x.detail, source_quote: x.source_quote || '', verified: Boolean(x.verified), human_approved: Boolean(x.human_approved),
+          })),
+          missing_decisions: active(b.missing_decisions).map((m) => ({
+            id: m.id, field: m.field, status: m.status || 'To be confirmed', ...(m.resolved_value ? { resolved_value: m.resolved_value } : {}),
+          })),
+          client_questions: active(b.client_questions).map((q) => ({
+            id: q.id, question: q.question, priority: q.priority || 'medium', ...(q.reason ? { reason: q.reason } : {}),
+          })),
+          exclusions: (typeof getEffectiveExclusions === 'function' ? getEffectiveExclusions(b) : []).filter((x) => !x.dismissed).map((e) => ({
+            id: e.id || '', item: e.item, reason: e.reason || '',
+          })),
+          definition_of_done: active(b.definition_of_done).map((d) => ({
+            id: d.id, text: d.text, checked: Boolean(d.checked), derived_from_item_ids: d.derived_from_item_ids || [],
+          })),
+          prompt: getPromptContent(b),
+          readme: getReadmeContent(b),
+        },
+      };
       try {
-        const payload = {
-          brief_id: b.request_id || 'DRAFT',
-          title: getBriefTitle(b),
-          visibility: spState.shareConfig.visibility,
-          expires_in_hours: Number(spState.shareConfig.expires_in_hours) || 72,
-          include_source_request: Boolean(spState.shareConfig.include_source_request),
-          sections: spState.shareConfig.sections.length ? spState.shareConfig.sections : ['overview'],
-          snapshot: {
-            project_type: b.decision_gate?.project_type || 'other',
-            summary: getBriefSummary(b),
-            ...(spState.shareConfig.include_source_request ? { original_request: b.original_request || '' } : {}),
-            confirmed_items: active(b.confirmed_items).map((x) => ({
-              id: x.id, category: x.category || 'Other', detail: x.detail, source_quote: x.source_quote || '', verified: Boolean(x.verified), human_approved: Boolean(x.human_approved),
-            })),
-            missing_decisions: active(b.missing_decisions).map((m) => ({
-              id: m.id, field: m.field, status: m.status || 'To be confirmed', ...(m.resolved_value ? { resolved_value: m.resolved_value } : {}),
-            })),
-            client_questions: active(b.client_questions).map((q) => ({
-              id: q.id, question: q.question, priority: q.priority || 'medium', ...(q.reason ? { reason: q.reason } : {}),
-            })),
-            exclusions: (typeof getEffectiveExclusions === 'function' ? getEffectiveExclusions(b) : []).filter((x) => !x.dismissed).map((e) => ({
-              id: e.id || '', item: e.item, reason: e.reason || '',
-            })),
-            definition_of_done: active(b.definition_of_done).map((d) => ({
-              id: d.id, text: d.text, checked: Boolean(d.checked), derived_from_item_ids: d.derived_from_item_ids || [],
-            })),
-            prompt: getPromptContent(b),
-            readme: getReadmeContent(b),
-          },
-        };
         spState.shareResult = await post('/api/share', payload);
+        spState.shareError = '';
+        spState.shareErrorCode = '';
         splitNotice('Share link created.');
       } catch (err) {
-        spState.shareResult = null;
-        spState.shareError = err?.message || 'Share links are unavailable right now.';
+        const portablePayload = {
+          title: getBriefTitle(b),
+          visibility: 'portable snapshot',
+          snapshot: {
+            summary: payload.snapshot.summary,
+            ...(payload.include_source_request && payload.snapshot.original_request ? { original_request: payload.snapshot.original_request } : {}),
+            ...(spState.shareConfig.sections.includes('requirements') ? { confirmed_items: payload.snapshot.confirmed_items } : {}),
+            ...(spState.shareConfig.sections.includes('decisions') ? { missing_decisions: payload.snapshot.missing_decisions } : {}),
+            ...(spState.shareConfig.sections.includes('questions') ? { client_questions: payload.snapshot.client_questions } : {}),
+            ...(spState.shareConfig.sections.includes('exclusions') ? { exclusions: payload.snapshot.exclusions } : {}),
+            ...(spState.shareConfig.sections.includes('dod') ? { definition_of_done: payload.snapshot.definition_of_done } : {}),
+          },
+        };
+        const snapToken = encodePortableSnapshot(portablePayload);
+        const snapUrl = `${location.origin}${location.pathname}#share/${snapToken}`;
+        if (snapUrl.length <= 16000) {
+          spState.shareResult = { visibility: 'portable snapshot', share_url: snapUrl, expires_at: null, portable: true };
+          spState.shareError = '';
+          spState.shareErrorCode = '';
+          splitNotice('Portable share link created.');
+        } else {
+          spState.shareResult = null;
+          spState.shareError = err?.message || 'Snapshot is too large for a URL link. Copy Markdown or download JSON instead.';
+          spState.shareErrorCode = err?.code || '';
+        }
       } finally {
         spState.shareBusy = false;
         openShareDialog();
@@ -1510,6 +2312,39 @@
     }
     if (!b) return;
     const rec = art(b);
+    if (el.dataset.pvDodCheck && b) {
+      const d = (b.definition_of_done || []).find((x) => x.id === el.dataset.pvDodCheck);
+      if (d) {
+        d.checked = Boolean(el.checked);
+        window.briefreadArtifacts.save(b);
+        paintStudioPane();
+      }
+      return;
+    }
+    if (el.dataset.spTaskStatus && b) {
+      const list = getBriefBoardTasks(b);
+      const t = list.find((x) => x.id === el.dataset.spTaskStatus);
+      if (t) {
+        t.status = el.value;
+        b.sample_tasks = list;
+        window.briefreadArtifacts.save(b);
+        paintStudioPane();
+        splitNotice('Task moved to ' + el.options[el.selectedIndex].text + '.');
+      }
+      return;
+    }
+    if (el.dataset.spTaskPriority && b) {
+      const list = getBriefBoardTasks(b);
+      const t = list.find((x) => x.id === el.dataset.spTaskPriority);
+      if (t) {
+        t.priority = el.value;
+        b.sample_tasks = list;
+        window.briefreadArtifacts.save(b);
+        paintStudioPane();
+        splitNotice('Priority updated to ' + el.options[el.selectedIndex].text + '.');
+      }
+      return;
+    }
     if (el.dataset.spLayout) {
       const key = el.dataset.spLayout;
       rec.layout[key] = el.type === 'checkbox' ? el.checked : el.value;
@@ -1520,5 +2355,52 @@
     if (el.dataset.spEdgeTo !== undefined) { rec.flowchartEdges[+el.dataset.spEdgeTo].to = el.value; window.briefreadArtifacts.save(b); }
     if (el.dataset.spRowStatus !== undefined) { rec.scopeTable[+el.dataset.spRowStatus].status = el.value; window.briefreadArtifacts.save(b); }
     if (el.dataset.spBtnTarget !== undefined) { rec.buttons[+el.dataset.spBtnTarget].targetTab = el.value; window.briefreadArtifacts.save(b); }
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (e.target.id === 'pvAddReqForm' && state.brief) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const tVal = String(fd.get('title') || '').trim();
+      const qVal = String(fd.get('quote') || '').trim();
+      const cat = String(fd.get('category') || 'Deliverables');
+      let st = String(fd.get('status') || 'unclear');
+      if (!tVal) return;
+      const span = qVal ? findSourceSpan(state.brief.original_request || '', qVal) : null;
+      if (st === 'confirmed' && !span) {
+        st = 'unclear';
+        splitNotice('Quote not found in client message — added as Unclear for safety.');
+      }
+      if (st === 'confirmed') {
+        state.brief.confirmed_items = [...(state.brief.confirmed_items || []), {
+          id: 'HC_' + Date.now().toString(36), category: cat, detail: tVal, source_quote: qVal, human_approved: true, human_edited: true,
+        }];
+      } else if (st === 'missing') {
+        state.brief.missing_decisions = [...(state.brief.missing_decisions || []), {
+          id: 'HM_' + Date.now().toString(36), category: cat, field: tVal, why_it_matters: 'Added manually as missing information.', resolved_value: '',
+        }];
+      } else {
+        state.brief.unclear_items = [...(state.brief.unclear_items || []), {
+          id: 'HU_' + Date.now().toString(36), category: cat, term: qVal || tVal, reason: tVal,
+        }];
+      }
+      spState.addReqOpen = false;
+      window.briefreadArtifacts.recordEdit(state.brief, { elementId: 'manual_req', elementType: 'text', detail: `Added ${st} item: ${tVal}`, dependents: ['prompt', 'questionnaire', 'readme', 'files'] });
+      paintStudioPane();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const hlTarget = e.target.closest?.('.pv-hl[data-pv-jump-card]');
+    if (hlTarget && state.brief) {
+      e.preventDefault();
+      focusUnifiedItem(hlTarget.dataset.pvJumpCard, 'card');
+      return;
+    }
+    const focusTarget = e.target.closest?.('blockquote[data-sp-focus-req]');
+    if (!focusTarget || !state.brief) return;
+    e.preventDefault();
+    focusUnifiedItem(focusTarget.dataset.spFocusReq, 'source');
   });
 })();

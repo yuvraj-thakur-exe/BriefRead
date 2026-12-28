@@ -198,7 +198,7 @@ function startStoryEffects(root,page){
     cancelAnimationFrame(frame);stopStoryEffects=()=>{};
   };
 }
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const move=event.target.closest('[data-story-example]');
   if(move){
     storyExampleIndex=(storyExampleIndex+Number(move.dataset.storyExample)+storyExamples.length)%storyExamples.length;
@@ -208,7 +208,6 @@ document.addEventListener('click',event=>{
     document.getElementById('storyExampleIndex').textContent='0'+(storyExampleIndex+1)+' / 0'+storyExamples.length;
   }
   if(event.target.closest('[data-story-open-example]')){
-    if((state.text.trim()||state.files.length)&&!confirm('Replace the current request and attachments with this sample?'))return;
     state.text=samples[storyExampleIndex]?.text||'';
     state.files=[];
     state.context='';

@@ -2,8 +2,8 @@
 (function () {
   const THEME_KEY = 'briefread.studio.theme.v1';
   const THEMES = [
-    { id: 'obsidian', name: 'Obsidian', desc: 'Charcoal surfaces · Lime accents', swatchA: '#242524', swatchB: '#303130', swatchAccent: '#D5F477' },
-    { id: 'atelier', name: 'Atelier', desc: 'Warm ivory editorial canvas · Forest & brass', swatchA: '#EFECE3', swatchB: '#F6F7F5', swatchAccent: '#087F5B' },
+    { id: 'atelier', name: 'Atelier', desc: 'Warm cream-yellow paper · Crisp lime & pine', swatchA: '#F4EED9', swatchB: '#FAF6E8', swatchAccent: '#C8EE3F' },
+    { id: 'obsidian', name: 'Obsidian', desc: 'Clean slate dark · High-contrast lime accents', swatchA: '#12151B', swatchB: '#1D222B', swatchAccent: '#C8EE3F' },
     { id: 'midnight', name: 'Midnight', desc: 'Deep navy & slate · Muted teal precision', swatchA: '#0B111B', swatchB: '#151F2E', swatchAccent: '#5B9AA9' },
   ];
   const VALID = new Set(THEMES.map((t) => t.id));

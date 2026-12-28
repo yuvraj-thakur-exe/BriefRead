@@ -9,6 +9,7 @@ import {
   Mail,
   UserPlus,
   LogIn,
+  Play,
   Sparkles,
   AlertTriangle,
   CheckCircle2,
@@ -32,6 +33,7 @@ export function AuthModal() {
     authError,
     setAuthModalOpen,
     clearAuthError,
+    signInAsDemo,
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
@@ -101,6 +103,12 @@ export function AuthModal() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleDemoSignIn = () => {
+    setNotice(null);
+    clearAuthError();
+    signInAsDemo();
   };
 
   const handleGoogleSignIn = async () => {
@@ -202,9 +210,21 @@ export function AuthModal() {
             </div>
             <button
               type="button"
+              onClick={handleDemoSignIn}
+              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors hover:brightness-110"
+              style={{
+                background: 'var(--color-primary-solid)',
+                color: 'var(--color-primary-ink)',
+              }}
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              Try Demo Login (demo@briefready.app)
+            </button>
+            <button
+              type="button"
               onClick={handleClose}
-              className="w-full rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors hover:brightness-95"
-              style={{ background: '#f1f3f5', color: '#141416' }}
+              className="w-full rounded-xl border px-4 py-2 text-xs font-medium transition-colors hover:bg-white/5"
+              style={{ borderColor: '#333333', color: 'var(--color-muted)' }}
             >
               Continue in Transient Sandbox
             </button>
@@ -396,8 +416,20 @@ export function AuthModal() {
 
             <button
               type="button"
+              onClick={handleDemoSignIn}
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors hover:brightness-110"
+              style={{
+                background: 'var(--color-primary-solid)',
+                color: 'var(--color-primary-ink)',
+              }}
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              Try Demo Login (demo@briefready.app)
+            </button>
+            <button
+              type="button"
               onClick={handleClose}
-              className="mt-3 w-full rounded-xl border px-4 py-2 text-xs font-medium transition-colors hover:bg-white/5"
+              className="mt-2.5 w-full rounded-xl border px-4 py-2 text-xs font-medium transition-colors hover:bg-white/5"
               style={{ borderColor: '#333333', color: 'var(--color-muted)' }}
             >
               Continue in Transient Sandbox

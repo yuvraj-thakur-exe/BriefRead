@@ -60,6 +60,13 @@
 
     async probeAndSyncCloud() {
       const gUser = typeof activeGoogleUser === 'function' ? activeGoogleUser() : null;
+      if (gUser?.isDemo) {
+        this.cloudStatus = 'demo_local';
+        this.cloudBriefs = [];
+        this.workspaceId = null;
+        this.lastSyncError = '';
+        return { connected: false, demo: true, supabase: false, mongodb: false };
+      }
       try {
         const health = await api('/api/health');
         const supa = Boolean(health?.persistence?.supabase_configured);

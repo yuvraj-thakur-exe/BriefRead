@@ -30,15 +30,16 @@ interface AgentPromptViewProps {
 }
 
 const PRESET_LABELS: Record<BlueprintPreset, string> = {
-  universal: 'Universal IDE Agent',
+  tailored: 'Problem-Tailored Pack (Recommended)',
+  universal: 'Universal Problem-Aware Agent',
   single_master: 'Single Master Prompt',
-  multi_file_zip: 'Multi-File Docs Pack (.zip)',
+  multi_file_zip: 'Full 17-File Software Docs (.zip)',
 };
 
 export function AgentPromptView({ brief, lockedBaseline }: AgentPromptViewProps) {
   const { setRateLimitCooldown } = useAuthStore();
 
-  const [preset, setPreset] = useState<BlueprintPreset>('universal');
+  const [preset, setPreset] = useState<BlueprintPreset>('tailored');
   const [gateMode, setGateMode] = useState<BlueprintGateMode>('allow_open_placeholders');
   const [projectTitle, setProjectTitle] = useState('');
   const [frontendStack, setFrontendStack] = useState('');

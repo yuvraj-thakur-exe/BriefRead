@@ -153,6 +153,23 @@ describe('Extra Studio Frontend Backends', () => {
     expect(editCmd.status).toBe(200);
     expect(editJson.proposed_actions.length).toBeGreaterThanOrEqual(2);
 
+    const reviewAndTabCmd = await chatCommandPost(
+      new Request('http://localhost/api/chat/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Approve E1, switch to prompt tab, and create a workspace task to finalize hero copy',
+          brief: sampleBrief,
+          permissions: { allow_plan_edit: true, require_approval: true, allow_client_fetch: false },
+        }),
+      })
+    );
+    const reviewJson = await reviewAndTabCmd.json();
+    expect(reviewAndTabCmd.status).toBe(200);
+    expect(reviewJson.proposed_actions.map((a: { action: string }) => a.action)).toEqual(
+      expect.arrayContaining(['approve_requirement', 'switch_studio_tab', 'add_workspace_task'])
+    );
+
     await inboxDelete(new Request('http://localhost/api/client-plugins/inbox', { method: 'DELETE' }));
     const denied = await inboxGet(new Request('http://localhost/api/client-plugins/inbox'));
     expect(denied.status).toBe(403);

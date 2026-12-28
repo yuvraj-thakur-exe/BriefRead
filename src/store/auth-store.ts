@@ -101,8 +101,50 @@ async function authHeaders(token: string | null): Promise<HeadersInit> {
   return headers;
 }
 
+const DEMO_NEXT_STORAGE_KEY = 'briefread.auth.demo.next.v1';
+
+const DEFAULT_DEMO_USER: AuthUserSummary = {
+  id: 'demo-tester-01',
+  email: 'demo@briefready.app',
+  display_name: 'Demo Tester',
+};
+
+function readStoredDemoUser(): AuthUserSummary | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DEMO_NEXT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthUserSummary>;
+    if (!parsed || typeof parsed.email !== 'string') return null;
+    return {
+      id: typeof parsed.id === 'string' && parsed.id ? parsed.id : DEFAULT_DEMO_USER.id,
+      email: parsed.email,
+      display_name:
+        typeof parsed.display_name === 'string' && parsed.display_name.trim()
+          ? parsed.display_name.trim()
+          : DEFAULT_DEMO_USER.display_name,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDemoUser(user: AuthUserSummary | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (user) {
+      window.localStorage.setItem(DEMO_NEXT_STORAGE_KEY, JSON.stringify(user));
+    } else {
+      window.localStorage.removeItem(DEMO_NEXT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export interface AuthStoreState {
   sessionStatus: SessionStatus;
+  isDemoSession: boolean;
   authConfigured: boolean;
   firebaseAuthConfigured: boolean;
   supabaseAuthConfigured: boolean;
@@ -151,6 +193,7 @@ export interface AuthStoreState {
   resetActiveBriefMeta: () => void;
 
   initializeAuth: () => Promise<void>;
+  signInAsDemo: (displayName?: string) => void;
   signInWithGoogle: () => Promise<boolean>;
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<{ ok: boolean; needsConfirmation?: boolean }>;
@@ -224,6 +267,7 @@ export interface AuthStoreState {
 
 export const useAuthStore = create<AuthStoreState>((set, get) => ({
   sessionStatus: 'guest',
+  isDemoSession: false,
   authConfigured: isFirebaseBrowserConfigured() || isSupabaseBrowserConfigured(),
   firebaseAuthConfigured: isFirebaseBrowserConfigured(),
   supabaseAuthConfigured: isSupabaseBrowserConfigured(),
@@ -301,8 +345,20 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     });
 
     const client = getBrowserSupabaseClient();
+    const storedDemo = readStoredDemoUser();
     if (!client && !fbConfigured) {
-      set({ sessionStatus: 'guest', user: null, accessToken: null });
+      if (storedDemo) {
+        set({
+          sessionStatus: 'authenticated',
+          isDemoSession: true,
+          user: storedDemo,
+          accessToken: null,
+          storageMode: 'transient',
+        });
+        syncAuditActor(storedDemo, [], null);
+      } else {
+        set({ sessionStatus: 'guest', isDemoSession: false, user: null, accessToken: null });
+      }
       return;
     }
 
@@ -311,7 +367,8 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     if (fbConfigured && !firebaseSubscriptionCleanup) {
       void completeGoogleRedirectIfPending().then((redirected) => {
         if (redirected) {
-          set({ accessToken: redirected.idToken });
+          writeStoredDemoUser(null);
+          set({ accessToken: redirected.idToken, isDemoSession: false });
           void get().bootstrapSession(
             redirected.idToken,
             redirected.user.displayName ?? undefined,
@@ -322,8 +379,9 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       firebaseSubscriptionCleanup = subscribeFirebaseAuthChanges((fbUser) => {
         if (fbUser) {
           void fbUser.getIdToken().then((idToken) => {
-            set({ accessToken: idToken });
-            if (get().sessionStatus !== 'authenticated') {
+            writeStoredDemoUser(null);
+            set({ accessToken: idToken, isDemoSession: false });
+            if (get().sessionStatus !== 'authenticated' || get().isDemoSession) {
               void get().bootstrapSession(
                 idToken,
                 fbUser.displayName ?? undefined,
@@ -332,8 +390,10 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
             }
           });
         } else if (!client) {
+          if (get().isDemoSession || readStoredDemoUser()) return;
           set({
             sessionStatus: 'guest',
+            isDemoSession: false,
             user: null,
             accessToken: null,
             workspaces: [],
@@ -355,8 +415,13 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     if (client && !authSubscriptionCleanup) {
       const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
         if (session?.access_token && session.user) {
-          set({ accessToken: session.access_token });
-          if (get().sessionStatus !== 'authenticated' || get().user?.id !== session.user.id) {
+          writeStoredDemoUser(null);
+          set({ accessToken: session.access_token, isDemoSession: false });
+          if (
+            get().sessionStatus !== 'authenticated' ||
+            get().isDemoSession ||
+            get().user?.id !== session.user.id
+          ) {
             void get().bootstrapSession(
               session.access_token,
               typeof session.user.user_metadata?.display_name === 'string'
@@ -366,8 +431,10 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
             );
           }
         } else if (!fbConfigured) {
+          if (get().isDemoSession || readStoredDemoUser()) return;
           set({
             sessionStatus: 'guest',
+            isDemoSession: false,
             user: null,
             accessToken: null,
             workspaces: [],
@@ -407,10 +474,61 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
           return;
         }
       }
-      set({ sessionStatus: 'guest', user: null, accessToken: null });
+      const demo = readStoredDemoUser();
+      if (demo) {
+        set({
+          sessionStatus: 'authenticated',
+          isDemoSession: true,
+          user: demo,
+          accessToken: null,
+          storageMode: 'transient',
+        });
+        syncAuditActor(demo, [], null);
+        return;
+      }
+      set({ sessionStatus: 'guest', isDemoSession: false, user: null, accessToken: null });
     } catch {
-      set({ sessionStatus: 'guest', user: null, accessToken: null });
+      const demo = readStoredDemoUser();
+      if (demo) {
+        set({
+          sessionStatus: 'authenticated',
+          isDemoSession: true,
+          user: demo,
+          accessToken: null,
+          storageMode: 'transient',
+        });
+        syncAuditActor(demo, [], null);
+      } else {
+        set({ sessionStatus: 'guest', isDemoSession: false, user: null, accessToken: null });
+      }
     }
+  },
+
+  signInAsDemo: (displayName) => {
+    const demoUser: AuthUserSummary = {
+      id: DEFAULT_DEMO_USER.id,
+      email: DEFAULT_DEMO_USER.email,
+      display_name: displayName?.trim() || DEFAULT_DEMO_USER.display_name,
+    };
+    writeStoredDemoUser(demoUser);
+    set({
+      sessionStatus: 'authenticated',
+      isDemoSession: true,
+      user: demoUser,
+      accessToken: null,
+      workspaces: [],
+      activeWorkspaceId: null,
+      activeBriefId: null,
+      activeBriefVersion: null,
+      activeBriefStatus: null,
+      storageMode: 'transient',
+      authError: null,
+      authModalOpen: false,
+      authModalReason: null,
+      persistenceNotice:
+        'Demo Tester session active. All scoping and export features work in this browser sandbox; cloud sync and Owner Vault remain locked.',
+    });
+    syncAuditActor(demoUser, [], null);
   },
 
   bootstrapSession: async (_token, _displayName, emailFallback) => {
@@ -601,13 +719,18 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   signOut: async () => {
-    await signOutFirebaseBrowser().catch(() => {});
-    const client = getBrowserSupabaseClient();
-    if (client) {
-      await client.auth.signOut().catch(() => {});
+    const wasDemo = get().isDemoSession;
+    writeStoredDemoUser(null);
+    if (!wasDemo) {
+      await signOutFirebaseBrowser().catch(() => {});
+      const client = getBrowserSupabaseClient();
+      if (client) {
+        await client.auth.signOut().catch(() => {});
+      }
     }
     set({
       sessionStatus: 'guest',
+      isDemoSession: false,
       user: null,
       accessToken: null,
       workspaces: [],

@@ -402,6 +402,41 @@ const COLLECTION_SPECS: readonly CollectionSpec[] = [
       },
     },
   },
+  {
+    name: 'mcp_tokens',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['jti', 'token_hash', 'sub', 'workspace_id', 'scope', 'status', 'created_at', 'expires_at'],
+        properties: {
+          jti: { bsonType: 'string', minLength: 1 },
+          token_hash: { bsonType: 'string', minLength: 64 },
+          sub: { bsonType: 'string', minLength: 1 },
+          workspace_id: { bsonType: 'string', minLength: 1 },
+          scope: { bsonType: 'string', minLength: 1 },
+          status: { bsonType: 'string', enum: ['active', 'revoked', 'rotated'] },
+          created_at: { bsonType: 'string', minLength: 1 },
+          expires_at: { bsonType: 'string', minLength: 1 },
+        },
+      },
+    },
+  },
+  {
+    name: 'mcp_audit_events',
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['request_id', 'workspace_id', 'method', 'status', 'created_at'],
+        properties: {
+          request_id: { bsonType: 'string', minLength: 1 },
+          workspace_id: { bsonType: 'string', minLength: 1 },
+          method: { bsonType: 'string', minLength: 1 },
+          status: { bsonType: 'string', enum: ['ok', 'error', 'denied'] },
+          created_at: { bsonType: 'string', minLength: 1 },
+        },
+      },
+    },
+  },
 ];
 
 async function ensureCollectionValidator(db: Db, spec: CollectionSpec): Promise<void> {
@@ -611,6 +646,17 @@ export async function ensureMongoIndexesAndValidators(db: Db): Promise<void> {
   await db.collection('ops_recordings').createIndexes([
     { key: { id: 1 }, name: 'ops_recordings_id_uniq', unique: true },
     { key: { workspace_id: 1, created_at: -1 }, name: 'ops_recordings_workspace_idx' },
+  ]);
+
+  await db.collection('mcp_tokens').createIndexes([
+    { key: { jti: 1 }, name: 'mcp_tokens_jti_uniq', unique: true },
+    { key: { token_hash: 1 }, name: 'mcp_tokens_hash_uniq', unique: true },
+    { key: { sub: 1, workspace_id: 1, created_at: -1 }, name: 'mcp_tokens_owner_workspace_idx' },
+  ]);
+
+  await db.collection('mcp_audit_events').createIndexes([
+    { key: { request_id: 1 }, name: 'mcp_audit_events_request_id_idx' },
+    { key: { workspace_id: 1, created_at: -1 }, name: 'mcp_audit_events_workspace_created_idx' },
   ]);
 }
 

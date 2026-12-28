@@ -11,6 +11,7 @@ import {
   readBoundedJsonBody,
   resolveRequestId,
 } from '@/lib/http/guard';
+import { sanitizeRequestedScopes } from '@/lib/mcp/permissions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export const dynamic = 'force-dynamic';
 const AuthorizeRequestSchema = z.object({
   client_id: z.string().trim().min(2).max(120),
   redirect_uri: z.string().url().max(400),
-  scope: z.string().trim().max(240).default('mcp:read mcp:write'),
+  scope: z.string().trim().max(240).default('mcp:read projects:read tasks:read clients:read documents:read briefs:read'),
   state: z.string().max(200).optional(),
   code_challenge: z.string().trim().min(32).max(160),
   code_challenge_method: z.literal('S256'),
@@ -60,6 +61,8 @@ export async function POST(request: Request) {
       });
     }
 
+    const origin = new URL(request.url).origin.replace(/\/+$/, '');
+    const safeScopes = sanitizeRequestedScopes(parsed.data.scope).join(' ');
     const code = issuePkceAuthorizationCode({
       sub: user.id,
       firebaseUid: user.firebaseUid,
@@ -67,9 +70,10 @@ export async function POST(request: Request) {
       displayName: user.displayName,
       clientId: parsed.data.client_id,
       redirectUri: parsed.data.redirect_uri,
-      scope: parsed.data.scope,
+      scope: safeScopes,
       codeChallenge: parsed.data.code_challenge,
-      workspaceId: parsed.data.workspace_id,
+      workspaceId: `personal:${user.id}`,
+      issuer: origin,
     });
 
     const redirectUrl = new URL(parsed.data.redirect_uri);

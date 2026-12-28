@@ -1,5 +1,5 @@
 /* Footer and project-stage motion */
-.pixel-footer{min-height:clamp(560px,58vw,850px);padding:clamp(110px,13vw,210px) 20px clamp(55px,7vw,110px);align-content:center;isolation:isolate;background:#a5d2e8}
+.pixel-footer{min-height:clamp(560px,58vw,850px);padding:clamp(110px,13vw,210px) 20px clamp(55px,7vw,110px);align-content:center;isolation:isolate;background:#a5d2e8;contain:layout paint}
 .pixel-footer canvas{z-index:-1;image-rendering:pixelated;cursor:crosshair}
 .footer-words{top:8%;left:4%;right:4%;text-align:center;font-size:clamp(36px,6.2vw,100px);line-height:1.02;white-space:nowrap}
 .footer-card{width:min(700px,94%);max-width:none;min-height:clamp(300px,30vw,410px);border:0;border-radius:0;padding:clamp(25px,3.5vw,52px);box-shadow:0 15px 40px #244b6126;gap:12px}
@@ -11,7 +11,8 @@
 .footer-card .pill:hover{background:#111;color:#fff}
 .footer-card>div:last-child{font-size:14px}
 .footer-card>div a:hover{text-decoration:underline}
-.stage-card{min-height:260px;overflow:hidden;position:relative;transition:transform .3s,box-shadow .3s}
+.stage-card{min-height:260px;overflow:hidden;position:relative;contain:layout paint;transition:transform .25s ease,box-shadow .25s ease}
+#stages.is-paused .stage-card svg,#stages.is-paused .stage-card svg>*{animation-play-state:paused!important}
 .stage-card:hover,.stage-card:focus-within{transform:translateY(-4px);box-shadow:0 12px 25px #1112}
 .stage-card svg{width:80px;height:80px;overflow:visible;animation:none!important;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
 .stage-card svg>*{transform-box:fill-box;transform-origin:center}

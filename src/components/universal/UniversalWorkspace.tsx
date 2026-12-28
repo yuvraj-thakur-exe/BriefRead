@@ -373,10 +373,10 @@ export function UniversalWorkspace() {
           onBackToStart={() => setBusy(false)}
         />
       )}
-      <header className="sticky top-0 z-20 border-b px-6 py-3 backdrop-blur" style={{ borderColor: 'var(--color-border)', background: 'rgba(25,25,25,0.94)' }}>
+      <header className="sticky top-0 z-20 border-b px-6 py-3 backdrop-blur" style={{ borderColor: 'var(--color-border)', background: 'var(--color-sidebar)' }}>
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link href="/" className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs hover:bg-white/5" style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}>
+            <Link href="/" className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors" style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               BriefReady
             </Link>
@@ -401,7 +401,7 @@ export function UniversalWorkspace() {
                 if (found) setAnalysis(found);
               }}
               className="rounded-lg border px-2.5 py-1.5 text-xs"
-              style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
+              style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}
             >
               {projects.map((p) => (
                 <option key={p.project_id} value={p.project_id}>
@@ -425,7 +425,7 @@ export function UniversalWorkspace() {
                   setRequestText(s.text);
                   setOverrideCats([]);
                 }}
-                className="rounded-full border px-3 py-1 text-xs transition-colors hover:bg-white/5"
+                className="rounded-full border px-3 py-1 text-xs transition-colors"
                 style={{ borderColor: 'var(--color-border-strong)', color: 'var(--color-ink)' }}
               >
                 {s.label}
@@ -445,7 +445,7 @@ export function UniversalWorkspace() {
               onChange={(e) => setRequestText(e.target.value)}
               placeholder="Paste any client request — YouTube thumbnails, video editing, posters, social media, branding, 3D, podcast, writing, AI automation, or web development..."
               className="w-full rounded-xl border p-3.5 pr-12 text-sm"
-              style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
+              style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}
             />
             <VoiceMicButton
               value={requestText}
@@ -487,7 +487,7 @@ export function UniversalWorkspace() {
                       className="rounded-full border px-2.5 py-0.5 text-[11px] transition-colors"
                       style={{
                         borderColor: active ? 'var(--color-primary)' : 'var(--color-border)',
-                        background: active ? 'rgba(138,180,248,0.14)' : 'transparent',
+                        background: active ? 'var(--color-primary-soft)' : 'transparent',
                         color: active ? 'var(--color-primary)' : 'var(--color-muted)',
                       }}
                     >
@@ -510,7 +510,7 @@ export function UniversalWorkspace() {
                   onChange={(e) => setCustomCatLabel(e.target.value)}
                   placeholder="e.g. Drone Photography"
                   className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
-                  style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
+                  style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}
                 />
               </div>
               <div className="flex-1">
@@ -524,15 +524,15 @@ export function UniversalWorkspace() {
                   onChange={(e) => setCustomCatKeyword(e.target.value)}
                   placeholder="e.g. drone"
                   className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
-                  style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
+                  style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}
                 />
               </div>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleAnalyze()}
-                className="inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
-                style={{ background: 'var(--color-primary-solid)' }}
+                className="inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold hover:brightness-110 disabled:opacity-50"
+                style={{ background: 'var(--color-primary-solid)', color: 'var(--color-primary-ink)' }}
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 {busy ? 'Analyzing...' : 'Analyze Project'}
@@ -541,7 +541,7 @@ export function UniversalWorkspace() {
           </div>
 
           {error && (
-            <p className="text-xs" style={{ color: 'var(--color-missing)' }} role="alert">
+            <p className="text-xs" style={{ color: 'var(--color-danger)' }} role="alert">
               {error}
             </p>
           )}
@@ -585,7 +585,7 @@ export function UniversalWorkspace() {
             )}
 
             {/* Navigation Tabs */}
-            <div className="flex flex-wrap gap-1.5 rounded-2xl border p-1.5" style={{ borderColor: 'var(--color-border)', background: '#1f1f1f' }}>
+            <div className="flex flex-wrap gap-1.5 rounded-2xl border p-1.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-sidebar)' }}>
               {tabs.map((t) => {
                 const Icon = t.icon;
                 const active = activeTab === t.id;
@@ -596,7 +596,7 @@ export function UniversalWorkspace() {
                     onClick={() => setActiveTab(t.id)}
                     className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
                     style={{
-                      background: active ? '#2f2f2f' : 'transparent',
+                      background: active ? 'var(--color-surface-elevated)' : 'transparent',
                       color: active ? 'var(--color-ink)' : 'var(--color-muted)',
                     }}
                   >
@@ -622,7 +622,7 @@ export function UniversalWorkspace() {
                   </div>
                   <div className="space-y-2.5">
                     {analysis.workstreams.map((ws) => (
-                      <div key={ws.category_id} className="rounded-xl border p-3.5" style={{ borderColor: 'var(--color-border)', background: '#1d1d1d' }}>
+                      <div key={ws.category_id} className="rounded-xl border p-3.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-composer-bg)' }}>
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold" style={{ color: 'var(--color-ink)' }}>{ws.label}</span>
                           <span className="font-mono" style={{ color: 'var(--color-muted)' }}>
@@ -648,7 +648,7 @@ export function UniversalWorkspace() {
                     Quote Readiness 2.0
                   </h2>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-bold tabular-nums" style={{ color: analysis.quote_readiness.score >= 75 ? 'var(--color-confirmed)' : analysis.quote_readiness.score >= 40 ? 'var(--color-unclear)' : 'var(--color-missing)' }}>
+                    <span className="text-3xl font-bold tabular-nums" style={{ color: analysis.quote_readiness.score >= 75 ? 'var(--color-confirmed)' : analysis.quote_readiness.score >= 40 ? 'var(--color-unclear)' : 'var(--color-danger)' }}>
                       {analysis.quote_readiness.score}
                     </span>
                     <span className="text-xs" style={{ color: 'var(--color-muted)' }}>/ 100 · {analysis.quote_readiness.band}</span>
@@ -656,7 +656,7 @@ export function UniversalWorkspace() {
                   <p className="text-xs" style={{ color: 'var(--color-ink)' }}>{analysis.quote_readiness.explanation}</p>
                   <p className="text-[11px] italic" style={{ color: 'var(--color-muted)' }}>{analysis.quote_readiness.disclaimer}</p>
                   {analysis.risk_alerts.map((r) => (
-                    <div key={r.id} className="rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-missing-border)', background: 'var(--color-missing-soft)', color: 'var(--color-missing)' }}>
+                    <div key={r.id} className="rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-danger-border)', background: 'var(--color-danger-soft)', color: 'var(--color-danger)' }}>
                       <strong>{r.title}</strong>: {r.reason}
                     </div>
                   ))}
@@ -671,7 +671,7 @@ export function UniversalWorkspace() {
                 </h2>
                 <div className="space-y-3">
                   {analysis.deliverables.map((d) => (
-                    <div key={d.id} className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border)', background: '#1d1d1d' }}>
+                    <div key={d.id} className="rounded-xl border p-4" style={{ borderColor: 'var(--color-border)', background: 'var(--color-composer-bg)' }}>
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -724,7 +724,7 @@ export function UniversalWorkspace() {
                   </h2>
                   <ul className="space-y-2 text-xs">
                     {analysis.domain_requirements.map((f) => (
-                      <li key={f.key} className="flex items-start justify-between gap-3 rounded-lg border p-2.5" style={{ borderColor: 'var(--color-border)', background: '#1d1d1d' }}>
+                      <li key={f.key} className="flex items-start justify-between gap-3 rounded-lg border p-2.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-composer-bg)' }}>
                         <div>
                           <p className="font-medium" style={{ color: 'var(--color-ink)' }}>{f.label}</p>
                           <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>
@@ -745,8 +745,8 @@ export function UniversalWorkspace() {
                   </h2>
                   <ul className="space-y-2 text-xs">
                     {analysis.missing_questions.map((q) => (
-                      <li key={q.id} className="rounded-lg border p-2.5" style={{ borderColor: 'var(--color-border)', background: '#1d1d1d' }}>
-                        <span className="mr-2 font-mono text-[10px] uppercase" style={{ color: q.priority === 'high' ? 'var(--color-missing)' : 'var(--color-unclear)' }}>
+                      <li key={q.id} className="rounded-lg border p-2.5" style={{ borderColor: 'var(--color-border)', background: 'var(--color-composer-bg)' }}>
+                        <span className="mr-2 font-mono text-[10px] uppercase" style={{ color: q.priority === 'high' ? 'var(--color-danger)' : 'var(--color-unclear)' }}>
                           {q.priority} · {q.impact_area}
                         </span>
                         <p className="font-medium" style={{ color: 'var(--color-ink)' }}>{q.question}</p>
@@ -765,7 +765,7 @@ export function UniversalWorkspace() {
                 </h2>
                 <ol className="space-y-2">
                   {analysis.production_plan.map((t) => (
-                    <li key={t.id} className="flex items-start justify-between gap-3 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-border)', background: '#1d1d1d' }}>
+                    <li key={t.id} className="flex items-start justify-between gap-3 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-border)', background: 'var(--color-composer-bg)' }}>
                       <div>
                         <span className="font-mono font-semibold" style={{ color: 'var(--color-primary)' }}>{t.order}.</span>{' '}
                         <span className="font-semibold" style={{ color: 'var(--color-ink)' }}>{t.title}</span>
@@ -793,14 +793,14 @@ export function UniversalWorkspace() {
                   value={followupText}
                   onChange={(e) => setFollowupText(e.target.value)}
                   className="w-full rounded-xl border p-3 text-xs"
-                  style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}
+                  style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}
                 />
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleDetectChangeOrder()}
-                  className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white"
-                  style={{ background: 'var(--color-primary-solid)' }}
+                  className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                  style={{ background: 'var(--color-primary-solid)', color: 'var(--color-primary-ink)' }}
                 >
                   <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
                   Compare Against Baseline Deliverables
@@ -813,7 +813,7 @@ export function UniversalWorkspace() {
                         <p style={{ color: 'var(--color-muted)' }}>{d.cost_impact} · {d.timeline_impact}</p>
                       </div>
                     ))}
-                    <pre className="whitespace-pre-wrap rounded-xl border p-3 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: '#191919', color: 'var(--color-ink)' }}>
+                    <pre className="whitespace-pre-wrap rounded-xl border p-3 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-subtle)', color: 'var(--color-ink)' }}>
                       {changeResult.draft_notice}
                     </pre>
                   </div>
@@ -827,18 +827,18 @@ export function UniversalWorkspace() {
                   Client Communication Draft Generator (Drafts Only — Never Sent Automatically)
                 </h2>
                 <div className="flex flex-wrap gap-3">
-                  <select id="comm-msg-type" name="comm_msg_type" aria-label="Message type" value={msgType} onChange={(e) => setMsgType(e.target.value as CommunicationType)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="comm-msg-type" name="comm_msg_type" aria-label="Message type" value={msgType} onChange={(e) => setMsgType(e.target.value as CommunicationType)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}>
                     {['clarification', 'project_summary', 'requirement_confirmation', 'asset_collection', 'approval_request', 'feedback_collection', 'scope_change_notice', 'delivery_confirmation', 'pending_reminder'].map((t) => (
                       <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
                     ))}
                   </select>
-                  <select id="comm-msg-format" name="comm_msg_format" aria-label="Message format" value={msgFormat} onChange={(e) => setMsgFormat(e.target.value as CommunicationFormat)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="comm-msg-format" name="comm_msg_format" aria-label="Message format" value={msgFormat} onChange={(e) => setMsgFormat(e.target.value as CommunicationFormat)} className="rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}>
                     <option value="whatsapp">WhatsApp-ready</option>
                     <option value="email">Email-ready</option>
                     <option value="short_chat">Short chat</option>
                     <option value="formal_document">Formal document</option>
                   </select>
-                  <button type="button" onClick={() => void handleGenerateMessage()} className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
+                  <button type="button" onClick={() => void handleGenerateMessage()} className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold" style={{ background: 'var(--color-primary-solid)', color: 'var(--color-primary-ink)' }}>
                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
                     Generate Draft
                   </button>
@@ -859,7 +859,7 @@ export function UniversalWorkspace() {
                   )}
                 </div>
                 {msgDraft && (
-                  <pre className="whitespace-pre-wrap rounded-xl border p-4 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: '#191919', color: 'var(--color-ink)' }}>
+                  <pre className="whitespace-pre-wrap rounded-xl border p-4 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-subtle)', color: 'var(--color-ink)' }}>
                     {msgDraft}
                   </pre>
                 )}
@@ -891,15 +891,15 @@ export function UniversalWorkspace() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <select id="asset-deliverable" name="asset_deliverable" aria-label="Associated deliverable" value={assetDeliverableId} onChange={(e) => setAssetDeliverableId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="asset-deliverable" name="asset_deliverable" aria-label="Associated deliverable" value={assetDeliverableId} onChange={(e) => setAssetDeliverableId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}>
                     <option value="">All deliverables</option>
                     {analysis.deliverables.map((d) => <option key={d.id} value={d.id}>{d.id} — {d.name}</option>)}
                   </select>
-                  <select id="asset-origin" name="asset_origin" aria-label="Asset origin" value={assetOrigin} onChange={(e) => setAssetOrigin(e.target.value as 'client_provided' | 'freelancer_created')} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: '#1d1d1d', color: 'var(--color-ink)' }}>
+                  <select id="asset-origin" name="asset_origin" aria-label="Asset origin" value={assetOrigin} onChange={(e) => setAssetOrigin(e.target.value as 'client_provided' | 'freelancer_created')} className="rounded-lg border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--color-border-strong)', background: 'var(--color-composer-bg)', color: 'var(--color-ink)' }}>
                     <option value="client_provided">Client-provided</option>
                     <option value="freelancer_created">Freelancer-created</option>
                   </select>
-                  <label htmlFor="asset-upload-input" className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
+                  <label htmlFor="asset-upload-input" className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold" style={{ background: 'var(--color-primary-solid)', color: 'var(--color-primary-ink)' }}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Upload Asset
                     <input
@@ -920,14 +920,14 @@ export function UniversalWorkspace() {
                 {uploadProgress !== null && (
                   <div className="space-y-1 text-[11px]" style={{ color: 'var(--color-muted)' }}>
                     <span>Uploading &amp; verifying signature... {uploadProgress}%</span>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: '#2a2a2a' }}>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--color-border)' }}>
                       <div className="h-full rounded-full transition-all" style={{ width: `${uploadProgress}%`, background: 'var(--color-primary-solid)' }} />
                     </div>
                   </div>
                 )}
 
                 {assetError && (
-                  <p className="rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-missing-border)', background: 'var(--color-missing-soft)', color: 'var(--color-missing)' }} role="alert">
+                  <p className="rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-danger-border)', background: 'var(--color-danger-soft)', color: 'var(--color-danger)' }} role="alert">
                     {assetError}
                   </p>
                 )}
@@ -951,10 +951,10 @@ export function UniversalWorkspace() {
                         a.analysis_status === 'analyzed'
                           ? 'var(--color-confirmed)'
                           : a.analysis_status === 'failed'
-                            ? 'var(--color-missing)'
+                            ? 'var(--color-danger)'
                             : 'var(--color-unclear)';
                       return (
-                        <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" style={{ borderColor: 'var(--color-border)', background: '#1d1d1d' }}>
+                        <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-composer-bg)' }}>
                           <div className="flex items-center gap-2">
                             <Upload className="h-3.5 w-3.5" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
                             <div>
@@ -963,7 +963,7 @@ export function UniversalWorkspace() {
                                 v{a.version} · {a.content_type} · {Math.round(a.file_size / 1024)} KB · {a.origin}
                               </span>
                               {a.analysis_error && (
-                                <p className="text-[11px]" style={{ color: 'var(--color-missing)' }}>{a.analysis_error}</p>
+                                <p className="text-[11px]" style={{ color: 'var(--color-danger)' }}>{a.analysis_error}</p>
                               )}
                             </div>
                           </div>
@@ -976,7 +976,7 @@ export function UniversalWorkspace() {
                                 Analyze / Retry
                               </button>
                             )}
-                            <button type="button" onClick={() => void handleDeleteAsset(a.id)} className="rounded border px-2 py-0.5 text-[10px]" style={{ borderColor: 'var(--color-missing-border)', color: 'var(--color-missing)' }}>
+                            <button type="button" onClick={() => void handleDeleteAsset(a.id)} className="rounded border px-2 py-0.5 text-[10px]" style={{ borderColor: 'var(--color-danger-border)', color: 'var(--color-danger)' }}>
                               Delete
                             </button>
                           </div>
@@ -1010,14 +1010,14 @@ export function UniversalWorkspace() {
                         {copiedPrompt ? 'Copied' : 'Copy Spec'}
                       </button>
                     )}
-                    <button type="button" onClick={() => void handleGeneratePromptSpec()} className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--color-primary-solid)' }}>
+                    <button type="button" onClick={() => void handleGeneratePromptSpec()} className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold" style={{ background: 'var(--color-primary-solid)', color: 'var(--color-primary-ink)' }}>
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       Build Production Spec
                     </button>
                   </div>
                 </div>
                 {promptSpec && (
-                  <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-xl border p-4 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: '#191919', color: 'var(--color-ink)' }}>
+                  <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-xl border p-4 font-mono text-xs" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-subtle)', color: 'var(--color-ink)' }}>
                     {promptSpec.full_markdown}
                   </pre>
                 )}

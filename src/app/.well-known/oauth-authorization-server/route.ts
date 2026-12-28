@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { corsPreflightResponse } from '@/lib/http/cors';
+import { ALL_MCP_SCOPES } from '@/lib/mcp/types';
 import { applyStandardSecurityAndTraceHeaders, resolveRequestId } from '@/lib/http/guard';
 
 export const runtime = 'nodejs';
@@ -22,15 +23,7 @@ export async function GET(request: Request) {
     grant_types_supported: ['authorization_code', 'personal_access_token'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: [
-      'mcp:read',
-      'mcp:write',
-      'projects:read',
-      'tasks:read',
-      'tasks:stage_confirmed',
-      'clients:read',
-      'documents:read',
-    ],
+    scopes_supported: [...ALL_MCP_SCOPES],
   };
 
   return applyStandardSecurityAndTraceHeaders(

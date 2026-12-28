@@ -1,46 +1,274 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>if(location.protocol!=='file:'){if(/^\/app(\/|$)/i.test(location.pathname)){location.replace('/workspace.html#dashboard'+location.search);}else{var p=location.pathname;if(p.endsWith('/')&&p.length>1){location.replace(p.replace(/\/+$/,'')+location.search+location.hash);}else if(p!=='/'&&!/^\/[^/]+\.html$/i.test(p)){var b=document.createElement('base');b.href='/';document.head.appendChild(b);}}}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f5f3">
-<title>BriefReady — One workspace for your briefs</title>
-<link rel="icon" href="favicon.svg?v=20261224-b2" type="image/svg+xml">
-<link rel="stylesheet" href="loop-landing.css"><link rel="stylesheet" href="loop-refinements.css?v=20261224-nav4">
-<link rel="stylesheet" href="footer-stage-motion.css?v=20261224-motion3"><link rel="stylesheet" href="section-motion.css?v=20261224-team1"><link rel="stylesheet" href="landing-detail.css?v=20261224-team3"><link rel="stylesheet" href="landing-motion-updates.css?v=20261224-nav4"></head>
+<title>BriefReady — One app for clear client briefs</title>
+<meta name="description" content="Turn raw client requests into reviewable project briefs with source-linked requirements, conflict detection, readiness scores, tasks, and handoff exports.">
+<link rel="icon" href="favicon.svg?v=20261227-b3" type="image/svg+xml">
+<link rel="stylesheet" href="loop-landing.css">
+<link rel="stylesheet" href="loop-refinements.css?v=20261224-nav5">
+<link rel="stylesheet" href="footer-stage-motion.css?v=20261228-perf1">
+<link rel="stylesheet" href="section-motion.css?v=20261224-workflow1">
+<link rel="stylesheet" href="landing-detail.css?v=20261224-brief2">
+<link rel="stylesheet" href="landing-motion-updates.css?v=20261228-perf1">
+<link rel="stylesheet" href="landing-upgrade.css?v=20261228-bento2">
+</head>
 <body>
 <div id="loader" aria-hidden="true"><div class="loader-box" id="loaderMark"></div><span id="percent">0 %</span></div>
+
 <header class="loop-nav">
-<a class="loop-brand" href="#top" aria-label="BriefReady home"><span data-mark></span>BRIEFREADY</a>
-<nav aria-label="Main navigation"><a href="#why">Why BriefReady</a><a href="#features">Features</a></nav>
-<div class="nav-actions"><a class="pill" href="login.html">Log in</a><a class="pill dark" href="sign-up.html">Sign up for free <b>↗</b></a></div>
-<button id="mobileMenu" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+  <a class="loop-brand" href="#top" aria-label="BriefReady home"><span data-mark></span>BRIEFREADY</a>
+  <nav aria-label="Main navigation">
+    <a href="#demo">Live Demo</a>
+    <a href="#why">Why BriefReady</a>
+    <a href="#how-it-works">How It Works</a>
+    <a href="#features">Features</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <div class="nav-actions">
+    <a class="pill" href="login.html">Log in</a>
+    <a class="pill dark" href="sign-up.html">Sign up free <b>↗</b></a>
+  </div>
+  <button id="mobileMenu" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
 </header>
+
 <main id="top">
-<section class="hero wrap">
-<div class="hero-copy"><h1>One app for<br>your <span id="cycleWord" aria-live="off"></span></h1><p>A workspace for independent creatives. Turn client requests into evidence-linked scope, clear decisions, client questions and a handoff you can review.</p></div>
-<div class="mosaic-frame"><span class="corner tl">EDITS</span><span class="corner tr">TIME MANAGEMENT</span><div id="mosaic" class="mosaic"></div><span class="corner bl">BRIEFS</span><span class="corner br">COMMUNICATION</span></div>
-</section>
-<section id="why" class="wrap why section">
-<div class="editorial"><em>What is BriefReady</em><h2>Turn client messages into a reviewable project brief. Keep the original wording, scope, open decisions and handoff together as you work.</h2></div>
-<div class="orbit-row"><div id="orbit" class="orbit"></div><p class="reveal-words">Start with the request. Review each requirement against its source, decide what is still open, and prepare the handoff when you are ready.</p></div>
-</section>
-<section id="distractions" class="problem section"><div class="wrap"><h2>Too many things pulling you away</h2><div id="pills" class="problem-cloud"></div><h2 class="align-right">from the work that actually matters</h2></div></section>
-<section class="lime-banner"><h2>Start with a clear brief. Keep the next step visible.</h2></section>
-<section class="showcase wrap section"><div class="demo-shell"><aside id="demoNav"></aside><div class="demo-content" id="demoContent"></div></div><div class="demo-cta"><a class="pill dark" href="sign-up.html">Sign up for free <b>↗</b></a></div></section>
-<section class="tax section"><div class="wrap"><div class="center-title"><em>one project, clear next steps</em><h2>Keep the request and the work connected.</h2></div><div id="costGrid" class="cost-grid"></div>
-<div id="connected-workflow" class="converge"><h3>One project brief</h3><div class="converge-ring"><span data-mark></span></div><h3>From request to reviewed handoff.</h3></div>
-<div class="import-banner"><h2>Bring the request into a reviewable brief.</h2><div><p>Keep source wording, decisions and next steps close to the project.</p><a class="pill dark" href="sign-up.html">Create an account <b>↗</b></a></div></div></div></section>
-<section class="wrap section"><div class="center-title"><h2>Useful tools around your brief.</h2></div><div id="featureDeck"></div></section>
-<section class="folders section"><div class="wrap folder-layout"><div><h2>Go back to doing the work</h2><p>Set up your brief once. Keep its evidence and decisions together.</p><a class="pill dark" href="sign-up.html">Sign up for free <b>↗</b></a></div><div id="folderStack"></div></div></section>
-<section id="features" class="wrap section"><div class="center-title"><em>What’s included</em><h2>A clear path from client request to handoff.</h2></div><div id="stages"></div></section>
-<section class="wrap section"><div class="center-title"><h2>Meet the team behind BriefReady.</h2></div><div class="quote-strip" id="quotes"></div></section>
-<section id="pricing" class="wrap section"><div class="center-title"><h2>Start with a project brief.</h2></div><div class="price-card"><div><em>Workspace access</em><h3>Plan details will be published before subscriptions are offered.</h3></div><div><h3>What you can do</h3><ul><li>Review requirements beside source wording</li><li>Keep open decisions and client questions visible</li><li>Organize tasks across project stages</li><li>Prepare prompt, questionnaire, README and ZIP outputs</li></ul></div><a class="price-link" href="sign-up.html">Create an account <b>↗</b></a></div></section>
-<section class="roadmap section"><div class="wrap"><div class="center-title"><em>The roadmap</em><h2>See the workflow, step by step.</h2></div><div id="roadCards"></div></div></section>
-<section id="workspace-clock" class="wrap section"><div class="clock-split"><div><h2>Ready for an easier way to work?</h2><a class="pill dark" href="sign-up.html">Sign up for free <b>↗</b></a></div><div class="clock-panel"><h3>Workspace clock</h3><svg id="clock" viewBox="0 0 200 200"></svg></div></div></section>
-<section class="wrap section faq-layout"><div><em>FAQ</em><h2>Good questions, straight answers.</h2></div><div id="faq"></div></section>
-<footer class="pixel-footer"><canvas id="pixels"></canvas><div class="footer-words">A clearer start for every project</div><div class="footer-card"><span data-mark></span><h2>Start your brief here</h2><p>Keep the client request, decisions and handoff together.</p><a class="pill dark" href="sign-up.html">Create an account <b>↗</b></a><div><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms</a> · <a href="policies.html">All policies</a> · © BriefReady</div></div></footer>
+  <!-- 1. HERO -->
+  <section class="hero wrap">
+    <div class="hero-eyebrow">
+      <span class="hero-eyebrow-tag">Built for freelancers, creators &amp; agencies</span>
+      <span>Works for <span id="cycleWord" aria-live="off">videos &amp; websites</span></span>
+    </div>
+    <div class="hero-copy">
+      <h1>One app for <br>clear client briefs</h1>
+      <div class="hero-copy-right">
+        <p>Paste messy client messages in <strong>any language</strong> — English, Hindi/Hinglish, Spanish, French &amp; more — and get Confirmed, Unclear, Missing items, an editable brief, and client questions before work begins.</p>
+        <div class="hero-ctas">
+          <a class="pill hero-cta-primary" href="#demo">Try a sample brief <span>↓</span></a>
+          <a class="pill hero-cta-secondary" href="login.html">Demo login / Sign in ↗</a>
+        </div>
+        <div class="hero-trust-note">Works with WhatsApp, Email, Voice, PDF, DOCX, Images &amp; Audio. You approve every line before sharing.</div>
+      </div>
+    </div>
+    <div class="mosaic-frame" role="img" aria-label="BriefReady workflow mosaic connecting Request, Evidence, Decisions, and Handoff">
+      <span class="corner tl">REQUEST</span>
+      <span class="corner tr">EVIDENCE</span>
+      <div id="mosaic" class="mosaic" aria-hidden="true"></div>
+      <span class="corner bl">DECISIONS</span>
+      <span class="corner br">HANDOFF</span>
+    </div>
+  </section>
+
+  <!-- 2. INTERACTIVE NON-AUTHENTICATED DEMO (HIGHEST PRIORITY) -->
+  <section id="demo" class="wrap demo-section">
+    <div class="demo-intro">
+      <div>
+        <em>Scripted demonstration · Interactive preview</em>
+        <h2>Every word is accounted for.</h2>
+      </div>
+      <p>The request is read clause by clause. Each phrase becomes a confirmed fact, an open question, or a gap.</p>
+    </div>
+    <div id="interactiveDemoRoot"></div>
+  </section>
+
+  <!-- 3. PROBLEM & CORE LOOP -->
+  <section id="why" class="problem section">
+    <div class="wrap">
+      <h2>Stop guessing what clients meant</h2>
+      <div id="pills" class="problem-cloud"></div>
+      <h2 class="align-right">quote-verified before day one</h2>
+    </div>
+  </section>
+
+  <section class="lime-banner">
+    <h2>Request → Evidence → Decisions → Tasks → Reviewed Handoff.</h2>
+    <div class="capabilities-badges wrap" aria-label="Built-in safeguards">
+      <span class="cap-pill">Deterministic Quote Verifier</span>
+      <span class="cap-pill">Confirmed / Unclear / Missing</span>
+      <span class="cap-pill">Any-Language Voice &amp; Text</span>
+      <span class="cap-pill">12-Tool AI Playbook</span>
+      <span class="cap-pill">Reference Website Study</span>
+      <span class="cap-pill">Auto-Populated Kanban Tasks</span>
+      <span class="cap-pill">1-Click Demo Mode</span>
+      <span class="cap-pill">Zero Auto-Send</span>
+    </div>
+  </section>
+
+  <section id="how-it-works" class="workflow section">
+    <div class="wrap">
+      <div class="center-title">
+        <em>How BriefReady works</em>
+        <h2>Five clear steps from message to handoff.</h2>
+      </div>
+      <div id="workflowGrid" class="workflow-grid"></div>
+      <p class="workflow-note">Every item passes deterministic quote verification before reaching Confirmed status. Unstated terms stay “To be confirmed,” best-fit AI tools and pre-start study plans unlock automatically, and humans approve every scope change.</p>
+
+      <div id="connected-workflow" class="converge">
+        <h3>One project brief</h3>
+        <div class="converge-ring"><span data-mark></span></div>
+        <h3>From request to reviewed handoff.</h3>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. STRUCTURED FEATURES (EXPLORE OPENS ACTIONABLE MODAL + DEMO JUMP) -->
+  <section id="features" class="wrap section">
+    <div class="center-title">
+      <em>What’s included</em>
+      <h2>Everything around the brief, stay in control.</h2>
+    </div>
+    <div id="stages"></div>
+  </section>
+
+  <!-- 5. CLEAR PRICING / EARLY ACCESS (UNIFIED SHEET: FREE TODAY VS HONEST ROADMAP) -->
+  <section id="pricing" class="wrap section">
+    <div class="center-title">
+      <em>Simple, honest access</em>
+      <h2>Free today while in open access.</h2>
+    </div>
+    <div class="access-sheet">
+      <article class="access-panel is-free">
+        <div class="access-head">
+          <span class="access-kicker">Available today · No card needed</span>
+          <h3>Free Early Access</h3>
+          <div class="access-price"><strong>$0</strong><span>/ month while in open beta</span></div>
+        </div>
+        <p class="access-lead">Everything needed to turn raw client messages into verified briefs, open decisions, tasks, and handoff files.</p>
+        <ul class="access-checklist">
+          <li>Clause-by-clause extraction with deterministic quote-to-source verification</li>
+          <li>Auto-detected multi-language voice &amp; chat + 3-format Client Questionnaire</li>
+          <li>Highlighted AI Tools (12) playbook &amp; Reference Website Link Study planner</li>
+          <li>Auto-populated Backlog / To Do / In Progress / In Review / Done tasks &amp; Calendar drafts</li>
+          <li>1-Click Demo Sandbox, Change-Order checks, Read-Only MCP tokens &amp; ZIP exports</li>
+        </ul>
+        <div class="hero-ctas" style="margin-top:auto">
+          <a class="pill dark" href="sign-up.html">Create free account ↗</a>
+          <a class="pill hero-cta-secondary" href="login.html">1-Click Demo login ↗</a>
+        </div>
+      </article>
+
+      <aside class="access-panel is-roadmap" aria-label="Planned Pro and Team roadmap">
+        <div class="access-head">
+          <span class="access-kicker is-muted">Coming next · Not billed yet</span>
+          <h3>Future Cloud &amp; Team</h3>
+          <p class="access-lead">Optional team and agency sync features coming later. Exact pricing will be announced before subscriptions turn on.</p>
+        </div>
+        <dl class="roadmap-list">
+          <div>
+            <dt>Multi-device Cloud Sync</dt>
+            <dd>Encrypted brief persistence &amp; immutable version history across devices.</dd>
+          </div>
+          <div>
+            <dt>Client Sign-Off Links</dt>
+            <dd>Expiring share links for external clients to confirm open questions.</dd>
+          </div>
+          <div>
+            <dt>Team Workspace Roles</dt>
+            <dd>Owner, Admin, Editor &amp; Viewer permissions for multi-person studios.</dd>
+          </div>
+          <div>
+            <dt>Shared Quotas &amp; Plugins</dt>
+            <dd>Dedicated API pools &amp; permission-gated inbox sync automations.</dd>
+          </div>
+        </dl>
+        <div class="access-roadmap-foot">
+          <small>Local individual scoping stays free even after team upgrades launch.</small>
+          <a class="roadmap-policy-link" href="privacy.html">Read privacy &amp; storage model →</a>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 6. WORKSPACE TIME CLARITY (KEEPS LIVE CLOCK) -->
+  <section id="workspace-clock" class="wrap section">
+    <div class="clock-split">
+      <div class="clock-copy">
+        <h2>Spend less time hunting through old chats.</h2>
+        <p>Keep the client’s wording, open questions, readiness score, tasks, and timer in one calm workspace.</p>
+        <div class="hero-ctas">
+          <a class="pill dark" href="#demo">Try live demo ↑</a>
+          <a class="pill hero-cta-secondary" href="sign-up.html">Create free account ↗</a>
+        </div>
+      </div>
+      <div class="clock-panel">
+        <h3>Workspace clock</h3>
+        <svg id="clock" viewBox="0 0 200 200" role="img" aria-label="Analog workspace clock"></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. EXPANDED STRAIGHT-ANSWER FAQ -->
+  <section id="faq" class="wrap section faq-layout">
+    <div>
+      <em>FAQ</em>
+      <h2>Straight answers before you try it.</h2>
+      <p style="margin-top:14px;color:#4f4f4a;max-width:340px">Have more questions? Open the full help documentation inside the workspace anytime.</p>
+    </div>
+    <div id="faqList"></div>
+  </section>
+
+  <!-- 8. FOOTER -->
+  <footer class="pixel-footer">
+    <canvas id="pixels"></canvas>
+    <div class="footer-words">A clearer start for every project</div>
+    <div class="footer-card">
+      <span data-mark></span>
+      <h2>Start your next brief cleanly</h2>
+      <p>Keep requirements, source quotes, open decisions, and handoff exports together.</p>
+      <div class="hero-ctas">
+        <a class="pill dark" href="sign-up.html">Create an account ↗</a>
+        <a class="pill hero-cta-secondary" href="login.html">Log in</a>
+      </div>
+      <div>
+        <a href="privacy.html">Privacy Policy</a> ·
+        <a href="terms.html">Terms</a> ·
+        <a href="acceptable-use.html">Acceptable Use</a> ·
+        <a href="ai-policy.html">AI Policy</a> ·
+        <a href="policies.html">All Policies</a> ·
+        © BriefReady
+      </div>
+    </div>
+  </footer>
 </main>
-<div id="cookie" class="cookie">We use browser storage to keep the site working. <a href="privacy.html">Privacy Policy</a><button id="cookieOk">OK</button></div>
-<script src="vendor/gsap.min.js"></script><script src="vendor/ScrollTrigger.min.js"></script><script src="vendor/lenis.min.js"></script><script src="pixel-canvas.js?v=20261224-motion3"></script><script src="loop-landing.js?v=20261224-motion7"></script><script src="loop-refinements.js?v=20261224-nav3"></script>
-<script src="footer-stage-motion.js?v=20261224-motion3"></script><script src="section-motion.js?v=20261224-team4"></script><script src="landing-detail.js?v=20261224-team1"></script><script src="landing-motion-updates.js?v=20261224-nav4"></script></body></html>
+
+<dialog id="exploreDialog" class="explore-dialog" aria-labelledby="exploreTitle">
+  <div class="explore-dialog-inner">
+    <div class="explore-dialog-head">
+      <div>
+        <small id="exploreStage" style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#4f5f18"></small>
+        <h3 id="exploreTitle" style="margin-top:4px;font-size:24px"></h3>
+      </div>
+      <button type="button" class="explore-dialog-close" id="exploreClose" aria-label="Close">×</button>
+    </div>
+    <p id="exploreBody" style="font-size:15px;color:#333;line-height:1.55"></p>
+    <ul id="exploreBullets" style="margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;color:#222"></ul>
+    <div class="hero-ctas" style="margin-top:4px">
+      <button type="button" class="pill hero-cta-primary" id="exploreJumpDemo">See in Live Demo ↑</button>
+      <a class="pill hero-cta-secondary" href="sign-up.html">Create free account ↗</a>
+    </div>
+  </div>
+</dialog>
+
+<div id="cookie" class="cookie">
+  <span>We use browser storage to remember your local drafts and theme.</span>
+  <a href="privacy.html">Privacy Policy</a>
+  <button id="cookieOk" type="button">Got it</button>
+</div>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="vendor/lenis.min.js"></script>
+<script src="pixel-canvas.js?v=20261228-perf1"></script>
+<script src="loop-landing.js?v=20261229-win1"></script>
+<script src="loop-refinements.js?v=20261229-win1"></script>
+<script src="footer-stage-motion.js?v=20261228-perf1"></script>
+<script src="section-motion.js?v=20261227-u1"></script>
+<script src="landing-detail.js?v=20261229-win1"></script>
+<script src="landing-motion-updates.js?v=20261227-u1"></script>
+<script src="landing-demo.js?v=20261228-manual2"></script>
+</body>
+</html>

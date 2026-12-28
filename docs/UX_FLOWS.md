@@ -12,7 +12,7 @@ The workspace opens on `#dashboard`, which is the Home request composer. Startin
 
 `#dashboard` → submit client text or files → `#studio` → `#overview` → `#evidence` → `#decision` → `#questions` → `#tasks` / `#dod` → `#changes` → `#blueprint` → `#exports`.
 
-The global sidebar stays focused on Home, Projects, Templates, Clients, Documents, Client tools, and Freelance workspace. Review and delivery destinations appear inside contextual brief navigation. Activity and the separate Active brief sidebar item are removed.
+The global sidebar stays focused on Home, Projects, Tasks, Templates, Clients & messages, Freelance workspace, Calendar, and Connect MCP. The Clients & messages page combines the contact directory, message drafts, and reply review. Document exports stay with the active brief and are not a separate sidebar destination. Review and delivery destinations appear inside contextual brief navigation. Activity and the separate Active brief sidebar item are removed.
 
 ## 3. Account and Back behavior
 

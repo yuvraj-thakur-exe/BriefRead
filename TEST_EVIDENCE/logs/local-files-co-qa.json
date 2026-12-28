@@ -1,0 +1,309 @@
+{
+  "files": {
+    "FILE01_txt": {
+      "status": 200,
+      "ms": 4471,
+      "error": null,
+      "original_request_excerpt": "Review the attached text specification.\n\n[Attached file: scope.txt | source: plain text]\nNeed a booking portal with Calendar Sync and Invoice Export by Feb 20.",
+      "attachment_summaries": null,
+      "confirmed_items": [
+        {
+          "id": "c1",
+          "detail": "Booking portal with Calendar Sync and Invoice Export",
+          "quote": "Need a booking portal with Calendar Sync and Invoice Export by Feb 20.",
+          "verified": true
+        },
+        {
+          "id": "c2",
+          "detail": "Deadline by Feb 20",
+          "quote": "by Feb 20.",
+          "verified": true
+        }
+      ],
+      "provider": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "schema_version": "1.0",
+        "prompt_version": "2.0.0",
+        "duration_ms": 3803,
+        "attempts": 1
+      }
+    },
+    "FILE02_pdf": {
+      "status": 200,
+      "ms": 4116,
+      "error": null,
+      "original_request_excerpt": "Review the attached PDF specification.\n\n[Attached PDF: scope.pdf | pages: 1 | source: pdf text layer]\n--- Page 1 ---\nWe need an Admin Portal with Role Access and CSV Export. Budget is 4000 USD.",
+      "attachment_summaries": null,
+      "confirmed_items": [
+        {
+          "id": "c1",
+          "detail": "Admin Portal with Role Access",
+          "quote": "We need an Admin Portal with Role Access",
+          "verified": true
+        },
+        {
+          "id": "c2",
+          "detail": "CSV Export feature",
+          "quote": "and CSV Export.",
+          "verified": true
+        },
+        {
+          "id": "c3",
+          "detail": "Budget of 4000 USD",
+          "quote": "Budget is 4000 USD.",
+          "verified": true
+        }
+      ],
+      "provider": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "schema_version": "1.0",
+        "prompt_version": "2.0.0",
+        "duration_ms": 3546,
+        "attempts": 1
+      }
+    },
+    "FILE03_docx": {
+      "status": 200,
+      "ms": 3639,
+      "error": null,
+      "original_request_excerpt": "Review the attached Word document.\n\n[Attached file: scope.docx | source: docx text]\nClient requires a Dashboard Analytics module with Audit Logs and Two-Factor Login.",
+      "attachment_summaries": null,
+      "confirmed_items": [
+        {
+          "id": "c1",
+          "detail": "Dashboard Analytics module",
+          "quote": "Client requires a Dashboard Analytics module with Audit Logs and Two-Factor Login.",
+          "verified": true
+        },
+        {
+          "id": "c2",
+          "detail": "Audit Logs",
+          "quote": "Client requires a Dashboard Analytics module with Audit Logs and Two-Factor Login.",
+          "verified": true
+        },
+        {
+          "id": "c3",
+          "detail": "Two-Factor Login",
+          "quote": "Client requires a Dashboard Analytics module with Audit Logs and Two-Factor Login.",
+          "verified": true
+        }
+      ],
+      "provider": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "schema_version": "1.0",
+        "prompt_version": "2.0.0",
+        "duration_ms": 3240,
+        "attempts": 1
+      }
+    },
+    "FILE04_png": {
+      "status": 200,
+      "ms": 5952,
+      "error": null,
+      "original_request_excerpt": "Extract requirements visible in the attached screenshot.\n\n[Attached image: scope.png | mime: image/png | source: multimodal image attachment]",
+      "attachment_summaries": null,
+      "confirmed_items": [],
+      "provider": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "schema_version": "1.0",
+        "prompt_version": "2.0.0",
+        "duration_ms": 5944,
+        "attempts": 1
+      }
+    },
+    "FILE05_wav": {
+      "status": 200,
+      "ms": 3895,
+      "error": null,
+      "original_request_excerpt": "Transcribe and extract requirements from the attached voice note.\n\n[Attached audio: voice.wav | mime: audio/wav | source: multimodal audio attachment]",
+      "attachment_summaries": null,
+      "confirmed_items": [],
+      "provider": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "schema_version": "1.0",
+        "prompt_version": "2.0.0",
+        "duration_ms": 3888,
+        "attempts": 1
+      }
+    },
+    "FILE06_unsupported": {
+      "status": 400,
+      "ms": 4,
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "bad.exe: Unsupported file type. Allowed: PDF, DOCX, TXT, MD, CSV, JSON, PNG, JPG, WEBP, MP3, WAV, M4A, OGG, WEBM.",
+        "retryable": false,
+        "request_id": "req_ca0a1dc432a6472b"
+      },
+      "original_request_excerpt": null,
+      "attachment_summaries": null,
+      "confirmed_items": [],
+      "provider": null
+    },
+    "FILE07_fake_mime": {
+      "status": 502,
+      "ms": 381,
+      "error": {
+        "code": "AI_PROVIDER_REJECTED",
+        "message": "Gemini rejected the request. Check server API key and model configuration.",
+        "retryable": false,
+        "request_id": "req_5d5ac540a07f4546"
+      },
+      "original_request_excerpt": null,
+      "attachment_summaries": null,
+      "confirmed_items": [],
+      "provider": null
+    },
+    "FILE08_empty": {
+      "status": 400,
+      "ms": 4,
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "empty.txt: Attached file is empty.",
+        "retryable": false,
+        "request_id": "req_d19442ec7e364c66"
+      },
+      "original_request_excerpt": null,
+      "attachment_summaries": null,
+      "confirmed_items": [],
+      "provider": null
+    }
+  },
+  "oversized": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "REQUEST_TOO_LARGE",
+        "message": "huge.txt: File exceeds the 10.0 MB per-file limit.",
+        "retryable": false,
+        "request_id": "req_6a316674359a402d"
+      }
+    }
+  },
+  "universalAssets": {
+    "uploadIntent": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"client_provided\"|\"freelancer_created\"",
+          "retryable": false,
+          "request_id": "req_f5122e63ec044e3c"
+        }
+      }
+    }
+  },
+  "changeOrders": [
+    {
+      "id": "CO_1_NoChange",
+      "followup_request": "Please proceed with the approved scope.",
+      "status": 400,
+      "ms": 7,
+      "result": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"Deliverable\"|\"Audience\"|\"Functionality\"|\"Content\"|\"Design\"|\"Platform\"|\"Constraint\"|\"Other\"",
+          "retryable": false,
+          "request_id": "req_012ad5360212404f"
+        }
+      }
+    },
+    {
+      "id": "CO_2_Addition",
+      "followup_request": "Add an FAQ page.",
+      "status": 400,
+      "ms": 3,
+      "result": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"Deliverable\"|\"Audience\"|\"Functionality\"|\"Content\"|\"Design\"|\"Platform\"|\"Constraint\"|\"Other\"",
+          "retryable": false,
+          "request_id": "req_ae8edda7332849cd"
+        }
+      }
+    },
+    {
+      "id": "CO_3_Modification",
+      "followup_request": "Change the language from English only to English and Hindi.",
+      "status": 400,
+      "ms": 3,
+      "result": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"Deliverable\"|\"Audience\"|\"Functionality\"|\"Content\"|\"Design\"|\"Platform\"|\"Constraint\"|\"Other\"",
+          "retryable": false,
+          "request_id": "req_91aa08c4118948e9"
+        }
+      }
+    },
+    {
+      "id": "CO_4_Removal",
+      "followup_request": "Remove the contact form.",
+      "status": 400,
+      "ms": 3,
+      "result": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"Deliverable\"|\"Audience\"|\"Functionality\"|\"Content\"|\"Design\"|\"Platform\"|\"Constraint\"|\"Other\"",
+          "retryable": false,
+          "request_id": "req_46facdc968e94348"
+        }
+      }
+    },
+    {
+      "id": "CO_5_Mixed",
+      "followup_request": "Add an FAQ page, change the language to English and Hindi, and remove the contact form.",
+      "status": 400,
+      "ms": 3,
+      "result": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"Deliverable\"|\"Audience\"|\"Functionality\"|\"Content\"|\"Design\"|\"Platform\"|\"Constraint\"|\"Other\"",
+          "retryable": false,
+          "request_id": "req_cd537b997a2e4ed6"
+        }
+      }
+    },
+    {
+      "id": "CO_6_Noise",
+      "followup_request": "Make the existing Products page look more polished.",
+      "status": 400,
+      "ms": 3,
+      "result": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "Invalid option: expected one of \"Deliverable\"|\"Audience\"|\"Functionality\"|\"Content\"|\"Design\"|\"Platform\"|\"Constraint\"|\"Other\"",
+          "retryable": false,
+          "request_id": "req_90515a1ef94c44cf"
+        }
+      }
+    }
+  ],
+  "longRequest": {
+    "len18000": {
+      "status": 503,
+      "error": {
+        "code": "AI_PROVIDER_UNAVAILABLE",
+        "message": "All keys in \"extraction\" pool are cooling down. Earliest recovery in 895s.",
+        "retryable": true,
+        "request_id": "req_ea8a84fc67574fd3"
+      }
+    },
+    "len25000": {
+      "status": 413,
+      "body": {
+        "error": {
+          "code": "REQUEST_TOO_LARGE",
+          "message": "Client request exceeds the 20,000 character limit.",
+          "retryable": false,
+          "request_id": "req_f413350d6be741fb"
+        }
+      }
+    }
+  }
+}

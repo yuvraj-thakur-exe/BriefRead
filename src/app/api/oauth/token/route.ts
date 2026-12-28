@@ -4,6 +4,7 @@ import { BriefReadyError } from '@/lib/ai/types';
 import {
   exchangePkceAuthorizationCode,
   issueScopedMcpAccessToken,
+  resolveMcpAudience,
 } from '@/lib/auth/mcp-token';
 import { requireAuthenticatedUser } from '@/lib/auth/request-auth';
 import { corsPreflightResponse } from '@/lib/http/cors';
@@ -14,6 +15,7 @@ import {
   guardRateLimit,
   resolveRequestId,
 } from '@/lib/http/guard';
+import { sanitizeRequestedScopes } from '@/lib/mcp/permissions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,7 @@ const AuthorizationCodeGrantSchema = z.object({
 const PersonalTokenGrantSchema = z.object({
   grant_type: z.literal('personal_access_token'),
   label: z.string().trim().min(1).max(80).default('MCP Client'),
-  scope: z.string().trim().max(240).default('mcp:read mcp:write'),
+  scope: z.string().trim().max(240).default('mcp:read projects:read tasks:read clients:read documents:read briefs:read'),
   workspace_id: z.string().trim().max(120).optional(),
 });
 
@@ -71,14 +73,19 @@ export async function POST(request: Request) {
           retryable: false,
         });
       }
+      const origin = new URL(request.url).origin.replace(/\/+$/, '');
+      const lockedWorkspaceId = `personal:${user.id}`;
+      const safeScopes = sanitizeRequestedScopes(parsed.data.scope).join(' ');
       const issued = issueScopedMcpAccessToken({
         sub: user.id,
         firebaseUid: user.firebaseUid,
         email: user.email,
         displayName: user.displayName,
-        scope: parsed.data.scope,
-        workspaceId: parsed.data.workspace_id,
+        scope: safeScopes,
+        workspaceId: lockedWorkspaceId,
         label: parsed.data.label,
+        issuer: origin,
+        audience: resolveMcpAudience(origin),
       });
       return applyStandardSecurityAndTraceHeaders(
         request,
@@ -107,11 +114,14 @@ export async function POST(request: Request) {
       });
     }
 
+    const origin = new URL(request.url).origin.replace(/\/+$/, '');
     const exchanged = exchangePkceAuthorizationCode({
       code: parsedCode.data.code,
       clientId: parsedCode.data.client_id,
       redirectUri: parsedCode.data.redirect_uri,
       codeVerifier: parsedCode.data.code_verifier,
+      issuer: origin,
+      audience: resolveMcpAudience(origin),
     });
 
     return applyStandardSecurityAndTraceHeaders(

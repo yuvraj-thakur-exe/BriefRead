@@ -167,6 +167,22 @@ const DELIVERABLE_PATTERNS: DeliverablePattern[] = [
     qtyRegex: /\b(\d+)\s+logos?\b/i,
   },
   {
+    idKey: 'voiceover',
+    label: 'Voiceover / Narration Recording',
+    category: 'audio_podcast',
+    subService: 'Voiceovers',
+    regex: /\b(voiceover|voice[- ]over|voice\s+recording|narration|commercial\s+voice|audiobook|dubbing)\b/i,
+    qtyRegex: /\b(\d+)\s+(?:voiceovers?|narrations?|scripts?|tracks?)\b/i,
+  },
+  {
+    idKey: 'podcast_edit',
+    label: 'Podcast / Audio Episode Edit',
+    category: 'audio_podcast',
+    subService: 'Podcast editing',
+    regex: /\b(podcast(?:\s+edit(?:ing)?)?|audio\s+clean(?:up)?|audio\s+mix(?:ing)?|sound\s+mixing|mastering)\b/i,
+    qtyRegex: /\b(\d+)\s+(?:podcast\s+)?(?:episodes?|tracks?|recordings?)\b/i,
+  },
+  {
     idKey: 'website',
     label: 'Website / Web Application',
     category: 'web_software',
@@ -915,13 +931,23 @@ export function generateUniversalPromptSpec(input: {
     } else if (id.includes('platform') || id.includes('dimension')) {
       const specFields = dedupeFields(
         input.analysis.domain_requirements.filter((f) =>
-          /(platform|dimension|aspect|ratio|orientation)/i.test(f.label)
+          /(platform|dimension|aspect|ratio|orientation|sample\s*rate|lufs|stems)/i.test(f.label)
         )
       );
       content =
         specFields.length > 0
           ? specFields.map(formatFieldLine).join('\n')
-          : '- Target platform dimensions, aspect ratios, and orientation specs remain To be confirmed.';
+          : '- Target platform dimensions, aspect ratios, or audio specs remain To be confirmed.';
+    } else if (id === 'specs' || id.includes('loudness') || id.includes('data_pipeline') || id.includes('recording')) {
+      const techFields = dedupeFields(
+        input.analysis.domain_requirements.filter((f) =>
+          /(format|sample|lufs|stem|poly|render|data|latency|model|duration|word)/i.test(f.label)
+        )
+      );
+      content =
+        techFields.length > 0
+          ? techFields.map(formatFieldLine).join('\n')
+          : '- Technical delivery parameters (format, sample rate / resolution / limits) remain To be confirmed.';
     } else if (id.includes('export') || id.includes('source')) {
       content =
         input.analysis.deliverables

@@ -2,9 +2,9 @@
 
 ## Recommended 1-Click Setup (Fresh or Partially Migrated DB)
 
-Paste and run [`ALL_001_to_008_bundle.sql`](ALL_001_to_008_bundle.sql) **once** in **Supabase Dashboard → SQL Editor**. It is idempotent (`create ... if not exists`, `drop policy if exists`, wrapped `workspace_role` enum) and explicitly revokes public/anon/authenticated privileges on the 3 private CMS key-pool tables.
+Paste and run [`ALL_001_to_010_bundle.sql`](ALL_001_to_010_bundle.sql) **once** in **Supabase Dashboard → SQL Editor**. It is idempotent (`create ... if not exists`, `drop policy if exists`, wrapped `workspace_role` enum) and explicitly revokes public/anon/authenticated privileges on the 3 private CMS key-pool tables.
 
-## Individual Ordered Migrations (`001`–`008`)
+## Individual Ordered Migrations (`001`–`010`)
 
 1. `001_core.sql` — `profiles`, `workspaces`, `workspace_members`, `workspace_invites`, `audit_events`, `private.outbox_events`, RLS & helpers.
 2. `002_transfer_ownership.sql` — Invite lifecycle hardening, `transfer_workspace_ownership` & `accept_workspace_invites_for_user` RPCs.
@@ -14,6 +14,8 @@ Paste and run [`ALL_001_to_008_bundle.sql`](ALL_001_to_008_bundle.sql) **once** 
 6. `006_api_key_cms.sql` — Private AES-256-GCM encrypted `api_key_pool_entries`, `api_key_pool_policies`, `api_key_rotation_events` (service-role only).
 7. `007_decision_signals_and_integrity.sql` — Zero-raw-text `decision_evaluations`, durable `idempotency_keys`, additive rubric/entailment columns.
 8. `008_key_pool_3_5_and_dedup.sql` — HMAC `key_dedup_hash` unique index + `3` Decision / `5` LLM `target_slots` defaults.
+9. `009_freelance_ops_suite.sql` — `ops_clients`, `ops_projects`, `ops_tasks`, `ops_time_entries`, `ops_documents`, `ops_recordings`.
+10. `010_mcp_tokens.sql` — Hash-only `mcp_tokens` (revocation, rotation, last-used tracking) and `mcp_audit_events`.
 
 ## Companion MongoDB Setup
 
@@ -23,4 +25,4 @@ Once Atlas `Cluster0` is resumed and `MONGODB_URI` is set (never commit it):
 npx tsx scripts/mongo/indexes.ts
 ```
 
-Creates/validates all **19** collections matching `src/` (`briefs`, `baseline_snapshots`, `change_orders`, `decision_gate_events`, `requirement_decisions`, `requirement_approvals`, `user_added_requirements`, `prompt_generations`, `prompt_versions`, `prompt_validation_results`, `decision_audit_events`, `project_assets`, `universal_analyses`, `decision_evaluations`, `decision_workflow_meta`, `idempotency_records`, `api_key_pool_entries`, `api_key_pool_policies`, `api_key_rotation_events`).
+Creates/validates all **21** validator-enforced collections plus `shared_snapshots`, `user_reports`, and `ops_*` indexes.

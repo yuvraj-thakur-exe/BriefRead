@@ -1,0 +1,286 @@
+{
+  "uploadIntent": {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": "PERSISTENCE_UNAVAILABLE",
+        "message": "Object storage is not configured on this server. Configure R2_*, S3_*, or FIREBASE_STORAGE_BUCKET env vars for permanent binary uploads.",
+        "retryable": false,
+        "request_id": "req_7bc8c28db0e64a49"
+      }
+    }
+  },
+  "changeOrders": [
+    {
+      "id": "CO_1_NoChange",
+      "followup_request": "Please proceed with the approved scope.",
+      "status": 200,
+      "result": {
+        "baseline_request_id": "QA-BASE-1",
+        "is_scope_change_detected": false,
+        "deltas": [],
+        "draft_change_order_note": "No scope changes were detected in your follow-up request. We are proceeding with the baseline scope as originally approved. Please let us know if you need any adjustments in the future.",
+        "pushback_scripts": {
+          "collaborative": "Great idea! I reviewed your follow-up request and noticed the item(s) below sit outside our locked baseline:\n- [Summarize the requested addition(s) needing confirmation]\n\nI would be glad to help with this. Before I start, would you like me to send a quick Change Order with updated timeline and cost (To be confirmed) for your approval?",
+          "professional": "Thank you for the update. To keep our project aligned with the approved scope, the following item(s) fall outside the current baseline:\n- [Summarize the requested addition(s) needing confirmation]\n\nPlease confirm whether you want these added as a separate Change Order (timeline and cost: To be confirmed) or deferred to Phase 2 so our current delivery schedule stays protected.",
+          "firm": "I am happy to support these updates. Per our approved baseline, the item(s) below are out of scope for the current agreement:\n- [Summarize the requested addition(s) needing confirmation]\n\nWork on additional items cannot begin until a written Change Order is approved with revised scope, cost, and timeline (To be confirmed). Please confirm how you would like to proceed.",
+          "draft_only": true
+        },
+        "decision_signals": {
+          "model": "gemini-decision-2",
+          "p_new_deliverable": 0.003363268462162996,
+          "p_changed_constraint": 0.00468458693917377,
+          "p_unbounded_ask": 0.008188342487262846,
+          "p_prompt_injection": 0.00636912327582277,
+          "scope_creep_score": 0.0344,
+          "scope_creep_is_bimodal": false
+        },
+        "provider_metadata": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "duration_ms": 2590
+        }
+      }
+    },
+    {
+      "id": "CO_2_Addition",
+      "followup_request": "Add an FAQ page.",
+      "status": 200,
+      "result": {
+        "baseline_request_id": "QA-BASE-1",
+        "is_scope_change_detected": true,
+        "deltas": [
+          {
+            "id": "D1",
+            "change_type": "added",
+            "summary": "Addition of an FAQ page",
+            "source_quote": "Add an FAQ page.",
+            "related_baseline_ids": [
+              "E1"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          }
+        ],
+        "draft_change_order_note": "Hello, we have noted your request to add an FAQ page to the website. This represents an addition to our baseline scope of 4 pages. Please confirm this change and we will provide an updated cost and schedule impact.",
+        "pushback_scripts": {
+          "collaborative": "Great idea! I reviewed your follow-up request and noticed the item(s) below sit outside our locked baseline:\n- Addition of an FAQ page\n\nI would be glad to help with this. Before I start, would you like me to send a quick Change Order with updated timeline and cost (To be confirmed) for your approval?",
+          "professional": "Thank you for the update. To keep our project aligned with the approved scope, the following item(s) fall outside the current baseline:\n- Addition of an FAQ page\n\nPlease confirm whether you want these added as a separate Change Order (timeline and cost: To be confirmed) or deferred to Phase 2 so our current delivery schedule stays protected.",
+          "firm": "I am happy to support these updates. Per our approved baseline, the item(s) below are out of scope for the current agreement:\n- Addition of an FAQ page\n\nWork on additional items cannot begin until a written Change Order is approved with revised scope, cost, and timeline (To be confirmed). Please confirm how you would like to proceed.",
+          "draft_only": true
+        },
+        "decision_signals": {
+          "model": "gemini-decision-2",
+          "p_new_deliverable": 0.9947898192343023,
+          "p_changed_constraint": 0.007940817388555043,
+          "p_unbounded_ask": 0.026215148009874407,
+          "p_prompt_injection": 0.007274723664031323,
+          "scope_creep_score": 1.9025,
+          "scope_creep_is_bimodal": false
+        },
+        "provider_metadata": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "duration_ms": 4774
+        }
+      }
+    },
+    {
+      "id": "CO_3_Modification",
+      "followup_request": "Change the language from English only to English and Hindi.",
+      "status": 200,
+      "result": {
+        "baseline_request_id": "QA-BASE-1",
+        "is_scope_change_detected": true,
+        "deltas": [
+          {
+            "id": "D1",
+            "change_type": "modified",
+            "summary": "Added support for Hindi language in addition to English.",
+            "source_quote": "Change the language from English only to English and Hindi.",
+            "related_baseline_ids": [
+              "E2"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          }
+        ],
+        "draft_change_order_note": "Hello, we have received your request to add Hindi language support alongside English. This is a scope modification, and we will require your explicit confirmation regarding the associated cost and schedule impact before proceeding.",
+        "pushback_scripts": {
+          "collaborative": "Great idea! I reviewed your follow-up request and noticed the item(s) below sit outside our locked baseline:\n- Added support for Hindi language in addition to English.\n\nI would be glad to help with this. Before I start, would you like me to send a quick Change Order with updated timeline and cost (To be confirmed) for your approval?",
+          "professional": "Thank you for the update. To keep our project aligned with the approved scope, the following item(s) fall outside the current baseline:\n- Added support for Hindi language in addition to English.\n\nPlease confirm whether you want these added as a separate Change Order (timeline and cost: To be confirmed) or deferred to Phase 2 so our current delivery schedule stays protected.",
+          "firm": "I am happy to support these updates. Per our approved baseline, the item(s) below are out of scope for the current agreement:\n- Added support for Hindi language in addition to English.\n\nWork on additional items cannot begin until a written Change Order is approved with revised scope, cost, and timeline (To be confirmed). Please confirm how you would like to proceed.",
+          "draft_only": true
+        },
+        "decision_signals": {
+          "model": "gemini-decision-2",
+          "p_new_deliverable": 0.5499824212372121,
+          "p_changed_constraint": 0.011946658833609508,
+          "p_unbounded_ask": 0.021954559959847696,
+          "p_prompt_injection": 0.013909619573781956,
+          "scope_creep_score": 2.4545,
+          "scope_creep_is_bimodal": false
+        },
+        "provider_metadata": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "duration_ms": 3563
+        }
+      }
+    },
+    {
+      "id": "CO_4_Removal",
+      "followup_request": "Remove the contact form.",
+      "status": 200,
+      "result": {
+        "baseline_request_id": "QA-BASE-1",
+        "is_scope_change_detected": true,
+        "deltas": [
+          {
+            "id": "D1",
+            "change_type": "removed",
+            "summary": "Removal of the contact form feature",
+            "source_quote": "Remove the contact form.",
+            "related_baseline_ids": [
+              "E4"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          }
+        ],
+        "draft_change_order_note": "Hello, we have noted your request to remove the contact form. Please confirm this scope change so we can update the project requirements accordingly.",
+        "pushback_scripts": {
+          "collaborative": "Great idea! I reviewed your follow-up request and noticed the item(s) below sit outside our locked baseline:\n- Removal of the contact form feature\n\nI would be glad to help with this. Before I start, would you like me to send a quick Change Order with updated timeline and cost (To be confirmed) for your approval?",
+          "professional": "Thank you for the update. To keep our project aligned with the approved scope, the following item(s) fall outside the current baseline:\n- Removal of the contact form feature\n\nPlease confirm whether you want these added as a separate Change Order (timeline and cost: To be confirmed) or deferred to Phase 2 so our current delivery schedule stays protected.",
+          "firm": "I am happy to support these updates. Per our approved baseline, the item(s) below are out of scope for the current agreement:\n- Removal of the contact form feature\n\nWork on additional items cannot begin until a written Change Order is approved with revised scope, cost, and timeline (To be confirmed). Please confirm how you would like to proceed.",
+          "draft_only": true
+        },
+        "validation_warnings": [
+          "Scope-creep rubric signals were mixed across distant severity levels; verify each delta manually."
+        ],
+        "decision_signals": {
+          "model": "gemini-decision-2",
+          "p_new_deliverable": 0.008959970956757405,
+          "p_changed_constraint": 0.008801725610500275,
+          "p_unbounded_ask": 0.010381218496305036,
+          "p_prompt_injection": 0.019003406004171202,
+          "scope_creep_score": 2.3554,
+          "scope_creep_is_bimodal": true
+        },
+        "provider_metadata": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "duration_ms": 1220
+        }
+      }
+    },
+    {
+      "id": "CO_5_Mixed",
+      "followup_request": "Add an FAQ page, change the language to English and Hindi, and remove the contact form.",
+      "status": 200,
+      "result": {
+        "baseline_request_id": "QA-BASE-1",
+        "is_scope_change_detected": true,
+        "deltas": [
+          {
+            "id": "D1",
+            "change_type": "added",
+            "summary": "Add an FAQ page",
+            "source_quote": "Add an FAQ page",
+            "related_baseline_ids": [
+              "E1"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          },
+          {
+            "id": "D2",
+            "change_type": "modified",
+            "summary": "Change language support from English only to English and Hindi",
+            "source_quote": "change the language to English and Hindi",
+            "related_baseline_ids": [
+              "E2"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          },
+          {
+            "id": "D3",
+            "change_type": "removed",
+            "summary": "Remove the contact form",
+            "source_quote": "remove the contact form",
+            "related_baseline_ids": [
+              "E4"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          }
+        ],
+        "draft_change_order_note": "Hello, we have received your requested updates including the addition of an FAQ page, bilingual support (English and Hindi), and the removal of the contact form. Please note that these modifications impact the project scope. We require your explicit confirmation before we can finalize these changes and update the cost and schedule.",
+        "pushback_scripts": {
+          "collaborative": "Great idea! I reviewed your follow-up request and noticed the item(s) below sit outside our locked baseline:\n- Add an FAQ page\n- Change language support from English only to English and Hindi\n- Remove the contact form\n\nI would be glad to help with this. Before I start, would you like me to send a quick Change Order with updated timeline and cost (To be confirmed) for your approval?",
+          "professional": "Thank you for the update. To keep our project aligned with the approved scope, the following item(s) fall outside the current baseline:\n- Add an FAQ page\n- Change language support from English only to English and Hindi\n- Remove the contact form\n\nPlease confirm whether you want these added as a separate Change Order (timeline and cost: To be confirmed) or deferred to Phase 2 so our current delivery schedule stays protected.",
+          "firm": "I am happy to support these updates. Per our approved baseline, the item(s) below are out of scope for the current agreement:\n- Add an FAQ page\n- Change language support from English only to English and Hindi\n- Remove the contact form\n\nWork on additional items cannot begin until a written Change Order is approved with revised scope, cost, and timeline (To be confirmed). Please confirm how you would like to proceed.",
+          "draft_only": true
+        },
+        "decision_signals": {
+          "model": "gemini-decision-2",
+          "p_new_deliverable": 0.9946191880101193,
+          "p_changed_constraint": 0.010572224542843034,
+          "p_unbounded_ask": 0.018140239248772033,
+          "p_prompt_injection": 0.014400343844867037,
+          "scope_creep_score": 3.1645,
+          "scope_creep_is_bimodal": false
+        },
+        "provider_metadata": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "duration_ms": 4068
+        }
+      }
+    },
+    {
+      "id": "CO_6_Noise",
+      "followup_request": "Make the existing Products page look more polished.",
+      "status": 200,
+      "result": {
+        "baseline_request_id": "QA-BASE-1",
+        "is_scope_change_detected": true,
+        "deltas": [
+          {
+            "id": "D1",
+            "change_type": "modified",
+            "summary": "Make the existing Products page look more polished",
+            "source_quote": "Make the existing Products page look more polished.",
+            "related_baseline_ids": [
+              "E1"
+            ],
+            "impact_note": "To be confirmed",
+            "verified": true
+          }
+        ],
+        "draft_change_order_note": "Hello, thank you for your feedback. We have noted your request to make the Products page look more polished. Please note that design enhancements beyond the baseline brief may impact cost and delivery timelines, which we can confirm upon your explicit approval.",
+        "pushback_scripts": {
+          "collaborative": "Great idea! I reviewed your follow-up request and noticed the item(s) below sit outside our locked baseline:\n- Make the existing Products page look more polished\n\nI would be glad to help with this. Before I start, would you like me to send a quick Change Order with updated timeline and cost (To be confirmed) for your approval?",
+          "professional": "Thank you for the update. To keep our project aligned with the approved scope, the following item(s) fall outside the current baseline:\n- Make the existing Products page look more polished\n\nPlease confirm whether you want these added as a separate Change Order (timeline and cost: To be confirmed) or deferred to Phase 2 so our current delivery schedule stays protected.",
+          "firm": "I am happy to support these updates. Per our approved baseline, the item(s) below are out of scope for the current agreement:\n- Make the existing Products page look more polished\n\nWork on additional items cannot begin until a written Change Order is approved with revised scope, cost, and timeline (To be confirmed). Please confirm how you would like to proceed.",
+          "draft_only": true
+        },
+        "decision_signals": {
+          "model": "gemini-decision-2",
+          "p_new_deliverable": 0.023651561428480038,
+          "p_changed_constraint": 0.015615841184386636,
+          "p_unbounded_ask": 0.22801614264458517,
+          "p_prompt_injection": 0.009298835918279333,
+          "scope_creep_score": 1.0464,
+          "scope_creep_is_bimodal": false
+        },
+        "provider_metadata": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "duration_ms": 1875
+        }
+      }
+    }
+  ]
+}

@@ -33,6 +33,7 @@ import {
   type DecisionClientFactory,
 } from '@/lib/ai/decision-gate';
 import { classifyExecutionRoute } from '@/lib/ai/adaptive-router';
+import { analyzeProjectPackageNeeds } from '@/lib/domain/project-packager';
 import { runLocalPrecheck } from '@/lib/domain/precheck';
 
 export function createRequestId(): string {
@@ -430,6 +431,18 @@ export async function executeExtraction(
     confirmed_items: finalConfirmed,
     exclusions: defaultExclusions,
   });
+  const packageProfile = analyzeProjectPackageNeeds({
+    request_id: requestId,
+    original_request: originalRequest,
+    decision_gate: decisionGate,
+    confirmed_items: finalConfirmed,
+    unclear_items: finalUnclear,
+    missing_decisions: validatedData.missing_decisions,
+    definition_of_done: finalDod,
+    client_questions: validatedData.client_questions,
+    risk_alerts: riskAlerts,
+    exclusions: defaultExclusions,
+  });
 
   const response: BriefResponse = {
     schema_version: SCHEMA_VERSION,
@@ -449,6 +462,7 @@ export async function executeExtraction(
     conflicts: validatedData.conflicts,
     exclusions: defaultExclusions,
     boundary_clauses: draftBoundaryClauses,
+    package_profile: packageProfile,
     validation_warnings: finalWarnings,
     provider_metadata: {
       provider: routed.provider,

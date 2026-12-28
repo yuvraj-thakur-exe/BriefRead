@@ -71,4 +71,73 @@ describe('POST /api/ai/chat', () => {
     expect(out.proposed_action?.action).toBe('set_decision');
     expect(out.proposed_action?.target_id).toBe('M1');
   });
+
+  it('supports Review tab and multi-action proposed_actions arrays cleanly', async () => {
+    const fake = new FakeProvider(() => ({
+      rawText: JSON.stringify({
+        reply: 'Happy to help — I queued approval for E1 and opened the Prompt tab for your review.',
+        proposed_actions: [
+          {
+            action: 'approve_requirement',
+            label: 'Approve Requirement E1',
+            summary: 'Mark E1 as human-approved.',
+            target_id: 'E1',
+            value: 'E1',
+            requires_permission: true,
+          },
+          {
+            action: 'switch_studio_tab',
+            label: 'Open Prompt Tab',
+            summary: 'Switch output pane to Prompt.',
+            value: 'prompt',
+            requires_permission: false,
+          },
+        ],
+      }),
+      model: 'deterministic-fake-v1',
+      provider: 'fake',
+      durationMs: 4,
+    }));
+
+    const out = await executeChatTurn(
+      {
+        message: 'Approve E1 and switch to the prompt tab please',
+        brief_context: { active_tab: 'preview', requirements: ['[E1] Homepage layout'] },
+      },
+      { skipKeyHydration: true, routerOptions: { providers: { fake } } }
+    );
+
+    expect(out.proposed_actions).toHaveLength(2);
+    expect(out.proposed_actions?.[0]?.action).toBe('approve_requirement');
+    expect(out.proposed_actions?.[1]?.action).toBe('switch_studio_tab');
+  });
+
+  it('passes reasoning mode (lite/think/deep) and returns activity trace', async () => {
+    let seenMode: string | undefined;
+    const fake = new FakeProvider((input) => {
+      seenMode = input.reasoningMode;
+      return {
+        rawText: JSON.stringify({
+          reply: 'Deep pre-start review: use Canvas/WebGL for the client renderer and Colyseus or WebSockets for authoritative game state.',
+          follow_ups: ['Open Pre-Start Planner'],
+        }),
+        model: 'deterministic-fake-v1',
+        provider: 'fake',
+        durationMs: 3,
+      };
+    });
+
+    const out = await executeChatTurn(
+      {
+        message: 'Plan my Browser Battle Royale Game and tell which AI is best for each part',
+        mode: 'deep',
+      },
+      { skipKeyHydration: true, skipWebLookup: true, routerOptions: { providers: { fake } } }
+    );
+
+    expect(seenMode).toBe('deep');
+    expect(out.mode_used).toBe('deep');
+    expect(Array.isArray(out.activity_steps)).toBe(true);
+    expect(out.activity_steps.length).toBeGreaterThanOrEqual(2);
+  });
 });

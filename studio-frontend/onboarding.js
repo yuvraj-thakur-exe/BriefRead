@@ -87,6 +87,75 @@ function activeGoogleUser() {
   return window.briefreadAuth?.getUser ? window.briefreadAuth.getUser() : null;
 }
 
+function isDemoSessionActive() {
+  const u = activeGoogleUser();
+  return Boolean(u?.isDemo || u?.provider === 'demo');
+}
+
+function seedDemoWorkspaceIfEmpty() {
+  try {
+    const demoKey = 'briefread.tasks.v1.demo:demo-tester-01';
+    if (typeof state !== 'undefined' && Array.isArray(state.saved) && state.saved.length === 0 && window.briefreadSamples?.buildRichSampleBrief) {
+      const s0 = window.briefreadSamples.buildRichSampleBrief(0);
+      const s1 = window.briefreadSamples.buildRichSampleBrief(1);
+      if (s0 && s1) {
+        const seeded = [
+          {
+            title: s0.custom_title || 'Clothing Brand E-Commerce Website',
+            savedAt: s0.savedAt || new Date().toISOString(),
+            brief: structuredClone(s0),
+            demo: true,
+            storage: 'browser',
+          },
+          {
+            title: s1.custom_title || 'Cafe Launch Promotional Video',
+            savedAt: s1.savedAt || new Date(Date.now() - 86400000).toISOString(),
+            brief: structuredClone(s1),
+            demo: true,
+            storage: 'browser',
+          },
+        ];
+        state.saved = seeded;
+        if (typeof saveProjects === 'function') saveProjects();
+      }
+    }
+    const existingTasks = readLocal(demoKey, null);
+    if (!Array.isArray(existingTasks) || existingTasks.length === 0) {
+      const demoTasks = [
+        { id: 'local_demo_1', title: 'Confirm cart/checkout vs catalog-only with client', description: 'Linked to M1 in Clothing Brand E-Commerce Website.', status: 'todo', priority: 'urgent', project_id: 'SAMPLE-001', due_date: null, updated_at: new Date().toISOString(), localOnly: true },
+        { id: 'local_demo_2', title: 'Collect 2–3 brand style references & high-res logo', description: 'Linked to E5 in Clothing Brand E-Commerce Website.', status: 'in_progress', priority: 'high', project_id: 'SAMPLE-001', due_date: null, updated_at: new Date().toISOString(), localOnly: true },
+        { id: 'local_demo_3', title: 'Audit sample phone clips & logo vector quality', description: 'Linked to E3 in Cafe Launch Promotional Video.', status: 'in_review', priority: 'high', project_id: 'SAMPLE-002', due_date: null, updated_at: new Date().toISOString(), localOnly: true },
+        { id: 'local_demo_4', title: 'Create branded cafe logo end-card template', description: 'Linked to E3 in Cafe Launch Promotional Video.', status: 'done', priority: 'medium', project_id: 'SAMPLE-002', due_date: null, updated_at: new Date().toISOString(), localOnly: true },
+      ];
+      writeLocal(demoKey, demoTasks);
+      if (typeof taskOwnerKey !== 'undefined') taskOwnerKey = '';
+    }
+  } catch {}
+}
+
+function resetDemoWorkspace() {
+  try {
+    const demoKey = 'briefread.tasks.v1.demo:demo-tester-01';
+    localStorage.removeItem(demoKey);
+    if (typeof state !== 'undefined') {
+      state.saved = (state.saved || []).filter((item) => !item.demo);
+      if (typeof saveProjects === 'function') saveProjects();
+      state.brief = null;
+      state.text = '';
+    }
+    if (typeof taskOwnerKey !== 'undefined') taskOwnerKey = '';
+  } catch {}
+  seedDemoWorkspaceIfEmpty();
+  toast('Demo workspace reset with fresh sample projects and tasks.');
+  if (typeof render === 'function') render();
+}
+
+window.briefreadDemo = {
+  isActive: isDemoSessionActive,
+  seed: seedDemoWorkspaceIfEmpty,
+  reset: resetDemoWorkspace,
+};
+
 function activeLocalProfileName() {
   const gUser = activeGoogleUser();
   if (gUser?.displayName) return gUser.displayName;
@@ -108,9 +177,7 @@ function beginSetup(mode = 'onboarding') {
 
 function setupExit() {
   if (state.page === 'signin' || state.page === 'signup') {
-    // The static workspace is hosted beside the public HTML landing page.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign('index.html');
+    window.location.assign(window.location.protocol === 'file:' ? 'index.html' : '/index.html');
     return;
   }
   if (embeddedPreview) { go('dashboard'); return; }
@@ -177,6 +244,15 @@ function enterWorkspace(isNewSignIn = false) {
   if (sessionStorage.getItem('briefready.new-workspace') === '1') {
     sessionStorage.removeItem('briefready.new-workspace');
   }
+  const returnHash = sessionStorage.getItem('briefread.post_signin_hash');
+  if (returnHash) {
+    sessionStorage.removeItem('briefread.post_signin_hash');
+    const target = typeof parseHashRoute === 'function' ? parseHashRoute(returnHash) : returnHash.replace(/^#/, '');
+    if (target) {
+      go(target);
+      return;
+    }
+  }
   go(prefs.destination || 'dashboard');
 }
 
@@ -191,7 +267,7 @@ function onboardingScreen() {
   let body = '';
   if (setupStep === 1) {
     body = `<span class="entry-eyebrow">Step 1 of 3 · Personal Profile</span>
-      <h1>Welcome to BriefRead.</h1>
+      <h1>Welcome to BriefReady.</h1>
       <p class="muted">Tell us how you would like to appear inside your workspace.</p>
       <div class="entry-form">
         <label class="field">Full name<input data-setup-field="fullName" maxlength="64" value="${esc(d.fullName || '')}" placeholder="e.g. Aarav Kulkarni"></label>
@@ -278,20 +354,35 @@ function entryScreen(page) {
   let body = '';
 
   if (page === 'signin' || page === 'signup') {
+    const signingUp = page === 'signup';
     if (gUser) {
+      const isDemo = Boolean(gUser.isDemo || gUser.provider === 'demo');
       const initial = (gUser.displayName || gUser.email || 'U')[0].toUpperCase();
-      body = `<span class="entry-eyebrow">Account</span><h1>Welcome back</h1>
-        <div class="entry-profile-bar"><span class="account-avatar">${esc(initial)}</span><div><strong>${esc(gUser.displayName)}</strong><small>${esc(gUser.email)}</small></div></div>
-        <button class="landing-primary entry-wide" data-setup-action="enter">${isOnboardingComplete() ? 'Open Dashboard' : 'Continue Onboarding'} ${icon('arrow', 17)}</button>
-        <div class="row" style="margin-top:12px;gap:8px">
-          <button type="button" class="secondary grow" style="justify-content:center" data-setup-action="account">Profile & preferences</button>
-          <button type="button" class="secondary grow" style="justify-content:center" data-setup-action="signout">Sign out</button>
-        </div>`;
-    } else {
-      const signingUp=page==='signup';
       body = `<div class="account-brand"><img src="mark.svg" alt=""></div>
-        <h1>${signingUp?'Welcome to BriefReady':'Log in to BriefReady'}</h1>
-        <p class="account-switch">${signingUp?'Already have an account?':'New to BriefReady?'} <button type="button" class="inline-link" data-setup-action="${signingUp?'signin-page':'signup'}">${signingUp?'Log in':'Sign up'}</button></p>
+        <span class="entry-eyebrow">${isDemo ? 'Demo Sandbox Active' : signingUp ? 'Workspace Ready' : 'Signed In'}</span>
+        <h1>${isDemo ? 'Testing in Demo Mode' : signingUp ? 'Your workspace is ready' : 'Welcome back'}</h1>
+        <p class="muted" style="margin:0 0 12px">${isDemo ? 'Explore every brief, quote, task, and export flow in this local browser sandbox. No Google account is required.' : signingUp ? 'You are already signed in with Google. Open your workspace or continue with another account.' : 'Continue where you left off in BriefReady.'}</p>
+        <div class="entry-profile-bar"><span class="account-avatar ${isDemo ? 'is-demo' : ''}">${esc(initial)}</span><div><strong>${esc(gUser.displayName)}${isDemo ? ' <span class="demo-inline-pill">Demo</span>' : ''}</strong><small>${esc(gUser.email)}</small></div></div>
+        <button class="landing-primary entry-wide" data-setup-action="enter">${isDemo || isOnboardingComplete() ? 'Open Dashboard' : 'Continue Onboarding'} ${icon('arrow', 17)}</button>
+        ${isDemo ? '<button type="button" class="entry-text-action" data-setup-action="switch-account">Sign in with a Google account</button><button type="button" class="entry-text-action" data-setup-action="reset-demo">Reset demo data</button>' : `<button type="button" class="entry-text-action" data-setup-action="switch-account">Use a different Google account</button>
+        <div class="account-divider"><span>or test in demo mode</span></div>
+        <div class="demo-login-box" aria-label="Demo tester login">
+          <div class="demo-login-head">
+            <span class="demo-login-icon" aria-hidden="true">${icon('play', 14)}</span>
+            <div class="demo-login-copy">
+              <strong>Demo Tester Login</strong>
+              <small>demo@briefready.app · Isolated local sandbox</small>
+            </div>
+            <span class="demo-inline-pill">1-Click</span>
+          </div>
+          <button type="button" class="demo-entry-button" data-setup-action="demo-signin" ${authBusy ? 'disabled' : ''}>
+            ${icon('arrow', 15)} Try Demo Login
+          </button>
+        </div>`}`;
+    } else {
+      body = `<div class="account-brand"><img src="mark.svg" alt=""></div>
+        <h1>${signingUp ? 'Create your BriefReady account' : 'Log in to BriefReady'}</h1>
+        <p class="account-switch">${signingUp ? 'Already have an account?' : 'New to BriefReady?'} <button type="button" class="inline-link" data-setup-action="${signingUp ? 'signin-page' : 'signup'}">${signingUp ? 'Log in' : 'Sign up'}</button></p>
         <div class="account-divider"><span>Continue with Google</span></div>
         <label class="consent-box" for="signinTermsCheck">
           <input type="checkbox" id="signinTermsCheck" ${authConsentChecked ? 'checked' : ''}>
@@ -301,13 +392,29 @@ function entryScreen(page) {
           <span class="google-letter" aria-hidden="true">G</span> ${authBusy ? 'Connecting to Google…' : 'Continue with Google'}
         </button>
         <p id="consentHint" class="muted" style="font-size:12px;margin:10px 0 0">${authConsentChecked ? 'Ready to sign in with Google.' : 'Check the Privacy & Terms box above to enable Google Sign-In.'}</p>
-        ${!authReady ? '<p class="notice" style="margin-top:12px">Google Sign-In is unavailable in this environment.</p>' : ''}
+        <div class="account-divider"><span>or test instantly</span></div>
+        <div class="demo-login-box" aria-label="Demo tester login">
+          <div class="demo-login-head">
+            <span class="demo-login-icon" aria-hidden="true">${icon('play', 14)}</span>
+            <div class="demo-login-copy">
+              <strong>Demo Tester Login</strong>
+              <small>demo@briefready.app · Isolated local sandbox</small>
+            </div>
+            <span class="demo-inline-pill">1-Click</span>
+          </div>
+          <button type="button" class="demo-entry-button" data-setup-action="demo-signin" ${authBusy ? 'disabled' : ''}>
+            ${icon('arrow', 15)} Try Demo Login
+          </button>
+          <p class="demo-login-note">Preloads sample briefs and tasks in this browser. No Google account needed. Owner Vault, Google Calendar OAuth, and cloud sync stay locked.</p>
+        </div>
+        ${!authReady ? '<p class="notice" style="margin-top:12px">Google Sign-In is unavailable in this environment. Use Demo Login above to test the workspace.</p>' : ''}
         ${authErrorMessage ? `<p class="notice error" role="alert" style="margin-top:12px">${esc(authErrorMessage)}</p>` : ''}`;
     }
   } else {
     const d = setupDraft;
-    body = `<span class="entry-eyebrow">Profile</span><h1>Profile & preferences</h1>
-      <p class="muted">${gUser ? esc(gUser.email) : 'Local workspace preferences'}</p>
+    const isDemo = Boolean(gUser?.isDemo || gUser?.provider === 'demo');
+    body = `<span class="entry-eyebrow">${isDemo ? 'Demo Profile' : 'Profile'}</span><h1>Profile & preferences</h1>
+      <p class="muted">${gUser ? esc(gUser.email) + (isDemo ? ' · Local demo sandbox' : '') : 'Local workspace preferences'}</p>
       <form id="setupForm" class="entry-form">
         <label class="field">Display name<input data-setup-field="name" maxlength="48" required value="${esc(d.name || '')}"></label>
         <label class="field">Professional title<input data-setup-field="title" maxlength="80" value="${esc(d.title || '')}" placeholder="e.g. Product Designer"></label>
@@ -318,8 +425,9 @@ function entryScreen(page) {
         <label class="setup-check"><input type="checkbox" data-setup-field="reduceMotion" ${d.reduceMotion ? 'checked' : ''}> Reduce interface motion</label>
         <button class="landing-primary entry-wide" type="submit">Save preferences</button>
       </form>
-      <div class="row" style="margin-top:12px;gap:8px">
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
         <button type="button" class="secondary grow" data-setup-action="reset-onb">Re-run onboarding</button>
+        ${isDemo ? '<button type="button" class="secondary grow" data-setup-action="reset-demo">Reset demo data</button>' : ''}
         ${gUser ? '<button type="button" class="secondary grow" data-setup-action="signout">Sign out</button>' : ''}
       </div>`;
   }
@@ -364,8 +472,21 @@ function entryScreen(page) {
 
 window.briefreadConsent = { get: getLegalConsent, record: recordLegalConsent, revoke: revokeLegalConsent };
 window.addEventListener('briefread:auth-change', () => {
-  if (typeof renderNav === 'function') renderNav();
-  if (setupPages.has(state.page)) render();
+  const currentPage = typeof state !== 'undefined' && state?.page
+    ? state.page
+    : (location.hash || '').replace(/^#/, '');
+  if (typeof renderNav === 'function' && typeof state !== 'undefined') renderNav();
+  if (setupPages.has(currentPage) && typeof render === 'function') render();
+});
+window.addEventListener('briefread:auth-redirect-signin', () => {
+  const currentPage = typeof state !== 'undefined' && state?.page
+    ? state.page
+    : (location.hash || '').replace(/^#/, '');
+  if (setupPages.has(currentPage)) {
+    recordLegalConsent();
+    if (typeof state !== 'undefined') enterWorkspace(true);
+    else location.hash = '#onboarding';
+  }
 });
 
 document.addEventListener('change', (event) => {
@@ -418,7 +539,13 @@ document.addEventListener('click', async (event) => {
   }
   if (action === 'onb-prev') { setupStep = Math.max(1, setupStep - 1); render(); return; }
   if (action === 'onb-complete') {
-    if (saveSetup(true)) { if(sessionStorage.getItem('briefready.new-workspace')==='1'){sessionStorage.removeItem('briefready.new-workspace');location.href='/app/';}else{toast('Workspace ready.'); go('dashboard');} }
+    if (saveSetup(true)) {
+      try { sessionStorage.removeItem('briefready.new-workspace'); } catch {}
+      toast('Workspace ready.');
+      const prefs = localSetup();
+      setupDraft = null;
+      go(prefs.destination || 'dashboard');
+    }
     return;
   }
   if (action === 'reset-onb') {
@@ -426,6 +553,45 @@ document.addEventListener('click', async (event) => {
     setupDraft = localSetup();
     setupStep = 1;
     go('onboarding');
+    return;
+  }
+  if (action === 'demo-signin') {
+    if (authBusy) return;
+    authBusy = true; authErrorMessage = '';
+    try {
+      const currentUser = activeGoogleUser();
+      if (currentUser && !currentUser.isDemo) {
+        await window.briefreadAuth?.signOut?.();
+      }
+      const demoUser = window.briefreadAuth?.signInAsDemo?.();
+      if (!demoUser) {
+        authErrorMessage = 'Demo Login is unavailable in this browser.';
+        render();
+        return;
+      }
+      if (!localStorage.getItem(ONB_DONE_KEY)) {
+        writeLocal('briefread.studio.setup', {
+          ...newLocalSetup(),
+          fullName: demoUser.displayName,
+          name: 'Demo Tester',
+          workspaceName: 'Demo Studio',
+          destination: 'dashboard',
+        });
+      }
+      seedDemoWorkspaceIfEmpty();
+      try { sessionStorage.removeItem('briefready.new-workspace'); } catch {}
+      toast('Signed in as Demo Tester (local sandbox).');
+      enterWorkspace(false);
+    } catch (err) {
+      authErrorMessage = err?.message || 'Could not start Demo Login.';
+      render();
+    } finally {
+      authBusy = false;
+    }
+    return;
+  }
+  if (action === 'reset-demo') {
+    resetDemoWorkspace();
     return;
   }
   if (action === 'google-signin') {

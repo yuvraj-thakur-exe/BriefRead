@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { corsPreflightResponse } from '@/lib/http/cors';
+import { ALL_MCP_SCOPES } from '@/lib/mcp/types';
 import {
   applyStandardSecurityAndTraceHeaders,
   guardRateLimit,
@@ -30,17 +31,9 @@ export async function GET(request: Request) {
     resource_documentation: `${origin}/policies`,
     authorization_servers: [origin],
     bearer_methods_supported: ['header'],
-    scopes_supported: [
-      'mcp:read',
-      'mcp:write',
-      'projects:read',
-      'tasks:read',
-      'tasks:stage_confirmed',
-      'clients:read',
-      'documents:read',
-    ],
+    scopes_supported: [...ALL_MCP_SCOPES],
     token_introspection_note:
-      'Requires a verified BriefReady Firebase or Supabase user Bearer token; task writes also require human_confirmed: true.',
+      'Requires a verified BriefReady scoped MCP access token (typ: mcp_access). Read-only per-resource scopes enforced.',
   };
 
   return applyStandardSecurityAndTraceHeaders(

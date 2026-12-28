@@ -65,6 +65,7 @@ type StatusFilter = 'all' | 'healthy' | 'cooling' | 'paused' | 'empty';
 export function KeyPoolCmsClient() {
   const {
     sessionStatus,
+    isDemoSession,
     user,
     authError,
     initializeAuth,
@@ -72,7 +73,8 @@ export function KeyPoolCmsClient() {
     signOut,
   } = useAuthStore();
 
-  const isOwner = sessionStatus === 'authenticated' && isCmsOwnerEmail(user?.email);
+  const isOwner =
+    sessionStatus === 'authenticated' && !isDemoSession && isCmsOwnerEmail(user?.email);
 
   const [rawDashboard, setDashboard] = useState<CmsDashboardResponse | null>(null);
   const dashboard = isOwner ? rawDashboard : null;

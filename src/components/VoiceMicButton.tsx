@@ -39,8 +39,10 @@ export function VoiceMicButton({
   const dim = size === 'sm' ? 'h-7 w-7' : 'h-9 w-9';
   const iconDim = size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4';
 
+  const hasExplicitPosition = /\b(absolute|fixed|sticky|static)\b/.test(className);
+
   return (
-    <div className={`relative inline-flex items-center ${className}`}>
+    <div className={`${hasExplicitPosition ? '' : 'relative '}inline-flex items-center ${className}`.trim()}>
       <button
         type="button"
         disabled={disabled}

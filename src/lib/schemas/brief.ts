@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PackageNeedsProfileSchema } from '@/lib/domain/project-packager';
 
 export const SCHEMA_VERSION = '1.0' as const;
 export const PROMPT_VERSION = '2.0.0' as const;
@@ -48,6 +49,7 @@ export const ApiErrorCodeSchema = z.enum([
   'NOT_FOUND',
   'CONFLICT',
   'SOLE_OWNER_TRANSFER_REQUIRED',
+  'AUTH_NOT_CONFIGURED',
   'PERSISTENCE_UNAVAILABLE',
   'AI_PROVIDER_UNAVAILABLE',
   'AI_PROVIDER_TIMEOUT',
@@ -334,6 +336,7 @@ export const BriefResponseSchema = z.object({
   conflicts: z.array(ConflictItemSchema),
   exclusions: z.array(ScopeExclusionSchema).optional(),
   boundary_clauses: z.array(BoundaryClauseSchema).optional(),
+  package_profile: PackageNeedsProfileSchema.optional(),
   validation_warnings: z.array(ValidationWarningSchema),
   provider_metadata: ProviderMetadataSchema,
 });

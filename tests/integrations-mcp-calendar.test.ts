@@ -63,12 +63,17 @@ describe('OAuth 2.1 Discovery, PKCE Flow, and 7-Tool Runtime MCP', () => {
     expect(resMeta.status).toBe(200);
     const resJson = await resMeta.json();
     expect(resJson.authorization_servers).toEqual(['https://briefread-api.vercel.app']);
-    expect(resJson.scopes_supported).toContain('mcp:write');
+    expect(resJson.scopes_supported).toContain('projects:read');
+    expect(resJson.scopes_supported).not.toContain('mcp:write');
+    expect(resJson.scopes_supported).not.toContain('tasks:stage_confirmed');
+    expect(resJson.scopes_supported).not.toContain('briefs:write');
   });
 
-  it('runs full PKCE S256 authorize -> token -> 7-tool MCP execution -> revoke', async () => {
+  it('runs full PKCE S256 authorize -> token -> read-only MCP execution -> revoke', async () => {
     setupFirebaseSignedInUser();
     delete process.env.MONGODB_URI;
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     const codeVerifier = 'briefready-pkce-verifier-string-with-sufficient-entropy-012345';
     const codeChallenge = createHash('sha256').update(codeVerifier, 'utf8').digest('base64url');
@@ -83,7 +88,7 @@ describe('OAuth 2.1 Discovery, PKCE Flow, and 7-Tool Runtime MCP', () => {
         body: JSON.stringify({
           client_id: 'cursor-ide',
           redirect_uri: 'http://127.0.0.1:49210/callback',
-          scope: 'mcp:read mcp:write',
+          scope: 'mcp:read projects:read tasks:read clients:read documents:read briefs:read',
           state: 'state-123',
           code_challenge: codeChallenge,
           code_challenge_method: 'S256',
@@ -115,86 +120,30 @@ describe('OAuth 2.1 Discovery, PKCE Flow, and 7-Tool Runtime MCP', () => {
     expect(typeof tokData.latency_ms).toBe('number');
     expect(tokRes.headers.get('X-Response-Time-Ms')).toMatch(/^\d+$/);
 
-    // 1) tools/list returns all 7 tools with runtime_memory fallback
+    // 1) tools/list returns strictly 20 read-only BriefReady MCP tools
     const listRes = await postMcp(
       new Request('https://briefread-api.vercel.app/api/mcp', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${tokData.access_token}`,
           'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 'list-1', method: 'tools/list' }),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 'list-1', method: 'tools/list', params: {} }),
       })
     );
     expect(listRes.status).toBe(200);
     expect(listRes.headers.get('X-Storage-Mode')).toBe('runtime_memory');
-    const listJson = await listRes.json();
-    expect(listJson.result.tools).toHaveLength(7);
-    expect(typeof listJson.latency_ms).toBe('number');
-
-    // 2) Write without human_confirmed is blocked with 403
-    const deniedWriteRes = await postMcp(
-      new Request('https://briefread-api.vercel.app/api/mcp', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${tokData.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 'write-deny',
-          method: 'tools/call',
-          params: { name: 'briefready_stage_task', arguments: { title: 'Unconfirmed task', human_confirmed: false } },
-        }),
-      })
-    );
-    expect(deniedWriteRes.status).toBe(403);
-
-    // 3) Confirmed stage_task + document_draft work in runtime_memory mode and persist to list calls
-    const stageRes = await postMcp(
-      new Request('https://briefread-api.vercel.app/api/mcp', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${tokData.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 'stage-ok',
-          method: 'tools/call',
-          params: {
-            name: 'briefready_stage_task',
-            arguments: { title: 'Confirm hosting scope', priority: 'high', human_confirmed: true },
-          },
-        }),
-      })
-    );
-    expect(stageRes.status).toBe(200);
-
-    const docRes = await postMcp(
-      new Request('https://briefread-api.vercel.app/api/mcp', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${tokData.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 'doc-ok',
-          method: 'tools/call',
-          params: {
-            name: 'briefready_create_document_draft',
-            arguments: {
-              title: 'Client Kickoff Brief',
-              doc_type: 'brief',
-              content: '# Scope\n- Confirmed onboarding flow',
-              human_confirmed: true,
-            },
-          },
-        }),
-      })
-    );
-    expect(docRes.status).toBe(200);
+    const listRaw = await listRes.text();
+    const listJson = listRaw.trim().startsWith('{')
+      ? JSON.parse(listRaw)
+      : JSON.parse(listRaw.split(/\r?\n/).find((l) => l.startsWith('data:'))!.slice(5).trim());
+    expect(listJson.result.tools).toHaveLength(20);
+    const toolNames = listJson.result.tools.map((t: { name: string }) => t.name);
+    expect(toolNames).toContain('list_projects');
+    expect(toolNames).not.toContain('briefready_stage_task');
+    expect(toolNames).not.toContain('briefready_create_document_draft');
+    expect(listRes.headers.get('X-Response-Time-Ms')).toMatch(/^\d+$/);
 
     const docsReadRes = await postMcp(
       new Request('https://briefread-api.vercel.app/api/mcp', {
@@ -202,17 +151,24 @@ describe('OAuth 2.1 Discovery, PKCE Flow, and 7-Tool Runtime MCP', () => {
         headers: {
           Authorization: `Bearer ${tokData.access_token}`,
           'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
           id: 'docs-list',
           method: 'tools/call',
-          params: { name: 'briefready_list_documents', arguments: {} },
+          params: { name: 'list_documents', arguments: {} },
         }),
       })
     );
-    const docsReadJson = await docsReadRes.json();
-    expect(docsReadJson.result._meta.count).toBeGreaterThanOrEqual(1);
+    expect(docsReadRes.status).toBe(200);
+    const docsRaw = await docsReadRes.text();
+    const docsReadJson = docsRaw.trim().startsWith('{')
+      ? JSON.parse(docsRaw)
+      : JSON.parse(docsRaw.split(/\r?\n/).find((l) => l.startsWith('data:'))!.slice(5).trim());
+    const docsPayload = JSON.parse(docsReadJson.result.content[0].text);
+    expect(docsPayload.ok).toBe(true);
+    expect(docsPayload.workspace_id).toBe('personal:fb_firebase-owner-uid-1');
 
     // 4) Revoke token and verify immediate 401
     const revokeRes = await postOAuthRevoke(
@@ -233,6 +189,7 @@ describe('OAuth 2.1 Discovery, PKCE Flow, and 7-Tool Runtime MCP', () => {
         headers: {
           Authorization: `Bearer ${tokData.access_token}`,
           'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 'revoked', method: 'initialize' }),
       })

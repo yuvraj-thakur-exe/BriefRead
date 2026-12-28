@@ -6,6 +6,7 @@ import {
 import { extractJsonText } from '@/lib/ai/prompt';
 import { routeStructuredGeneration, type RouterOptions } from '@/lib/ai/router';
 import { BriefReadyError } from '@/lib/ai/types';
+import { analyzeProjectPackageNeeds, buildTailoredProjectPack } from '@/lib/domain/project-packager';
 import { SCHEMA_VERSION, type BriefResponse } from '@/lib/schemas/brief';
 import {
   BLUEPRINT_SECTION_FILENAMES,
@@ -671,6 +672,53 @@ export async function generateBlueprintPromptPack(input: {
     input.projectTitle?.trim() ||
     `${input.brief.decision_gate.project_type.replace(/_/g, ' ')} Blueprint`;
 
+  const packageProfile = analyzeProjectPackageNeeds(input.brief);
+  const tailoredPack = buildTailoredProjectPack(input.brief, {
+    projectTitle,
+    includeSource: false,
+  });
+
+  // Preserve full 17-file software pack ONLY when caller explicitly requests multi_file_zip;
+  // for non-software/creative disciplines under tailored/universal, return domain-specific files directly
+  // instead of forcing irrelevant PRD/TRD/Architecture/API/DB software boilerplate.
+  const isNonSoftwareTailored =
+    input.preset !== 'multi_file_zip' &&
+    packageProfile.discipline !== 'fullstack_web' &&
+    packageProfile.discipline !== 'mobile_app';
+
+  if (isNonSoftwareTailored) {
+    const tailoredSections: BlueprintSection[] = tailoredPack.files
+      .filter((f) => f.path !== 'data/brief.json')
+      .map((f) => ({
+        filename: f.name,
+        title: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '),
+        summary: f.summary,
+        content: f.content,
+      }));
+    return BlueprintPromptPackSchema.parse({
+      schema_version: SCHEMA_VERSION,
+      request_id: input.requestId,
+      project_title: projectTitle,
+      preset: input.preset,
+      gate_mode: input.gateMode,
+      gate_verdict: gate.verdict,
+      verified_requirement_count: gate.confirmedCount,
+      open_decision_count: gate.openDecisions.length,
+      open_decisions: gate.openDecisions,
+      baseline_locked: Boolean(input.lockedBaseline),
+      generation_mode: 'deterministic',
+      provider_metadata: {
+        provider: 'deterministic-compiler',
+        model: `briefready-tailored-${packageProfile.discipline}`,
+        duration_ms: 1,
+      },
+      sections: tailoredSections,
+      package_profile: packageProfile,
+      omitted_files: packageProfile.omitted_files,
+      master_prompt_markdown: tailoredPack.master_prompt_markdown,
+    });
+  }
+
   const deterministicSections = buildDeterministicSections({
     brief: input.brief,
     lockedBaseline: input.lockedBaseline,
@@ -680,7 +728,18 @@ export async function generateBlueprintPromptPack(input: {
     gateVerdict: gate.verdict,
   });
 
-  let finalSections = deterministicSections;
+  const allowedSectionSet =
+    input.preset === 'multi_file_zip'
+      ? null
+      : new Set(
+          packageProfile.recommended_blueprint_sections.length > 0
+            ? packageProfile.recommended_blueprint_sections
+            : ['README.md', '01-AGENT-CONTRACT.md', 'DECISIONS.md', 'TASKS.md', 'TESTING.md']
+        );
+
+  let finalSections: BlueprintSection[] = allowedSectionSet
+    ? deterministicSections.filter((s) => allowedSectionSet.has(s.filename))
+    : deterministicSections;
   let generationMode: 'ai' | 'deterministic' = 'deterministic';
   let providerName = 'deterministic-compiler';
   let modelName = 'briefready-blueprint-v1';
@@ -764,13 +823,20 @@ export async function generateBlueprintPromptPack(input: {
           providerName = aiRes.provider;
           modelName = aiRes.model;
           durationMs = aiRes.durationMs;
+          if (allowedSectionSet) {
+            finalSections = finalSections.filter((s) => allowedSectionSet.has(s.filename));
+          }
         }
       }
     } catch {
       // Upstream AI rate limit/unavailable falls back cleanly to transparent deterministic compiler
-      // so the 17-file Blueprint Pack remains available (route guard handles 429 per client).
+      // so the tailored Blueprint Pack remains available (route guard handles 429 per client).
       durationMs = Math.max(1, Date.now() - start);
     }
+  }
+
+  if (allowedSectionSet && finalSections.length === 0) {
+    finalSections = deterministicSections.filter((s) => allowedSectionSet.has(s.filename));
   }
 
   const masterPromptMarkdown = assembleMasterPromptMarkdown({
@@ -800,6 +866,17 @@ export async function generateBlueprintPromptPack(input: {
       duration_ms: durationMs,
     },
     sections: finalSections,
+    package_profile: packageProfile,
+    omitted_files:
+      input.preset === 'multi_file_zip'
+        ? []
+        : [
+            ...packageProfile.omitted_files,
+            ...BLUEPRINT_SECTION_FILENAMES.filter((f) => allowedSectionSet && !allowedSectionSet.has(f)).map((f) => ({
+              filename: f,
+              reason: `Omitted for ${packageProfile.discipline_label} (${packageProfile.complexity}): not required by client scope.`,
+            })),
+          ],
     master_prompt_markdown: masterPromptMarkdown,
   });
 }

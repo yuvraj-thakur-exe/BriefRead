@@ -1,0 +1,24 @@
+{
+  "timingsMs": [
+    5015,
+    12235,
+    9850
+  ],
+  "zipAudit": {
+    "manifestCount": 0,
+    "hasZipBtn": true,
+    "domCodeBtns": 24,
+    "unzippedCount": 0,
+    "anySecretLeak": false,
+    "samplePaths": []
+  },
+  "clipboardDenial": {
+    "toastText": "Clipboard unavailable. Use the export download instead."
+  },
+  "fileUiUpload": null,
+  "editReloadPersistence": {
+    "hash": "#studio",
+    "renderedTitle": "",
+    "storedBriefTitle": null
+  }
+}

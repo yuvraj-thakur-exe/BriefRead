@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const rl = await guardRateLimit({ request, requestId, tier: 'write' });
     if (!rl.ok) return rl.response;
 
-    await requireAuthenticatedUser(request);
+    const user = await requireAuthenticatedUser(request);
     const raw = await readBoundedJsonBody(request, 16 * 1024);
     const parsed = RevokeSchema.safeParse(raw);
     if (!parsed.success) {
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const res = revokeMcpToken(parsed.data.token);
+    const res = revokeMcpToken(parsed.data.token, user.id);
     return applyStandardSecurityAndTraceHeaders(
       request,
       NextResponse.json({ ...res, latency_ms: getRequestLatencyMs(request), request_id: requestId }),

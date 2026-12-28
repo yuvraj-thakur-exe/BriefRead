@@ -39,11 +39,17 @@ export class GeminiProvider implements AIProvider {
     this.model = (options?.model ?? envModel ?? 'gemini-3.5-flash-lite').trim();
   }
 
-  private getCandidateModels(): string[] {
+  private getCandidateModels(reasoningMode?: 'lite' | 'think' | 'deep'): string[] {
     if (this.pinnedModel) return [this.model];
+    const preferred =
+      reasoningMode === 'deep'
+        ? ['gemini-3-flash-preview', this.model, ...GEMINI_FALLBACK_MODELS]
+        : reasoningMode === 'lite'
+          ? ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', this.model, ...GEMINI_FALLBACK_MODELS]
+          : [this.model, ...GEMINI_FALLBACK_MODELS];
     const seen = new Set<string>();
     const out: string[] = [];
-    for (const candidate of [this.model, ...GEMINI_FALLBACK_MODELS]) {
+    for (const candidate of preferred) {
       if (candidate && !seen.has(candidate)) {
         seen.add(candidate);
         out.push(candidate);
@@ -69,7 +75,7 @@ export class GeminiProvider implements AIProvider {
     const onExternalAbort = () => controller.abort();
     input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-    const candidateModels = this.getCandidateModels();
+    const candidateModels = this.getCandidateModels(input.reasoningMode);
 
     try {
       const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
@@ -91,6 +97,16 @@ export class GeminiProvider implements AIProvider {
       for (let i = 0; i < candidateModels.length; i += 1) {
         const candidateModel = candidateModels[i]!;
         const hasNext = i < candidateModels.length - 1;
+        const maxOutputTokens =
+          input.reasoningMode === 'lite'
+            ? 3_072
+            : input.reasoningMode === 'deep'
+              ? 12_288
+              : this.pool === 'prompt_gen'
+                ? 12_288
+                : 8_192;
+        const temperature =
+          input.reasoningMode === 'deep' ? 0.25 : input.reasoningMode === 'think' ? 0.18 : 0.1;
 
         try {
           const response = await ai.models.generateContent({
@@ -98,8 +114,8 @@ export class GeminiProvider implements AIProvider {
             contents: [{ role: 'user', parts }],
             config: {
               systemInstruction: input.systemPrompt,
-              temperature: 0.1,
-              maxOutputTokens: this.pool === 'prompt_gen' ? 12_288 : 8_192,
+              temperature,
+              maxOutputTokens,
               responseMimeType: 'application/json',
               ...(input.jsonSchema ? { responseJsonSchema: input.jsonSchema } : {}),
               abortSignal: controller.signal,

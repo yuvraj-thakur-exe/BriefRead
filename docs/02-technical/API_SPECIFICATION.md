@@ -17,8 +17,8 @@ Example response:
 ```json
 {
   "status": "ok",
-  "features": {"extract": true, "studio": false},
-  "configured_provider": "ollama"
+  "features": { "extract": true, "studio": false },
+  "configured_provider": "gemini"
 }
 ```
 
@@ -114,6 +114,13 @@ Request constraints:
 - **`POST /api/cms/keys/bulk` (Owner-only):** Accepts `{ pool, mode: 'replace_pool' | 'fill_empty' | 'append', rawKeysText, labelPrefix?, verifyBeforeSave? }`; strips quotes/comments/`KEY=` prefixes, deduplicates in-batch and against existing pool entries via keyed HMAC-SHA256 (`hashApiKeyForDedup`), optionally probes all keys before mutating the pool, encrypts with AES-256-GCM, and logs a masked `bulk_imported` audit event.
 - **`POST /api/cms/keys/test` (Owner-only):** Now also accepts `{ testPool }` to probe every key in a pool in parallel and return masked per-slot results (`ok`, `status_code`, `latency_ms`, `message`).
 - **`POST /api/cms/keys` & `PATCH /api/cms/keys/[keyId]` (Owner-only):** Block duplicate keys in the same pool (`409 CONFLICT`), clear old slot cooldowns on replace, and accept optional `verifyBeforeSave` (`422` aborts overwrite if provider rejects the key).
+
+## Problem-Aware Packaging, Adaptive Routing, OAuth 2.1 MCP & Operations Endpoints (`69` `/api/*` + `2` `/.well-known/*`)
+
+- **`POST /api/pack` (`src/app/api/pack/route.ts`):** Classifies `{ brief, project_title?, include_source? }` into 12 disciplines (`thumbnail`, `image_design`, `branding`, `video`, `voice_audio`, `copywriting`, `social_marketing`, `ai_automation`, `static_web`, `fullstack_web`, `mobile_app`, `consulting`), returns tailored domain files (`files`), explicit `omitted_files` rationales, `profile`, `master_prompt_markdown`, and `latency_ms` (`To be confirmed` preserved for all unstated specs).
+- **`POST /api/ai/route-intent`, `POST /api/ai/chat`, `POST /api/ai/sync-edit`:** Adaptive 4-tier routing decision, structured workspace chat, and preview element edit synchronization proposals.
+- **Discovery & OAuth 2.1 MCP:** `GET /.well-known/oauth-authorization-server`, `GET /.well-known/oauth-protected-resource`, `GET/POST /api/oauth/{authorize,token,revoke}`, and `POST /api/mcp` (`7` workspace tools with `human_confirmed: true` write guards).
+- **Calendar, Client Tools & Operations:** `GET/POST/DELETE /api/calendar/events(/[eventId])`, `/api/client-plugins/{inbox,validate-contact}`, and `/api/ops/{clients,documents,overview,projects,recordings,tasks,time-entries}` (dual durable DB + explicit `X-Storage-Mode: runtime_memory` fallback).
 
 ## Retry policy
 

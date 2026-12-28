@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  OmittedPackFileSchema,
+  PackageNeedsProfileSchema,
+} from '@/lib/domain/project-packager';
+import {
   BriefResponseSchema,
   DecideResponseSchema,
   MAX_REQUEST_CHARS,
@@ -30,6 +34,7 @@ export const BLUEPRINT_SECTION_FILENAMES = [
 export type BlueprintSectionFilename = (typeof BLUEPRINT_SECTION_FILENAMES)[number];
 
 export const BlueprintPresetSchema = z.enum([
+  'tailored',
   'universal',
   'single_master',
   'multi_file_zip',
@@ -65,7 +70,7 @@ export const GenerateBlueprintRequestSchema = z.object({
 export type GenerateBlueprintRequest = z.infer<typeof GenerateBlueprintRequestSchema>;
 
 export const BlueprintSectionSchema = z.object({
-  filename: z.enum(BLUEPRINT_SECTION_FILENAMES),
+  filename: z.string().min(1).max(160),
   title: z.string().min(1).max(160),
   summary: z.string().min(1).max(400),
   content: z.string().min(1),
@@ -89,7 +94,9 @@ export const BlueprintPromptPackSchema = z.object({
     model: z.string().min(1),
     duration_ms: z.number().int().min(0),
   }),
-  sections: z.array(BlueprintSectionSchema).length(BLUEPRINT_SECTION_FILENAMES.length),
+  sections: z.array(BlueprintSectionSchema).min(1),
+  package_profile: PackageNeedsProfileSchema.optional(),
+  omitted_files: z.array(OmittedPackFileSchema).optional(),
   master_prompt_markdown: z.string().min(1),
 });
 export type BlueprintPromptPack = z.infer<typeof BlueprintPromptPackSchema>;

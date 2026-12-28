@@ -295,6 +295,30 @@
     const includeSource = Boolean(opts.includeSource);
     const rawList = [];
     const seen = new Set();
+    const profile =
+      typeof classifyBriefPackageNeeds === 'function'
+        ? classifyBriefPackageNeeds(brief)
+        : (brief.package_profile || {
+            discipline: 'fullstack_web',
+            discipline_label: 'Web & Software',
+            complexity: 'standard',
+            needs_readme: true,
+            needs_prompt_file: true,
+            needs_prd: true,
+            needs_trd: true,
+            needs_architecture: true,
+            needs_workflows: true,
+            needs_api_spec: true,
+            needs_database_schema: true,
+            needs_ui_ux_spec: true,
+            needs_docs_folder: true,
+            has_open_questions: true,
+            omitted_files: [],
+            rationale: 'Standard package profile.',
+          });
+    if (!brief.package_profile) {
+      brief.package_profile = profile;
+    }
 
     const pushEntry = (rawPath, content, group) => {
       const p = sanitizeArchivePath(rawPath);
@@ -324,22 +348,34 @@
     const promptText = rec.customPrompt !== null ? rec.customPrompt : (typeof buildProjectPromptText === 'function' ? buildProjectPromptText(brief) : '');
     const qText = rec.customQuestionnaire !== null ? rec.customQuestionnaire : buildAllQuestionnaireText(brief);
 
-    pushEntry('README.md', readmeText, 'Core');
-    pushEntry('PROMPT.md', promptText, 'Core');
-    pushEntry('QUESTIONNAIRE.md', qText, 'Core');
+    const isSoftware = profile.discipline === 'fullstack_web' || profile.discipline === 'mobile_app';
+
+    if (profile.needs_readme || rec.customReadme !== null) {
+      pushEntry('README.md', readmeText, 'Core');
+    }
+    if (profile.needs_prompt_file || rec.customPrompt !== null) {
+      pushEntry('PROMPT.md', promptText, 'Core');
+    }
+    if (rec.customQuestionnaire !== null || (isSoftware && profile.has_open_questions)) {
+      pushEntry('QUESTIONNAIRE.md', qText, 'Core');
+    }
 
     const bp = state.blueprint || (typeof buildInstantBlueprint === 'function' ? buildInstantBlueprint(brief) : null);
     for (const sec of (bp?.sections || [])) {
       const rawName = sec.filename || `${String(sec.title || 'section').replace(/\s+/g, '_').toUpperCase()}.md`;
-      if (rawName === 'README.md') continue;
-      const mapped = DOC_FOLDER_MAP.has(rawName) ? `docs/${rawName}` : rawName;
-      pushEntry(mapped, sec.content || '', 'IDE Blueprint');
+      if (rawName === 'README.md' && !profile.needs_readme && rec.customReadme === null) continue;
+      if (rawName === 'PROMPT.md' && !profile.needs_prompt_file && rec.customPrompt === null) continue;
+      const mapped = (profile.needs_docs_folder && DOC_FOLDER_MAP.has(rawName)) ? `docs/${rawName}` : rawName;
+      pushEntry(mapped, sec.content || '', isSoftware ? 'IDE Blueprint' : profile.discipline_label);
     }
 
     const coreHandoff = typeof handoffFiles === 'function' ? handoffFiles(brief, includeSource) : [];
     for (const f of coreHandoff) {
-      if (f.name === 'README.md') continue;
-      const mapped = f.name === 'brief.json' ? 'data/brief.json' : (DOC_FOLDER_MAP.has(f.name) ? `docs/${f.name}` : f.name);
+      if (f.name === 'README.md' && !profile.needs_readme && rec.customReadme === null) continue;
+      if (f.name === 'PRD.md' && !profile.needs_prd) continue;
+      if (f.name === 'TRD.md' && !profile.needs_trd) continue;
+      if (f.name === 'DESIGN.md' && !profile.needs_ui_ux_spec) continue;
+      const mapped = f.name === 'brief.json' ? 'data/brief.json' : ((profile.needs_docs_folder && DOC_FOLDER_MAP.has(f.name)) ? `docs/${f.name}` : f.name);
       pushEntry(mapped, f.content, f.name === 'brief.json' ? 'Data' : 'Handoff');
     }
 
@@ -350,6 +386,8 @@
       baseline_locked: Boolean(rec.baseline_locked),
       title: rec.customTitle || (typeof generateSmartBriefTitle === 'function' ? generateSmartBriefTitle(brief) : ''),
       summary: rec.customSummary || '',
+      package_profile: profile,
+      omitted_files: profile.omitted_files || [],
       flowchart: { nodes: rec.flowchart, edges: rec.flowchartEdges },
       links: rec.links.filter((l) => l.url || l.label),
       assets: rec.assets,

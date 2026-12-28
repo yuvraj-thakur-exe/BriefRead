@@ -2,16 +2,16 @@
 .handoff-preview textarea{display:block;width:100%;min-height:220px;resize:vertical;margin-top:10px;font:12px/1.55 ui-monospace,Consolas,monospace;color:inherit;background:#202331;border:1px solid #43465b;border-radius:10px;padding:12px}
 .policy-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}
 .policy-nav{display:grid;gap:5px}
-.policy-nav button{background:transparent;border:1px solid transparent;border-radius:9px;padding:10px 12px;color:#c5c6d9;text-align:left;cursor:pointer}
-.policy-nav button:hover,.policy-nav button.selected{background:#37324c;border-color:#5c527c;color:#e3d9ff}
+.policy-nav button{background:transparent;border:1px solid transparent;border-radius:9px;padding:10px 12px;color:var(--br-body,#323730);text-align:left;cursor:pointer}
+.policy-nav button:hover,.policy-nav button.selected{background:var(--br-accent-soft);border-color:var(--br-border-strong);color:var(--br-label,#3A5416)}
 .policy-article{max-width:800px}
-.policy-article h2{margin:18px 0 4px;font-size:25px}
+.policy-article h2{margin:18px 0 4px;font-size:25px;color:var(--br-text,#1b201b)}
 .policy-article section{margin-top:22px}
-.policy-article section h3{font-size:16px;margin-bottom:5px}
-.policy-article section p{color:#bfc2d2;line-height:1.65;font-size:14px}
+.policy-article section h3{font-size:16px;margin-bottom:5px;color:var(--br-text,#1b201b)}
+.policy-article section p{color:var(--br-body,#323730);line-height:1.65;font-size:14px}
 .policy-footer-links{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
-.policy-footer-links button{background:transparent;border:0;color:#b9bdd2;font-size:13px;padding:6px 8px;cursor:pointer;border-radius:7px}
-.policy-footer-links button:hover{background:#ffffff12;color:#eee}
+.policy-footer-links button{background:transparent;border:0;color:var(--br-muted,#5f6254);font-size:13px;padding:6px 8px;cursor:pointer;border-radius:7px}
+.policy-footer-links button:hover{background:var(--br-inset);color:var(--br-text)}
 @media(max-width:700px){.policy-layout{grid-template-columns:1fr}.policy-nav{display:flex;flex-wrap:wrap}.policy-nav button{padding:7px 9px}}
 .landing-header .landing-nav{margin-left:auto}
 .landing-copy .landing-hero-points{margin-top:24px}

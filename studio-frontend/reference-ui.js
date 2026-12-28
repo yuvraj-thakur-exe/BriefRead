@@ -2,6 +2,7 @@
 let galleryTab='samples';
 let contextOpen=false;
 let navCollapsed=false;
+let sidebarMoreOpen=false;
 function studioIcon(name,size=18){
   const shapes={
     up:'<path d="M12 19V5m-6 6 6-6 6 6"/>',
@@ -13,14 +14,113 @@ function studioIcon(name,size=18){
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]||''}</svg>`;
 }
+/* Themed replacements for native confirm()/alert(): same wording, BriefReady styling.
+ * briefreadConfirm(message, {title, confirmLabel, cancelLabel}) -> Promise<boolean>
+ * briefreadAlert({title, message, confirmLabel}) -> Promise<true> (single dismiss button) */
+function ensureBriefreadDialog(){
+  let dlg=document.getElementById('briefreadAlertDialog');
+  if(dlg)return dlg;
+  dlg=document.createElement('dialog');
+  dlg.id='briefreadAlertDialog';
+  dlg.className='command-dialog briefread-alert-dialog';
+  dlg.setAttribute('aria-labelledby','briefreadAlertTitle');
+  dlg.setAttribute('aria-describedby','briefreadAlertMessage');
+  dlg.innerHTML='<div class="stack" style="padding:6px"><strong id="briefreadAlertTitle">Please confirm</strong><p class="muted" id="briefreadAlertMessage"></p><input id="briefreadPromptInput" type="text" maxlength="200" hidden style="width:100%"><div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="secondary" id="briefreadAlertCancel">Cancel</button><button type="button" class="primary" id="briefreadAlertConfirm">OK</button></div></div>';
+  document.body.appendChild(dlg);
+  return dlg;
+}
+function briefreadAlert({title='Please confirm',message='',confirmLabel='OK',cancelLabel=null}={}){
+  const dlg=ensureBriefreadDialog();
+  if(!dlg||typeof dlg.showModal!=='function'){
+    if(cancelLabel)return Promise.resolve(window.confirm(message));
+    window.alert(message);return Promise.resolve(true);
+  }
+  return new Promise(resolve=>{
+    const titleEl=document.getElementById('briefreadAlertTitle');
+    const messageEl=document.getElementById('briefreadAlertMessage');
+    const inputEl=document.getElementById('briefreadPromptInput');
+    const confirmBtn=document.getElementById('briefreadAlertConfirm');
+    const cancelBtn=document.getElementById('briefreadAlertCancel');
+    titleEl.textContent=title;messageEl.textContent=message;
+    if(inputEl){inputEl.hidden=true;inputEl.value='';}
+    confirmBtn.textContent=confirmLabel;
+    cancelBtn.hidden=!cancelLabel;if(cancelLabel)cancelBtn.textContent=cancelLabel;
+    let settled=false;
+    const settle=value=>{
+      if(settled)return;settled=true;
+      confirmBtn.onclick=null;cancelBtn.onclick=null;dlg.oncancel=null;
+      if(dlg.open)dlg.close();
+      resolve(value);
+    };
+    confirmBtn.onclick=()=>settle(true);
+    cancelBtn.onclick=()=>settle(false);
+    dlg.oncancel=e=>{e.preventDefault();settle(!cancelLabel);};
+    if(dlg.open)dlg.close();
+    dlg.showModal();
+    (cancelLabel?cancelBtn:confirmBtn).focus();
+  });
+}
+function briefreadConfirm(message,options={}){
+  return briefreadAlert({title:options.title||'Please confirm',message,confirmLabel:options.confirmLabel||'Confirm',cancelLabel:options.cancelLabel||'Cancel'});
+}
+function briefreadPrompt(message,defaultValue='',options={}){
+  const dlg=ensureBriefreadDialog();
+  if(!dlg||typeof dlg.showModal!=='function'){
+    return Promise.resolve(window.prompt(message,defaultValue));
+  }
+  return new Promise(resolve=>{
+    const titleEl=document.getElementById('briefreadAlertTitle');
+    const messageEl=document.getElementById('briefreadAlertMessage');
+    let inputEl=document.getElementById('briefreadPromptInput');
+    if(!inputEl){
+      inputEl=document.createElement('input');
+      inputEl.id='briefreadPromptInput';inputEl.type='text';inputEl.maxLength=200;inputEl.style.width='100%';
+      messageEl?.after(inputEl);
+    }
+    const confirmBtn=document.getElementById('briefreadAlertConfirm');
+    const cancelBtn=document.getElementById('briefreadAlertCancel');
+    titleEl.textContent=options.title||'Enter a value';
+    messageEl.textContent=message;
+    inputEl.hidden=false;
+    inputEl.value=String(defaultValue||'');
+    confirmBtn.textContent=options.confirmLabel||'Save';
+    cancelBtn.hidden=false;
+    cancelBtn.textContent=options.cancelLabel||'Cancel';
+    let settled=false;
+    const settle=value=>{
+      if(settled)return;settled=true;
+      confirmBtn.onclick=null;cancelBtn.onclick=null;inputEl.onkeydown=null;dlg.oncancel=null;
+      inputEl.hidden=true;
+      if(dlg.open)dlg.close();
+      resolve(value);
+    };
+    confirmBtn.onclick=()=>settle(inputEl.value);
+    cancelBtn.onclick=()=>settle(null);
+    inputEl.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();settle(inputEl.value);}};
+    dlg.oncancel=e=>{e.preventDefault();settle(null);};
+    if(dlg.open)dlg.close();
+    dlg.showModal();
+    inputEl.focus();
+    inputEl.select();
+  });
+}
+window.briefreadAlert=briefreadAlert;
+window.briefreadConfirm=briefreadConfirm;
+window.briefreadPrompt=briefreadPrompt;
 function renderStudioNav(){
   const gUser=typeof activeGoogleUser==='function'?activeGoogleUser():null;
+  const isDemo=Boolean(gUser?.isDemo||gUser?.provider==='demo');
   const profile=gUser?.displayName||activeLocalProfileName();
-  const accountSub=gUser?esc(gUser.email):'Guest session · Sign in';
+  const accountSub=isDemo?'Demo · Local session':(gUser?esc(gUser.email):'Guest session · Sign in');
   const startPage='dashboard';
-  const lookup=Object.fromEntries([...groups.flatMap(([,items])=>items),...reviewNavItems,['workspace-clients','Clients','chat'],['workspace-documents','Documents','file']].map(item=>[item[0],item]));
-  const names={dashboard:'Home',saved:'Projects',samples:'Templates',plugins:'Client tools',exports:'Export center',calendar:'Calendar',mcp:'Connect MCP'};
-  const item=id=>{const [,label,ic]=lookup[id],name=names[id]||label;return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;};
+  const lookup=Object.fromEntries([...groups.flatMap(([,items])=>items),...reviewNavItems,['plugins','Client tools','chat'],['workspace-clients','Clients','chat'],['workspace-documents','Documents','file']].map(item=>[item[0],item]));
+  const names={dashboard:'Home',saved:'Projects',tasks:'Tasks',samples:'Templates','workspace-clients':'Clients','workspace-documents':'Documents',plugins:'Client tools',freelance:'Freelance workspace',calendar:'Calendar',mcp:'Connect MCP'};
+  const item=id=>{
+    const entry=lookup[id];
+    if(!entry)return '';
+    const [,label,ic]=entry,name=names[id]||label;
+    return `<button class="nav-item ${state.page===id?'active':''}" data-nav="${id}" title="${name}" aria-label="${name}" ${state.page===id?'aria-current="page"':''}>${icon(ic,17)}<span>${name}</span></button>`;
+  };
   const isOwner=typeof isCmsOwnerLocal==='function'&&isCmsOwnerLocal();
   const themeIcon='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
   $('sidebar').innerHTML=`<div class="studio-brand"><button class="brand-home" data-nav="${startPage}" aria-label="BriefReady Studio home"><img src="mark.svg" alt=""><strong>BriefReady</strong></button><button class="collapse-nav" id="collapseNav" aria-label="${navCollapsed?'Expand':'Collapse'} navigation" title="${navCollapsed?'Expand':'Collapse'} navigation">${icon('menu',16)}</button></div>
@@ -33,16 +133,16 @@ function renderStudioNav(){
   </nav>
   <div class="studio-sidebar-foot"><div class="utility-row">
     <button type="button" data-action="cycleTheme" title="Switch theme" aria-label="Switch theme">${themeIcon}</button>
-    <button data-nav="settings" title="Settings" aria-label="Settings">${icon('settings',17)}</button>
-    <button data-nav="help" title="Help" aria-label="Help">${icon('help',17)}</button>
-    <a href="policies.html" title="Policies & terms" aria-label="Policies & terms">${icon('file',17)}</a>
-    ${isOwner?`<button data-nav="cms" title="Owner Vault" aria-label="Owner Vault">${icon('shield',17)}</button>`:''}
-  </div><div class="studio-account-wrap"><button type="button" class="studio-account account-button" data-account-toggle aria-expanded="false" aria-controls="workspaceAccountMenu"><span class="account-avatar">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}</strong><small>${accountSub}</small></span><span class="account-menu-chevron" aria-hidden="true">⌄</span></button><div class="studio-account-menu" id="workspaceAccountMenu" role="menu" hidden>${gUser?'<button type="button" role="menuitem" data-setup-action="account">Profile &amp; preferences</button><button type="button" role="menuitem" data-setup-action="switch-account">Switch Google account</button><button type="button" role="menuitem" class="is-danger" data-setup-action="signout">Sign out</button>':'<button type="button" role="menuitem" data-setup-action="signin-page">Sign in with Google</button><button type="button" role="menuitem" data-setup-action="signup">Create account</button><button type="button" role="menuitem" data-nav="help">Help &amp; guide</button>'}</div></div></div>`;
+    <button data-nav="settings" title="Settings" aria-label="Settings" class="${state.page==='settings'?'active':''}">${icon('settings',17)}</button>
+    <button data-nav="help" title="Help &amp; docs" aria-label="Help &amp; docs" class="${state.page==='help'?'active':''}">${icon('help',17)}</button>
+    <a href="policies.html" title="Policies &amp; terms" aria-label="Policies &amp; terms">${icon('file',17)}</a>
+    ${isOwner?`<button data-nav="cms" title="Owner Vault" aria-label="Owner Vault" class="${state.page==='cms'?'active':''}">${icon('shield',17)}</button>`:''}
+  </div><div class="studio-account-wrap"><button type="button" class="studio-account account-button" data-account-toggle aria-expanded="false" aria-controls="workspaceAccountMenu"><span class="account-avatar ${isDemo?'is-demo':''}">${esc(profile?profile[0].toUpperCase():'G')}</span><span><strong>${esc(profile||'Sign in with Google')}${isDemo?' <span class="demo-inline-pill">Demo</span>':''}</strong><small>${accountSub}</small></span><span class="account-menu-chevron" aria-hidden="true">⌄</span></button><div class="studio-account-menu" id="workspaceAccountMenu" role="menu" hidden>${isDemo?'<button type="button" role="menuitem" data-setup-action="account">Profile &amp; preferences</button><button type="button" role="menuitem" data-setup-action="reset-demo">Reset demo data</button><button type="button" role="menuitem" data-setup-action="switch-account">Sign in with Google</button><button type="button" role="menuitem" class="is-danger" data-setup-action="signout">Sign out</button>':(gUser?'<button type="button" role="menuitem" data-setup-action="account">Profile &amp; preferences</button><button type="button" role="menuitem" data-setup-action="switch-account">Switch Google account</button><button type="button" role="menuitem" class="is-danger" data-setup-action="signout">Sign out</button>':'<button type="button" role="menuitem" data-setup-action="signin-page">Sign in / Demo login</button><button type="button" role="menuitem" data-setup-action="signup">Create account</button><button type="button" role="menuitem" data-nav="help">Help &amp; guide</button>')}</div></div></div>`;
   $('collapseNav').onclick=()=>{navCollapsed=!navCollapsed;document.querySelector('.app').classList.toggle('nav-collapsed',navCollapsed);renderStudioNav();};
 }
 const suggestions=[
-  ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
-  ['chat','Client plugins','plugins'],['file','Freelance toolkit','freelance'],['folder','My briefs','saved'],['grid','Dashboard','dashboard']
+  ['globe','Open Website sample','open:0'],['layers','Open Video sample','open:1'],['phone','Prefill Mobile brief',2],
+  ['chat','Clients & messages','workspace-clients'],['folder','My briefs','saved']
 ];
 document.addEventListener('click',event=>{
   const toggle=event.target.closest?.('[data-account-toggle]');
@@ -76,28 +176,68 @@ function galleryArt(index, meta={}){
 }
 function galleryBody(){
   if(galleryTab==='saved'){
-    if(!state.saved.length)return '<div class="gallery-empty">No saved briefs yet. Save a project from its overview to see it here.</div>';
+    if(!state.saved.length){
+      return `<div class="gallery-empty">
+        <p style="margin:0 0 10px">No saved projects yet. Open any interactive sample above or scope your first client message.</p>
+        <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="primary sp-sm-btn" data-sample-open="0">Open E-commerce sample →</button>
+          <button type="button" class="secondary sp-sm-btn" data-sample-open="1">Open Video sample →</button>
+        </div>
+      </div>`;
+    }
+    if(window.briefreadSamples?.renderBriefCardHtml){
+      return `<div class="studio-gallery-grid">${state.saved.slice(0,6).map((s,i)=>{
+        const rd=window.briefreadSamples.computeBriefReadiness(s.brief);
+        return window.briefreadSamples.renderBriefCardHtml({
+          titleText:s.title,
+          summaryText:(s.brief?.original_request||'').slice(0,95)+((s.brief?.original_request||'').length>95?'…':''),
+          category:title(s.brief?.decision_gate?.project_type||'Project'),
+          level:s.brief?.provider_metadata?.provider==='local'?'Draft':'Reviewed',
+          readiness:rd.score,
+          reqCount:rd.reqTotal,
+          openDecCount:rd.openDecisions,
+          updatedLabel:new Date(s.savedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'}),
+          actionAttr:`data-open="${i}"`,
+          isSample:Boolean(s.demo),
+        });
+      }).join('')}</div>`;
+    }
     return `<div class="studio-gallery-grid">${state.saved.slice(0,6).map((s,i)=>`<button type="button" class="gallery-card" data-open="${i}">${galleryArt(i,{cat:title(s.brief?.decision_gate?.project_type||'Project'),level:'Saved'})}<span class="gallery-card-copy"><strong>${esc(s.title)}</strong><small>Saved in this browser</small></span></button>`).join('')}</div>`;
   }
-  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Review a brief','studio','Source evidence and open questions'],['Plan next actions','tasks','Organize work by status'],['Browse examples','samples','Start from a reusable template']].map(([name,page,step],i)=>`<button type="button" class="gallery-card" data-nav="${page}">${galleryArt(i,{cat:'Workspace',level:'Start here'})}<span class="gallery-card-copy"><strong>${name}</strong><small>${step}</small></span></button>`).join('')}</div>`;
-  return `<div class="studio-gallery-grid">${samples.map((s,i)=>`<button type="button" class="gallery-card" ${i===0?'data-action="preview"':`data-sample="${i}"`}>${galleryArt(i,{cat:s.cat||'Template',level:s.level||'Standard'})}<span class="gallery-card-copy"><strong>${esc(s.name)}</strong><small>${i===0?'Curated brief · Preview':esc(s.sub)}</small></span></button>`).join('')}</div>`;
+  if(galleryTab==='workflow')return `<div class="studio-gallery-grid">${[['Review source quotes','sample-open:0','Click any requirement to highlight its quote'],['Resolve open decisions','sample-open:1','Mark missing answers & generate follow-up questions'],['Preview prompt & ZIP','sample-open:2','Inspect AI instructions, Questionnaire & files']].map(([name,act,step],i)=>`<button type="button" class="gallery-card" data-sample-open="${i}">${galleryArt(i,{cat:'Workflow',level:'Interactive'})}<span class="gallery-card-copy"><strong>${name}</strong><small>${step}</small></span></button>`).join('')}</div>`;
+  if(window.briefreadSamples?.renderBriefCardHtml){
+    return `<div class="studio-gallery-grid">${samples.slice(0,6).map((s,i)=>{
+      const sb=window.briefreadSamples.buildRichSampleBrief(i);
+      const rd=window.briefreadSamples.computeBriefReadiness(sb);
+      return window.briefreadSamples.renderBriefCardHtml({
+        titleText:sb?.custom_title||s.name,
+        summaryText:s.text.slice(0,95)+'…',
+        category:s.cat||'Template',
+        level:s.level||'Standard',
+        readiness:rd.score,
+        reqCount:rd.reqTotal,
+        openDecCount:rd.openDecisions,
+        actionAttr:`data-sample-open="${i}"`,
+        isSample:true,
+      });
+    }).join('')}</div>`;
+  }
+  return `<div class="studio-gallery-grid">${samples.slice(0,6).map((s,i)=>`<button type="button" class="gallery-card" data-sample-open="${i}">${galleryArt(i,{cat:s.cat||'Template',level:s.level||'Standard'})}<span class="gallery-card-copy"><strong>${esc(s.name)}</strong><small>Interactive brief · Open →</small></span></button>`).join('')}</div>`;
 }
 function studioHome(){
-  const isHome=state.page==='dashboard';
-  const headingText=isHome?'Build your brief with BriefReady':'Turn client requests into clear project scope.';
-  const homeSuggestions=[
+  const homePills=[
     ['globe','Website brief',0],['layers','Video campaign',1],['phone','Mobile app',2],
-    ['chat','Client tools','plugins'],['folder','My briefs','saved']
+    ['file','Brand identity',3],['grid','SaaS dashboard',5]
   ];
-  return `<div class="studio-home">
+  return `<div class="studio-home is-classic-home">
     <button type="button" class="ws-home-mobile-menu" data-action="openMobileMenu" aria-label="Open navigation">${icon('menu',17)}</button>
-    <section class="studio-center">
-      <div class="workspace-kicker"><button class="emblem-button" id="animateEmblem" aria-label="Animate BriefReady logo"><img class="home-brand-mark" src="mark.svg" alt=""></button>${isHome?'':'<span class="br-track-kicker">BRIEFREADY STUDIO</span>'}</div>
-      <h1 data-br-text-reveal="words">${headingText}</h1>
-      ${isHome?'':'<p class="composer-intro">Bring conversations, documents, and ideas together. Build evidence-backed briefs and reliable project handoffs.</p>'}
+    <section class="studio-center studio-home-centered">
+      <div class="home-emblem-wrap" style="text-align:center;margin-bottom:14px">
+        <button type="button" id="animateEmblem" class="home-emblem-btn" aria-label="BriefReady" style="background:transparent;border:0;cursor:pointer;padding:4px"><img src="mark.svg" alt="BriefReady" style="width:42px;height:42px"></button>
+        <h1 data-br-text-reveal="words" style="margin:10px 0 0;font-size:clamp(30px,4vw,50px);font-weight:500;letter-spacing:-0.03em">Build your brief with BriefReady</h1>
+      </div>
       <div class="studio-prompt">
-        <label class="composer-label" for="request"><span>New client request</span><small>Enter to send · Shift + Enter for a new line</small></label>
-        <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="${isHome?'What would you like to scope today?':'What client request would you like to scope?'}">${esc(state.text)}</textarea>
+        <textarea id="request" maxlength="20000" aria-label="Original client request" placeholder="What would you like to scope today? (Type or speak in any language)">${esc(state.text)}</textarea>
         <div id="contextWrap" class="prompt-context" ${contextOpen?'':'hidden'}><label for="context">Project context</label><input id="context" maxlength="1000" value="${esc(state.context)}" placeholder="Add optional background or constraints"></div>
         <div class="files" id="files"></div><div id="fileError" class="form-error" role="alert"></div>
         <div class="prompt-tools">
@@ -106,46 +246,46 @@ function studioHome(){
             <input id="fileInput" type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.ogg,.webm">
           </div>
           <div class="prompt-actions">
-            <button class="surprise" id="surprise">${studioIcon('spark',16)} <span>Surprise me</span></button>
-            <button class="prompt-circle" id="voice" title="Voice input" aria-label="Voice input" aria-pressed="false">${studioIcon('mic',17)}</button>
-            <button class="prompt-circle send" id="analyse" aria-label="Send brief" title="Send brief">${studioIcon('up',19)}</button>
+            <button class="surprise" id="surprise" aria-label="Surprise me" title="Prefill an example request">${studioIcon('spark',16)} <span>Surprise me</span></button>
+            <button class="prompt-circle" id="voice" title="Voice input (auto-detects language)" aria-label="Voice input" aria-pressed="false">${studioIcon('mic',17)}</button>
+            <button class="prompt-circle send" id="analyse" aria-label="Generate structured brief" title="Generate structured brief">${studioIcon('up',19)}</button>
           </div>
         </div>
       </div>
       <div id="analysisError" class="prompt-error" role="alert"></div>
-      <div class="suggestion-strip"><div class="suggestion-scroll" id="suggestionScroll">${(isHome?homeSuggestions:suggestions).map(([ic,label,target])=>`<button type="button" class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div></div>
+      <div class="suggestion-strip" style="justify-content:center;margin-top:16px"><div class="suggestion-scroll" id="suggestionScroll" style="justify-content:center">${homePills.map(([ic,label,target])=>`<button type="button" class="suggestion" data-suggestion="${target}">${icon(ic,15)} ${label}</button>`).join('')}</div></div>
     </section>
-    ${isHome?'':`<section class="workspace-shortcuts" aria-label="Workspace shortcuts">
-      <button data-nav="${state.brief?'overview':'samples'}"><span>${icon('scan',20)}</span><div><strong>${state.brief?'Open active brief':'Sample gallery'}</strong><small>${state.brief?active(state.brief.confirmed_items).length+' requirement(s) ready':'Load real project templates'}</small></div>${icon('arrow',16)}</button>
-      <button data-nav="plugins"><span>${icon('chat',20)}</span><div><strong>Client plugins</strong><small>3-format drafts & reply matcher</small></div>${icon('arrow',16)}</button>
-      <button data-nav="freelance"><span>${icon('file',20)}</span><div><strong>Freelance toolkit</strong><small>Prompts, proposals & checks</small></div>${icon('arrow',16)}</button>
-    </section>`}
-    <section class="studio-gallery">
-      <div class="gallery-heading"><div><span>LIBRARY</span><h2>${isHome?'Your briefs & templates':'Explore your workspace'}</h2></div></div>
+    <section class="studio-gallery" style="margin-top:42px">
+      <div class="gallery-heading"><div><span>LIBRARY</span><h2>Your briefs &amp; templates</h2></div></div>
       <div class="gallery-toolbar"><div class="gallery-tabs" aria-label="Brief gallery">${[['samples','Sample briefs'],['saved','My briefs'],['workflow','Workflow']].map(([id,label])=>`<button class="${galleryTab===id?'selected':''}" data-gallery="${id}" aria-pressed="${galleryTab===id}">${label}</button>`).join('')}</div>
       <button class="browse-all" data-action="browseGallery">Browse all ${icon('arrow',16)}</button></div>
       <div id="galleryBody">${galleryBody()}</div>
     </section>
+    <button type="button" class="floating-new-brief primary" data-action="freshBrief" style="position:fixed;right:24px;bottom:22px;z-index:25;border-radius:99px;padding:10px 18px;box-shadow:0 8px 24px rgba(0,0,0,.2);display:inline-flex;align-items:center;gap:6px">${icon('plus',15)} New brief</button>
   </div>`;
 }
 function bindStudioComposer(){
-  $('animateEmblem').onclick=()=>{const el=$('animateEmblem');el.classList.remove('animate');void el.offsetWidth;el.classList.add('animate');};
-  $('animateEmblem').onanimationend=()=>$('animateEmblem').classList.remove('animate');
-  const fitPrompt=()=>{const el=$('request');if(!el)return;el.style.height='auto';el.style.height=Math.min(320,Math.max(104,el.scrollHeight))+'px';};
-  $('request').oninput=e=>{state.text=e.target.value;fitPrompt();updateAnalyse();};
-  $('request').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!($('analyse').disabled))submitBriefToStudio();}};
-  $('request').addEventListener('briefread:resize',fitPrompt);
+  const emblem=$('animateEmblem');
+  if(emblem){
+    emblem.onclick=()=>{emblem.classList.remove('animate');void emblem.offsetWidth;emblem.classList.add('animate');};
+    emblem.onanimationend=()=>emblem.classList.remove('animate');
+  }
+  const reqEl=$('request');
+  if(!reqEl)return;
+  const fitPrompt=()=>{reqEl.style.height='auto';reqEl.style.height=Math.min(320,Math.max(104,reqEl.scrollHeight))+'px';};
+  reqEl.oninput=e=>{state.text=e.target.value;fitPrompt();updateAnalyse();};
+  reqEl.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!($('analyse')?.disabled))submitBriefToStudio();}};
+  reqEl.addEventListener('briefread:resize',fitPrompt);
   fitPrompt();
-  $('context').oninput=e=>state.context=e.target.value;
-  $('attach').onclick=()=>{const menu=$('attachMenu');menu.hidden=!menu.hidden;$('attach').setAttribute('aria-expanded',String(!menu.hidden));};
-  const closeAttach=()=>{$('attachMenu').hidden=true;$('attach').setAttribute('aria-expanded','false');};
-  $('uploadFile').onclick=()=>{closeAttach();$('fileInput').click();};
-  $('addContext').onclick=()=>{contextOpen=true;$('contextWrap').hidden=false;closeAttach();$('context').focus();};
-  $('fileInput').onchange=e=>{addFiles(e.target.files);e.target.value='';};
-  $('drop').ondragover=e=>e.preventDefault();
-  $('drop').ondrop=e=>{e.preventDefault();addFiles(e.dataTransfer.files);};
-  $('analyse').onclick=()=>submitBriefToStudio();
-  $('surprise').onclick=()=>{const sample=samples[Math.floor(Math.random()*samples.length)];if(state.text.trim()&&!confirm('Replace the current request with an example?'))return;state.text=sample.text;$('request').value=state.text;fitPrompt();updateAnalyse();$('request').focus();};
+  if($('context'))$('context').oninput=e=>state.context=e.target.value;
+  if($('attach'))$('attach').onclick=()=>{const menu=$('attachMenu');if(!menu)return;menu.hidden=!menu.hidden;$('attach').setAttribute('aria-expanded',String(!menu.hidden));};
+  const closeAttach=()=>{if($('attachMenu'))$('attachMenu').hidden=true;$('attach')?.setAttribute('aria-expanded','false');};
+  if($('uploadFile'))$('uploadFile').onclick=()=>{closeAttach();$('fileInput')?.click();};
+  if($('addContext'))$('addContext').onclick=()=>{contextOpen=true;if($('contextWrap'))$('contextWrap').hidden=false;closeAttach();$('context')?.focus();};
+  if($('fileInput'))$('fileInput').onchange=e=>{addFiles(e.target.files);e.target.value='';};
+  if($('drop')){$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();addFiles(e.dataTransfer.files);};}
+  if($('analyse'))$('analyse').onclick=()=>submitBriefToStudio();
+  if($('surprise'))$('surprise').onclick=()=>{const sample=samples[Math.floor(Math.random()*samples.length)];state.text=sample.text;reqEl.value=state.text;fitPrompt();updateAnalyse();reqEl.focus();};
   bindVoice();renderFiles();updateAnalyse();
 }
 function bindVoice(){
@@ -195,7 +335,8 @@ function bindSpeechInput(button,input,notify){
     function listen(){
       if(!running||!input.isConnected){controller.stop();return;}
       const recognition=new Recognition();session=recognition;hadTransientError=false;
-      recognition.lang=(input.dataset.speechLang||(typeof navigator!=='undefined'&&navigator.language)||document.documentElement.lang||'en-IN');
+      const browserLang=(typeof navigator!=='undefined'&&(navigator.languages?.[0]||navigator.language))||document.documentElement.lang||'en-IN';
+      recognition.lang=browserLang;
       recognition.continuous=true;recognition.interimResults=true;
       let finalText='',currentText='';
       function writeTranscript(spoken,commitAnchor){
@@ -271,12 +412,13 @@ function bindSpeechInput(button,input,notify){
     listen();
   };
 }
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(button?.dataset.gallery){galleryTab=button.dataset.gallery;document.querySelectorAll('[data-gallery]').forEach(b=>{b.classList.toggle('selected',b.dataset.gallery===galleryTab);b.setAttribute('aria-pressed',String(b.dataset.gallery===galleryTab));});$('galleryBody').innerHTML=galleryBody();}
   if(button?.dataset.suggestion!==undefined){
     const target=button.dataset.suggestion;
-    if(/^\d+$/.test(target)){if(state.text.trim()&&!confirm('Replace the current request with an example?'))return;state.text=samples[+target].text;$('request').value=state.text;$('request').dispatchEvent(new Event('briefread:resize'));updateAnalyse();$('request').focus();}
+    if(target.startsWith('open:')){openSampleBrief(Number(target.slice(5)));return;}
+    if(/^\d+$/.test(target)){state.text=samples[+target].text;$('request').value=state.text;$('request').dispatchEvent(new Event('briefread:resize'));updateAnalyse();$('request').focus();}
     else go(target);
   }
   if(button?.dataset.action==='browseGallery')go(galleryTab==='saved'?'saved':galleryTab==='workflow'?'help':'samples');

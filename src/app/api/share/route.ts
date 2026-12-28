@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       throw new BriefReadyError({
         code: 'PERSISTENCE_UNAVAILABLE',
         message:
-          'Shareable links require server database storage, which is not configured on this deployment yet. Use Markdown or JSON export instead.',
+          'Workspace database storage is offline on this deployment. Use a portable snapshot link, Markdown, or JSON export instead.',
         status: 503,
         retryable: false,
       });

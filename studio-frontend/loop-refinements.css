@@ -30,7 +30,6 @@ h2{font-size:clamp(35px,4vw,62px);letter-spacing:-.045em;font-weight:600}
 .demo-content{position:relative}
 .demo-toast{position:absolute;right:2%;top:8%;background:#222;color:white;padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px #0003;font-size:12px;max-width:180px;animation:floatToast 4s ease-in-out infinite;pointer-events:none}
 @keyframes floatToast{50%{transform:translateY(-7px)}}
-.tax .cost-grid{grid-template-columns:repeat(8,1fr);gap:2px}
 .cost{border:0;border-radius:12px;min-height:120px;display:flex;flex-direction:column;justify-content:space-between;padding:12px}
 .cost:nth-child(2){grid-column:2}.cost:nth-child(3){grid-column:4}.cost:nth-child(4){grid-column:1}.cost:nth-child(5){grid-column:3}.cost:nth-child(6){grid-column:4}
 .cost b{font-size:17px}.cost small{font-size:12px}.cost .note{font-size:17px}
@@ -86,7 +85,7 @@ h2{font-size:clamp(35px,4vw,62px);letter-spacing:-.045em;font-weight:600}
  .why .editorial,.problem .wrap{grid-template-columns:1fr}
  .problem .wrap{padding:40px 4%}.problem-cloud{padding:20px 0}.problem .align-right{text-align:right}
  .feature-card{grid-template-columns:1fr;position:relative;top:auto}
- .widget{min-height:220px}.tax .cost-grid{grid-template-columns:repeat(2,1fr)}.cost:nth-child(n){grid-column:auto}
+ .widget{min-height:220px}
  .demo-shell{grid-template-columns:1fr}.demo-toast{display:none}
  .folder-layout>div:first-child{min-height:230px}.converge-ring{width:150px}
 }
